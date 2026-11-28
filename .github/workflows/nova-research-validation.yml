@@ -116,3 +116,6 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Verify PostgreSQL history transactions
         run: python integration_checks/history_postgres.py
+
+      - name: Verify isolated forward receipt schema
+        run: python integration_checks/forward_receipts_postgres.py
