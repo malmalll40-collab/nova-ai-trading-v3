@@ -1,0 +1,27 @@
+{
+  "protocol_id": "NOVA-PDE-SIZING-FORWARD-20261128-01",
+  "protocol_sha256": "85cadb2a79c9ac7cd21668573bb239c9fcc868e59977d9a6f791e2ce11ec6a35",
+  "model_sha256": "ac0a365c10541dbe49889e9843cd66ada0d890fc3758a08222c880494984691c",
+  "manifest_sha256": "84c54def272d79c3b5e7e8abc192071de9ed15bb5c1cd7213c2b2cba731b1726",
+  "package_sha256": "ea528f779a642953f6721056fd92e319f7e1dc257ba006f0307c5de02c34d1ae",
+  "evaluator_sha256": "3ecbea276e1e7bbe804c894894e61d54aaa248e0a160fff125fa1e0e5df580fd",
+  "test_sha256": "a90c6e1e30391989933307e61555d28d7c3a57bbf4f36946ee3a3c667cfd7cf9",
+  "ledger_unit_tests_passed": 5,
+  "evaluator_unit_tests_passed": 6,
+  "frozen_model_integration_checks_passed": 3,
+  "scenarios": 12,
+  "real_signal_sessions": 0,
+  "real_ledger_initialized": false,
+  "source_code_registered": false,
+  "render_observation": {
+    "service": "nova-ai-trading-v3-mobile",
+    "plan": "free",
+    "branch": "main",
+    "auto_deploy": "commit",
+    "preview_enabled": false,
+    "production_changed": false
+  },
+  "adoption": "HOLD",
+  "orders_enabled": false,
+  "limitations": "Local synthetic tests only. Evaluator needs full 60-session chain, final maturity timestamp and matching supplied receipt. Receipt authenticity, declared price source hash, calendar and clock not independently attested. Missing or discontinuous price paths produce scenario-based unknown outcomes; close-marked observed simulated drawdown unavailable when executed paths unknown. Stress path drawdown uses scenario value from entry, not observed path. No real execution proof. No live feed, Neon connection, scheduler or real ledger. Numeric PASS never authorizes adoption. Code bundled locally, only this evidence committed."
+}
