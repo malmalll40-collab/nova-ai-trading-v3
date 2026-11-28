@@ -1,0 +1,19 @@
+{
+  "protocol_id": "NOVA-PDE-SIZING-FORWARD-20261128-01",
+  "protocol_sha256": "85cadb2a79c9ac7cd21668573bb239c9fcc868e59977d9a6f791e2ce11ec6a35",
+  "model_sha256": "ac0a365c10541dbe49889e9843cd66ada0d890fc3758a08222c880494984691c",
+  "manifest_sha256": "84c54def272d79c3b5e7e8abc192071de9ed15bb5c1cd7213c2b2cba731b1726",
+  "local_package_sha256": "741acb063b326111cf359ad7e8e27c3099487511f8be5b7b9eda960f9217aea6",
+  "local_code_sha256": "736b28bb1fe0d3fa7fa44be942fa967ebf8b9d65a966972901d7b2fc958bd1b0",
+  "local_test_sha256": "effd9dee6d8b54d1dda23b1f8eb211db42cb6cc65ac958df78abe88a4f61e0c0",
+  "local_tests_passed": 5,
+  "synthetic_model_checks_passed": 3,
+  "source_code_registered": false,
+  "model_uploaded": false,
+  "real_ledger_initialized": false,
+  "real_signal_sessions": 0,
+  "actual_forward_results_available": false,
+  "adoption": "HOLD",
+  "orders_enabled": false,
+  "limitations": "Local research package only, synthetic unit and model checks. No actual KRX calendar or upstream completed-session feature feed verified. No externally anchored receipts, trusted clock attestation, durable hosting, execution and daily mark-to-market evaluator. SQLite triggers plus chain detect ordinary modifications; privileged replacement or clock manipulation require independent receipt/provenance. No production deployment. Evidence record only; code not in repository."
+}
