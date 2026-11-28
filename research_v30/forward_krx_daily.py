@@ -12,6 +12,9 @@ MARKETS={'KOSPI':('sto/stk_bydd_trd','idx/kospi_dd_trd','코스피'), 'KOSDAQ':(
 NUM=('TDD_CLSPRC','CMPPREVDD_PRC','TDD_OPNPRC','TDD_HGPRC','TDD_LWPRC','ACC_TRDVOL','ACC_TRDVAL','MKTCAP','LIST_SHRS')
 FIELDS=('market','BAS_DD','ISU_CD',*NUM)
 KST=timezone(timedelta(hours=9))
+class PublicationPending(ValueError):
+    """Only an actual successful JSON response with an empty row list."""
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*a,**kw): return None
 
@@ -24,7 +27,8 @@ def fetch(endpoint,day,key):
     except (URLError,TimeoutError): raise RuntimeError(f'{endpoint}: network failure') from None
     if len(b)>20_000_000: raise ValueError('response too large')
     obj=json.loads(b); rows=obj.get('OutBlock_1') if isinstance(obj,dict) else None
-    if not isinstance(rows,list) or not rows or not all(isinstance(x,dict) for x in rows): raise ValueError(endpoint+': empty/invalid response')
+    if not isinstance(rows,list) or not all(isinstance(x,dict) for x in rows): raise ValueError(endpoint+': invalid response')
+    if not rows: raise PublicationPending(endpoint+': empty OutBlock_1')
     return rows
 
 def integer(v):
@@ -64,16 +68,14 @@ def collect(day,key,inventory,request=fetch):
     if len(got)!=len(stocks) or got!=expected: raise ValueError('stock universe differs from independent inventory')
     return sorted(stocks,key=lambda r:(r['market'],r['ISU_CD'])),indices
 
-def main():
-    p=argparse.ArgumentParser();p.add_argument('day');p.add_argument('inventory');p.add_argument('output');a=p.parse_args()
-    d=datetime.strptime(a.day,'%Y%m%d').date()
-    if d<=date(2026,11,25) or d>=datetime.now(KST).date(): raise SystemExit('only completed prior dates; same-day source release must be independently confirmed before enabling')
-    key=os.getenv('NOVA_KRX_AUTH_KEY')
-    if not key: raise SystemExit('NOVA_KRX_AUTH_KEY missing; no requests made')
-    out=Path(a.output)
-    if out.exists(): raise SystemExit('output already exists')
-    raw=Path(a.inventory).read_bytes(); inventory=list(csv.DictReader(raw.decode('utf-8-sig').splitlines()))
-    stocks,indices=collect(a.day,key,inventory)
+def stage_daily(day,inventory_path,output,key):
+    d=datetime.strptime(day,'%Y%m%d').date()
+    if d<=date(2026,11,25) or d>=datetime.now(KST).date(): raise ValueError('only completed prior dates')
+    if not key: raise ValueError('NOVA_KRX_AUTH_KEY missing; no requests made')
+    out=Path(output)
+    if out.exists(): raise ValueError('output already exists')
+    raw=Path(inventory_path).read_bytes(); inventory=list(csv.DictReader(raw.decode('utf-8-sig').splitlines()))
+    stocks,indices=collect(day,key,inventory)
     out.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
         stage=Path(tmp)/'staged';stage.mkdir()
@@ -81,10 +83,16 @@ def main():
             with (stage/name).open('w',newline='',encoding='utf-8') as f:
                 w=csv.DictWriter(f,fieldnames=fields);w.writeheader();w.writerows(rows)
         (stage/'inventory.csv').write_bytes(raw)
-        manifest={'day':a.day,'rows':len(stocks),'source':'KRX OPEN API; external inventory supplied, not independently authenticated','orders_enabled':False,'signal_recorded':False}
+        manifest={'day':day,'rows':len(stocks),'source':'KRX OPEN API; external inventory supplied, not independently authenticated','orders_enabled':False,'signal_recorded':False}
         for name in ('daily','indices','inventory'):manifest[name+'_sha256']=hashlib.sha256((stage/(name+'.csv')).read_bytes()).hexdigest()
         (stage/'source_manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
         if out.exists(): raise SystemExit('output already exists')
         stage.rename(out)
-    print(json.dumps(manifest,ensure_ascii=False))
+    return manifest
+
+def main():
+    p=argparse.ArgumentParser();p.add_argument('day');p.add_argument('inventory');p.add_argument('output');a=p.parse_args()
+    try: result=stage_daily(a.day,a.inventory,a.output,os.getenv('NOVA_KRX_AUTH_KEY'))
+    except PublicationPending: raise SystemExit('PUBLICATION_PENDING: no data staged') from None
+    print(json.dumps(result,ensure_ascii=False))
 if __name__=='__main__':main()
