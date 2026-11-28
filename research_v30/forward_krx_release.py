@@ -3,8 +3,8 @@ No scheduler installation, receipt, signal, or trading authorization here.
 """
 from contextlib import closing
 from datetime import datetime, timedelta
-import sqlite3
-from research_v30.forward_krx_daily import KST, PublicationPending
+import argparse, os, sqlite3
+from research_v30.forward_krx_daily import KST, PublicationPending, stage_daily
 
 OFFSETS=(50,35,20)
 WINDOW=5
@@ -18,7 +18,11 @@ def run_slot(db_path,day,next_open,stage,*,calendar_verified=False,clock=None):
     if next_open.tzinfo is None or next_open.utcoffset() is None:
         raise ValueError('timezone-aware open required')
     opening=next_open.astimezone(KST)
-    now=clock().astimezone(KST)
+    def current():
+        t=clock()
+        if t.tzinfo is None or t.utcoffset() is None:raise ValueError('timezone-aware clock required')
+        return t.astimezone(KST)
+    now=current()
     if not signal_day<opening.date() or opening.date()!=now.date():
         return 'OUTSIDE_VERIFIED_SESSION'
     deadline=opening-timedelta(minutes=CUTOFF)
@@ -37,13 +41,13 @@ def run_slot(db_path,day,next_open,stage,*,calendar_verified=False,clock=None):
         db.commit()
         try:
             # Never dispatch if acquiring the claim took us past the slot.
-            if clock().astimezone(KST)>=opening-timedelta(minutes=OFFSETS[slot]-WINDOW):
+            if not opening-timedelta(minutes=OFFSETS[slot])<=current()<opening-timedelta(minutes=OFFSETS[slot]-WINDOW):
                 status='DEADLINE_MISSED'
             else:
                 stage()
-                status='STAGED' if clock().astimezone(KST)<deadline else 'DEADLINE_MISSED'
+                status='STAGED' if current()<deadline else 'DEADLINE_MISSED'
         except PublicationPending:
-            status='WAIT_PUBLICATION' if slot<len(OFFSETS)-1 and clock().astimezone(KST)<deadline else 'DEADLINE_MISSED'
+            status='WAIT_PUBLICATION' if slot<len(OFFSETS)-1 and current()<deadline else 'DEADLINE_MISSED'
         except Exception:
             # No retry for auth, transport, schema, inventory or storage errors.
             status='FAILED'
@@ -51,3 +55,21 @@ def run_slot(db_path,day,next_open,stage,*,calendar_verified=False,clock=None):
             n=db.execute("UPDATE release_attempt SET status=? WHERE day=? AND slot=? AND status='RUNNING'",(status,day,slot)).rowcount
             if n!=1:raise RuntimeError('claim lost')
         return status
+
+def main():
+    p=argparse.ArgumentParser(description='One research staging slot; no automatic scheduler or signal.')
+    p.add_argument('day')
+    p.add_argument('inventory')
+    p.add_argument('output')
+    p.add_argument('--ledger',required=True)
+    p.add_argument('--next-open',required=True,help='ISO timestamp including timezone')
+    p.add_argument('--calendar-verified',action='store_true',help='Caller attests independently verified consecutive exchange sessions')
+    a=p.parse_args()
+    key=os.getenv('NOVA_KRX_AUTH_KEY')
+    if not key:raise SystemExit('NOVA_KRX_AUTH_KEY missing; no requests made')
+    result=run_slot(a.ledger,a.day,datetime.fromisoformat(a.next_open),lambda:stage_daily(a.day,a.inventory,a.output,key),calendar_verified=a.calendar_verified)
+    print(result)
+    if result in ('FAILED','DEADLINE_MISSED','UNCERTAIN_PRIOR_ATTEMPT','CALENDAR_CHANGED','CALENDAR_UNVERIFIED','OUTSIDE_VERIFIED_SESSION'):
+        raise SystemExit(1)
+
+if __name__=='__main__':main()
