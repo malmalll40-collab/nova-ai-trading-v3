@@ -1,0 +1,40 @@
+{
+  "protocol_id": "NOVA-PDE-SIZING-FORWARD-20261128-01",
+  "package_sha256": "5a16979a8dded4c30ffac59bfd8cf551cbfc31f9deee562708143f1bbf0f0dad",
+  "historical_parity": {
+    "day": "20260202",
+    "raw_rows_prefix": 1447612,
+    "matched_rows": 269,
+    "features": 42,
+    "core_candidates": 42,
+    "scored_candidates": 2,
+    "feature_values_exact": true,
+    "rank_core_exact": true
+  },
+  "tests": {
+    "ledger": 5,
+    "evaluator": 6,
+    "frozen_model_checks": 3,
+    "bridge": 5
+  },
+  "prior_ci": {
+    "run_id": 46156427242,
+    "conclusion": "success"
+  },
+  "files": {
+    "asof": "caef18bd9a78e507433f05f9b6143a6659b4d8ac93aa226ee727383a5f869b7a",
+    "neon_schema": "243f2023f29caaf088f86fa6d182c1595a4c5ceaa49b9b0f35542d4683940325",
+    "receipts": "175134a48a57fbd6e5cc1783e5253d1e8466b9abf0a0d5ea00d2c42890faeaaf",
+    "run_session": "211014a27c7f189c6a0c215283e775eac442858b3e5f5cf3abf6a7bcc4d76538",
+    "source_gate": "c015d20ed3872935137cbb065cfecf7efc3db5327aa2ac4cb4c3b867497db2fe"
+  },
+  "actual_live_sessions": 0,
+  "neon_connected": false,
+  "scheduler_installed": false,
+  "kis_fetcher_integrated": false,
+  "source_code_registered": false,
+  "production_changed": false,
+  "adoption": "HOLD",
+  "orders_enabled": false,
+  "limitations": "Single reviewed historical date away from artificial phase boundaries, exact parity not established for all dates. Supplied-source bridge requires independent verified full exchange inventory, calendar, index history and source provenance; matching declared files is not proof of authenticity. Remote PostgreSQL schema and transport not tested against Neon; local tests cover data checks and chain comparison, not real DB. Single-session runner prepared, scheduler not installed. No independently anchored real receipts or actual forward efficacy. Evidence only committed; ZIP remains local."
+}
