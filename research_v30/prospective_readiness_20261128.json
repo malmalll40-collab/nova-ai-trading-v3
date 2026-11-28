@@ -1,0 +1,28 @@
+{
+  "protocol_id": "NOVA-PDE-SIZING-FORWARD-20261128-01",
+  "checked_commit": "41dfb4f862ff72d6bc09936ef478bdba735a8843",
+  "ci": {
+    "run": 46157360840,
+    "conclusion": "success",
+    "strict_regression_count": 1137,
+    "postgres_receipt_schema": "success"
+  },
+  "production_observations": {
+    "source": "Render application logs",
+    "day": "2026-11-28",
+    "startup_db_configured": true,
+    "existing_checkpoint_probe": "READ_OK",
+    "existing_direct_session_probe": "READ_OK",
+    "existing_research_activation": "ACTIVE",
+    "existing_history_status": "PARTIAL",
+    "existing_history_calendar_fully_verified": false,
+    "existing_collection_stop": "UNFINISHED_SHARED_RESERVATION",
+    "latest_regular_status": "CLOSED",
+    "latest_calendar_verified": true,
+    "orders_enabled": false
+  },
+  "limitations": "Existing production health observations do not verify dedicated prospective Neon credentials, KRX transport authorization, whole-market coverage, calendar completeness, frozen-model runtime, durable scheduler or protocol receipts. Research runner environment had no KRX or Neon DSN variables set; no provider calls or remote DB writes performed. Render log evidence for existing research does not prove new protocol active. No reservation reset; no production changes. First prospective signal requires complete data after historical cutoff including intervening sessions, verified independent inventory/calendar, authorized feed, remote timestamp and fixed model. Real signal sessions: 0.",
+  "next_gate": "Connect dedicated research runtime using secret configuration, verify provider access and actual research receipt storage before first signal; never backfill missed signal deadlines.",
+  "adoption": "HOLD",
+  "orders_enabled": false
+}
