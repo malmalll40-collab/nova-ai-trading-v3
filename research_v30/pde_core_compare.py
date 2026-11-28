@@ -6,7 +6,7 @@ from research_v30.pde_sequence import prepare,labels,net,FOLDS,H
 from research_v30.pde_regime import index_feature,classify,eligible
 from research_v30.pde_generator import scores
 
-def core_mask(f):
+def factor_masks(f):
     # core_comparison._core_at and engine.feature_frame at 012a5a5.
     px=f.Close;atr=f.atr
     market=(f.idx_close>f.idx_ma20)&(f.idx_ma20>f.idx_ma50)&(f.idx_ret20>=0)&(f.idx_vol20<=.04)
@@ -14,9 +14,13 @@ def core_mask(f):
     strength=(f.ret20>0)&(f.ret20-f.idx_ret20>0)&f.rsi.between(45,78)
     entry=((px>f.p_high20)&(f.vol_ratio>=1.1))|((f.Low<=f.ema20+.45*atr)&(px>=f.ema20)&(px>f.prev_close)&(f.vol_ratio>=.85))
     risk=(atr/px).between(.003,.08)&(f.Volume>0)&(px<=f.ema20+2.5*atr)
-    return market&trend&risk&(strength|entry)
+    return pd.DataFrame(dict(market_gate=market,trend_gate=trend,risk_gate=risk,strength_gate=strength,entry_gate=entry),index=f.index)
 
-def reconstruct(src,root,days,codes):
+def core_mask(f):
+    g=factor_masks(f)
+    return g.market_gate & g.trend_gate & g.risk_gate & (g.strength_gate | g.entry_gate)
+
+def reconstruct(src,root,days,codes,include_factors=False):
     fields=['market','BAS_DD','ISU_CD','TDD_CLSPRC','CMPPREVDD_PRC','TDD_OPNPRC','TDD_HGPRC','TDD_LWPRC','ACC_TRDVOL','MKTCAP','LIST_SHRS']
     with zipfile.ZipFile(src) as z:d=pd.concat([pd.read_csv(z.open(n),usecols=fields,dtype={'BAS_DD':str,'ISU_CD':str}) for n in z.namelist() if n.startswith(('KOSPI_','KOSDAQ_')) and n.endswith('.csv')],ignore_index=True)
     assert len(d)==1995617 and not d.duplicated(['BAS_DD','ISU_CD']).any() and sorted(d.BAS_DD.unique())==days
@@ -32,7 +36,9 @@ def reconstruct(src,root,days,codes):
     d=d[g.cumcount()>=65].copy();idx=[]
     for market,names in [('KOSPI',('data_0200_20261127.xlsx',)),('KOSDAQ',('data_0622_20261127.xlsx','data_2426_20261127.xlsx'))]:
         a=pd.concat([pd.read_excel(root/n,usecols=['일자','종가']) for n in names]);a['day']=pd.to_datetime(a['일자']).dt.strftime('%Y%m%d');a=a[a.day.isin(days)].set_index('day').sort_index();assert list(a.index)==days and a['종가'].gt(0).all();p=a['종가'].shift(1);idx.append(pd.DataFrame({'BAS_DD':p.index,'market':market,'idx_close':p.values,'idx_ma20':p.rolling(20).mean().values,'idx_ma50':p.rolling(50).mean().values,'idx_ret20':(p/p.shift(20)-1).values,'idx_vol20':p.pct_change(fill_method=None).rolling(20).std(ddof=0).values}))
-    d=d.merge(pd.concat(idx),on=['BAS_DD','market'],validate='many_to_one');d['core']=core_mask(d);return d[['BAS_DD','ISU_CD','core']].rename(columns={'BAS_DD':'day','ISU_CD':'code'})
+    d=d.merge(pd.concat(idx),on=['BAS_DD','market'],validate='many_to_one');gates=factor_masks(d);d['core']=core_mask(d)
+    out=d[['BAS_DD','ISU_CD','core']].rename(columns={'BAS_DD':'day','ISU_CD':'code'})
+    return pd.concat([out,gates],axis=1) if include_factors else out
 
 def compare(z,days,flags,idx):
     from research_v30.regime_portfolio import portfolio
