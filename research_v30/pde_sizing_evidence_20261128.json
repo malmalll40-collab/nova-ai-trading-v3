@@ -1,0 +1,39 @@
+{
+  "source_cohort": 966400,
+  "comparisons": 192,
+  "baseline_reconciled_rows": 32,
+  "local_tests_passed": 3,
+  "replay_sha256": "8266c41e2efc94c3a04a05dd2c27bd3605062c7ac8fb2c67702dc0be1cbc014b",
+  "local_source_sha256": "00eac1fd54837adc206e903905122e574a157fa55fb0a791261d6a2ee8c2d591",
+  "local_test_sha256": "772a6e65ca79bee20e8e4a80e941df6163a469f9dd82d58b650dabf95adc6447",
+  "scope300_120bps": {
+    "core": {
+      "full_loss_return": 1.031239852404866,
+      "principal_recovery_return": 3.531239852404866,
+      "candidates": 346,
+      "clean_winners": 114,
+      "trades": 158,
+      "invested": 1580,
+      "weighted_candidate_adverse_rate": 0.4254545454545454,
+      "positive_folds": 1
+    },
+    "step": {
+      "full_loss_return": 3.2752300053807417,
+      "principal_recovery_return": 4.525230005380742,
+      "candidates": 346,
+      "clean_winners": 114,
+      "trades": 158,
+      "invested": 1182.5,
+      "weighted_candidate_adverse_rate": 0.3905922857675608,
+      "positive_folds": 3
+    },
+    "fixed75": {
+      "full_loss_return": 0.7734298893036389,
+      "principal_recovery_return": 2.648429889303639,
+      "invested": 1185
+    }
+  },
+  "adoption": "HOLD",
+  "orders_enabled": false,
+  "limitations": "Prior reviewed folds only; candidate-level weighted risk, not realized portfolio risk. Unknown loss and recovery are scenarios. Fixed historical risk threshold not calibrated probability. All 114 clean candidate occurrences retained, not proof of live capture. No prospective results."
+}
