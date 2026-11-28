@@ -1,0 +1,41 @@
+{
+  "protocol_id": "NOVA-PDE-SIZING-FORWARD-20261128-01",
+  "base_sha256": "b3b081c4a934535fa76eef96f88d1960122d74227af01d4e90bdc19835910753",
+  "delta_sha256": "30acac0aa28dd8709233573e02b2726f656b15b431c466da5ac8d26b515913d2",
+  "package_sha256": "4fa5d08ce01a1d69fce0ffbd653975dddcef67237b02f3585ab3dad2cd52b8c0",
+  "new_rows": 5543,
+  "total_rows": 2001160,
+  "total_sessions": 731,
+  "latest": "20261127",
+  "daily_counts": {
+    "20261126": {
+      "KOSPI": 935,
+      "KOSDAQ": 1837
+    },
+    "20261127": {
+      "KOSPI": 935,
+      "KOSDAQ": 1836
+    }
+  },
+  "prior_close_matches": 5543,
+  "duplicate_keys": 0,
+  "zero_volume_rows": 229,
+  "share_change_rows": 15,
+  "absent_20261127": [
+    "474930"
+  ],
+  "dryrun": {
+    "matched": 259,
+    "core": 0,
+    "scored": 0,
+    "pool_sha256": "6f4f25b7b1c54657efbd56fd18d3145fdc1580c6990b2878a0e52f003780e67c",
+    "market_gate": {
+      "KOSPI": false,
+      "KOSDAQ": false
+    }
+  },
+  "real_signal_sessions": 0,
+  "orders_enabled": false,
+  "production_changed": false,
+  "limitations": "Dates and market inferred from previous-close continuity; no explicit worksheet dates. Independent official daily universe and reason for one absent code not verified. Dry-run loaded frozen model, no eligible buy candidates to score. Local in-memory merge and persistent delta package, not Neon write or prospective record. No source data uploaded to repository."
+}
