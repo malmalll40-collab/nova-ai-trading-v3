@@ -1,0 +1,38 @@
+{
+  "protocol_id": "NOVA-PDE-SIZING-FORWARD-20261128-01",
+  "archive_sha256": "b3b081c4a934535fa76eef96f88d1960122d74227af01d4e90bdc19835910753",
+  "stock_rows": 1995617,
+  "stock_sessions": 729,
+  "stock_last": "20261125",
+  "index_sessions": 731,
+  "index_rows": 1462,
+  "index_last": "20261127",
+  "missing_stock_days": [
+    "20261126",
+    "20261127"
+  ],
+  "seed_zip_sha256": "1f62e059f8785587b1735d296d7975e2c81d5655deb27abed72f2d764bb64074",
+  "indices_sha256": "0df8f2dd9f3231639796c04c701f3bc63ba6c00bcb5374b8ea54654d966e8a36",
+  "observed_sessions_sha256": "7b6479a83f80e7d4c94d59feef41e4720b87d39147b49bb849604d23abb5958b",
+  "index_bridge_validated": true,
+  "local_tests": {
+    "ledger_evaluator": 11,
+    "bridge": 5,
+    "model_checks": 3,
+    "krx_mock": 5
+  },
+  "prior_ci": {
+    "run": 46157673484,
+    "conclusion": "success"
+  },
+  "runtime_config": {
+    "krx_key_available": false,
+    "research_dsn_available": false
+  },
+  "official_future_calendar_verified": false,
+  "independent_daily_inventory_verified": false,
+  "real_signal_sessions": 0,
+  "production_changed": false,
+  "orders_enabled": false,
+  "limitations": "Local seed bundle generated from supplied index spreadsheets; no new provider requests or actual remote DB writes. Observed dates are not a future official exchange calendar. No paid service created. The first prospective session requires complete intervening stock snapshots and independent inventory, authenticated calendar, dedicated runtime secrets, durable receipt storage and automatic execution; do not backfill missed signal deadlines."
+}
