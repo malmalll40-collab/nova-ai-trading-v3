@@ -1,0 +1,44 @@
+{
+  "date_kst": "2026-11-29",
+  "status": "FULL_REVIEWED_COHORT_FEATURE_PARITY_PASSED",
+  "source_sha256": "b3b081c4a934535fa76eef96f88d1960122d74227af01d4e90bdc19835910753",
+  "feature_bridge_sha256": "4edb8c191c5f1feda9c907f94305b644f955d73e557a9ecc4cae9b9ffd23b189",
+  "runner_sha256": "3626579527530c36dc2918388b60dccd9892b6d4e711e48bf3cbe972c24853f1",
+  "summary_sha256": "6fa964bf7b3e0af60ed230e299d18e9f64e43224364b38b15b151d081f7ed72d",
+  "raw_archive_rows": 1995617,
+  "reviewed_prefix_rows": 1489186,
+  "reviewed_prefix_codes": 2925,
+  "sessions": 546,
+  "start": "2023-11-27",
+  "end": "2026-02-26",
+  "eligible_count_both": 744530,
+  "top300_rows_exact": 120600,
+  "fields_exact": [
+    "day",
+    "code",
+    "core",
+    "atr_pct",
+    "rvol_now",
+    "volume_persistence",
+    "turnover_log"
+  ],
+  "fold_signal_counts": {
+    "baseline": [
+      4,
+      78,
+      140,
+      154
+    ],
+    "challenger": [
+      0,
+      0,
+      13,
+      7
+    ]
+  },
+  "fold_signal_identity_exact": true,
+  "method": "pandas assert_frame_equal(check_exact=True) on seven top300 fields against frozen historical compute; vectorized frozen-rule selection compared exact day/code for each evaluation fold. Not invocation of the newly added dry-run adapter.",
+  "limitations": "Reviewed historical prefix only, not prospective or all 729 sessions. No new efficacy experiment; candidate integrity and independent live feed remain unverified. No actual DB writes or production changes.",
+  "adoption": "HOLD",
+  "orders_enabled": false
+}
