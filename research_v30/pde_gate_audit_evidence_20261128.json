@@ -1,0 +1,77 @@
+{
+  "source_cohort": 966400,
+  "matched_rows": 115729,
+  "comparisons": 384,
+  "audit_rows": 128,
+  "baseline_reconciled_rows": 64,
+  "local_tests_passed": 3,
+  "cache_sha256": "af57d58f8438865d6613d817e7e64d90d08675d160a15947573c5a16833cde5c",
+  "source_sha256": "b3b081c4a934535fa76eef96f88d1960122d74227af01d4e90bdc19835910753",
+  "replay_sha256": "8ff163d0d3523da36537b469e505b74e2e704bcf78ee2fa10281e7c55050a133",
+  "audit_sha256": "59bec470b59fe533338e2e00a7ff0518299763d129aafc3f4320e08471b42aae",
+  "scope300_both_winners": 12936,
+  "scope300_both_core": 1973,
+  "scope300_both_missed": 10963,
+  "scope300_both_failed_masks": [
+    1973,
+    1664,
+    540,
+    1151,
+    664,
+    342,
+    52,
+    101,
+    748,
+    207,
+    1840,
+    3197,
+    185,
+    55,
+    63,
+    154
+  ],
+  "scope300_mean_return_120bps_full_loss": {
+    "core": 1.03124,
+    "strength_only": 3.140225,
+    "omit_market": -9.354594,
+    "omit_trend": -2.734315,
+    "omit_risk": -2.16288,
+    "omit_confirmation": -0.078773,
+    "entry_only": -1.948545,
+    "fill_market": -6.866424
+  },
+  "scope300_mean_return_120bps_principal_recovery": {
+    "core": 3.53124,
+    "strength_only": 5.640225,
+    "omit_confirmation": 4.921227
+  },
+  "scope300_core": {
+    "candidates": 346,
+    "clean_winners": 114,
+    "trades": 158,
+    "mean_adverse_rate": 0.425455
+  },
+  "scope300_strength_only": {
+    "candidates": 346,
+    "clean_winners": 109,
+    "trades": 151,
+    "mean_adverse_rate": 0.433788
+  },
+  "fold_returns_120bps_full_loss": {
+    "core": [
+      -1.874033,
+      8.156585,
+      -0.066992,
+      -2.090601
+    ],
+    "strength_only": [
+      -1.874033,
+      7.869084,
+      0.757157,
+      5.80869
+    ]
+  },
+  "adoption": "HOLD",
+  "orders_enabled": false,
+  "limitations": "Fixed research 5-Core reconstructed, not full live recommendation stack. Same repeatedly reviewed historical folds. Five boolean factors form four mandatory groups, strength OR entry is the confirmation group. All omissions diagnostic only. Strength-only is a narrower candidate set, not novel strategy (existing rs_required hypothesis); equal daily candidate cap but replacement and actual executed trades may differ. Mean fold adverse rate increases and clean winners decrease. Most return gain from last fold; no independent prospective performance or verified fills, investor flows, sector attribution or daily drawdown. Latest CI unverified."
+}

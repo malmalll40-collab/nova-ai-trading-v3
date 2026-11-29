@@ -1,0 +1,73 @@
+{
+  "source_cohort": 966400,
+  "matched_rows": 115729,
+  "comparisons": 256,
+  "calibration_rows": 56,
+  "baseline_reconciled_rows": 32,
+  "local_tests_passed": 3,
+  "cache_sha256": "af57d58f8438865d6613d817e7e64d90d08675d160a15947573c5a16833cde5c",
+  "source_sha256": "b3b081c4a934535fa76eef96f88d1960122d74227af01d4e90bdc19835910753",
+  "replay_sha256": "27b3597d12a80fc6d52dc2181750f64819bae731c01d15a89fbf98df598743bc",
+  "calibration_sha256": "1a4c70d89027c94f39cee8921da835f2a233875895d1f1d18803b72ca77b3885",
+  "scope300_mean_return_120bps_full_loss": {
+    "core": 1.03124,
+    "strength": 3.140225,
+    "accelerating": -8.497998,
+    "persistent": 0.383896,
+    "confirmed": -0.650292,
+    "regime_strength": 1.146687,
+    "strength_veto": 6.539868,
+    "adaptive": 1.03124
+  },
+  "scope300_mean_return_120bps_principal_recovery": {
+    "core": 3.53124,
+    "strength": 5.640225,
+    "accelerating": 4.002002,
+    "persistent": 5.383896,
+    "confirmed": 1.857028,
+    "regime_strength": 3.646687,
+    "strength_veto": 6.539868,
+    "adaptive": 3.53124
+  },
+  "scope300_fold_returns_full_loss": {
+    "core": [
+      -1.874033,
+      8.156585,
+      -0.066992,
+      -2.090601
+    ],
+    "strength_veto": [
+      -1.874033,
+      7.869084,
+      9.821756,
+      10.342665
+    ]
+  },
+  "scope300_core": {
+    "candidates": 346,
+    "clean_winners": 114,
+    "trades": 158,
+    "mean_adverse_rate": 0.425455
+  },
+  "scope300_strength_veto": {
+    "candidates": 201,
+    "clean_winners": 79,
+    "trades": 97,
+    "mean_adverse_rate": 0.315636
+  },
+  "risk_active_folds": [
+    false,
+    false,
+    true,
+    true
+  ],
+  "adaptive_choices": [
+    "strength_veto",
+    "core",
+    "core",
+    "core"
+  ],
+  "adoption": "HOLD",
+  "orders_enabled": false,
+  "limitations": "Previously repeatedly reviewed folds, not independent. Risk cutoff .5 uncalibrated. No live recommendations, flows or fills. Strength-veto falls back to strength in first two folds and duplicates strength in calibration menu when inactive; lexical tie can choose strength_veto even though veto inactive. In adaptive first fold selection produced same actual return as core; adaptive did not improve results. Confirmed means strength plus original entry gate, not separate breakout/pullback optimization. All variants retain original core eligibility, candidate replacement possible. Fixed risk model trained before 60-session calibration, maturity embargo. Frozen gate requires >=8 baseline clean winners, >=12 trades, >=90% clean winner retention, <=5% unknown, no higher adverse rate, >1pp improvement in both stress scenarios. No final untouched holdout outcomes opened in experiment. Latest CI unverified."
+}

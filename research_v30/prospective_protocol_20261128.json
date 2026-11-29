@@ -1,0 +1,20 @@
+{
+  "protocol_id": "NOVA-PDE-SIZING-FORWARD-20261128-01",
+  "status": "RESEARCH_ONLY_NO_ORDERS",
+  "registered_date_kst": "2026-11-28",
+  "historical_data_cutoff": "2026-11-25",
+  "first_signal": "first verified completed KRX session strictly after registration date, logged before next open",
+  "primary_policy": "step",
+  "benchmarks": ["core", "fixed75"],
+  "scope": 300,
+  "daily_candidates": 2,
+  "selection": "complete exact-lag features; reconstructed 5-Core; top two by 20-session median turnover then code",
+  "holding_sessions": 5,
+  "execution": "next open to fifth close; fixed tickets 10% of initial capital before weights; max 10 positions; no concurrent duplicate code; entry before same-day exit cash; fractional shares simulation",
+  "model": {"algorithm": "LightGBM binary", "n_estimators": 60, "learning_rate": 0.03, "num_leaves": 7, "min_child_samples": 100, "reg_lambda": 5, "random_state": 0, "n_jobs": 2, "features": "pde_sequence.SEQUENCE + index20", "training": "original 5-Core known outcomes; training ends before last 60 historical sessions with five-session maturity embargo; min 100 examples per class", "risk_label": "net5 <= -5% or MAE5 <= -5%, 60bps per side", "activation": "at least 20 calibration top-two candidates and trained model"},
+  "weights": {"score_le_0_5": 1.0, "score_gt_0_5": 0.5, "model_inactive": 0.75},
+  "evaluation": {"first_60_verified_signal_sessions_then_wait_for_maturity": true, "minimum_baseline_trades": 30, "minimum_distinct_baseline_signal_days": 20, "fee_per_side_bps": [30,60], "unknown_principal_multipliers": [0,1], "unknown_trade_fraction_max": 0.05, "primary_fee_per_side_bps": 60, "return_positive_and_exceeds_each_benchmark_by_more_than_1pp_in_both_unknown_scenarios": true, "at_30bps_no_underperformance_vs_either_benchmark_in_either_scenario": true, "identical_core_candidate_ids": true, "retain_all_clean_candidates": true, "weighted_candidate_risk_no_higher_than_core": true, "require_execution_metrics_and_mark_to_market_drawdown_before_adoption": true, "no_efficacy_peeking_or_retuning": true, "insufficient_support_at_end": "INCONCLUSIVE; new preregistration needed"},
+  "previous_historical_holdout_reviewed": true,
+  "adoption": "HOLD",
+  "orders_enabled": false
+}

@@ -1,0 +1,60 @@
+{
+  "source_sha256": "b3b081c4a934535fa76eef96f88d1960122d74227af01d4e90bdc19835910753",
+  "research_prefix_rows": 1489186,
+  "eligible_rows": 744530,
+  "matched_top300_rows": 120600,
+  "top300_eval_rows": 103800,
+  "matched_symbols": 1083,
+  "strategies": 17,
+  "scenario_rows": 544,
+  "reproduced_rows": 480,
+  "local_tests_passed": 4,
+  "package_sha256": "8a09f1ed749cbe3cf32b8015654b9aa16451e8a4cdf5f4ec80d9a1db3317019a",
+  "replay_sha256": "0ff0cce7d178775316ea1e20d67e0c6ca05a26b346485d802c4aab88d3dc04d8",
+  "code_sha256": "f40a897e8532f418e23dc4738dd6722616d0dd5c1fdb4769f67704f11d520f70",
+  "scope300_mean_return_120bps_full_loss": {
+    "core": -2.447373,
+    "vcp": -15.739904,
+    "cmf": -9.894985,
+    "squeeze": -15.950722,
+    "rs": -6.555673,
+    "avwap": -10.682086,
+    "rvol": -14.147073,
+    "nr7": -24.648088,
+    "triple": -5.25618,
+    "recommended": -0.965461,
+    "all7": -0.365694,
+    "vote5": -29.69066,
+    "core_triple": -4.267606,
+    "core_recommended": -0.266908,
+    "core_vote5": 2.319672,
+    "core_rank_votes": -9.080498,
+    "liquidity": -5.546008
+  },
+  "core": {
+    "candidates": 376,
+    "known": 368,
+    "clean": 116,
+    "adverse": 162,
+    "trades": 166
+  },
+  "core_vote5": {
+    "candidates": 233,
+    "known": 232,
+    "clean": 46,
+    "adverse": 136,
+    "trades": 217
+  },
+  "core_vote5_fold_returns": [
+    -0.846265,
+    -9.025717,
+    -6.024206,
+    25.174876
+  ],
+  "core_vote5_recovery_mean": 4.819672,
+  "core_recovery_mean": 2.552627,
+  "adoption": "HOLD",
+  "production_changed": false,
+  "orders_enabled": false,
+  "limitations": "Local runnable code and results packaged; only evidence committed. Prior reviewed folds, 145 uninterrupted bars common eligibility, different from previous PDE baseline. VCP algorithmic proxy, daily typical-price AVWAP proxy, CMF price-volume pressure not true investor flows. Fixed thresholds not optimized; setup within preceding five sessions for combined VCP, BB and NR7. Absolute candidate precision includes unknown; adverse denominator known only. Fixed ticket portfolio can execute more trades even with fewer candidates. Scenario losses and returns not observed fills. No independent prospective validation; fixed sizing model and protocol unchanged."
+}
