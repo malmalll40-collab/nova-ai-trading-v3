@@ -1,0 +1,80 @@
+{
+  "date_kst": "2026-11-29",
+  "status": "HISTORICAL_REPRODUCTION_ONLY_HOLD",
+  "source_sha256": "b3b081c4a934535fa76eef96f88d1960122d74227af01d4e90bdc19835910753",
+  "original_replay_sha256": "0ff0cce7d178775316ea1e20d67e0c6ca05a26b346485d802c4aab88d3dc04d8",
+  "raw_rows": 1995617,
+  "raw_sessions": 729,
+  "research_prefix_rows": 1489186,
+  "research_prefix_end": "2026-02-26",
+  "eligible_rows": 744530,
+  "top300_rows": 120600,
+  "matched_symbols": 1083,
+  "strategies": 17,
+  "folds": 4,
+  "scopes": [
+    100,
+    300
+  ],
+  "roundtrip_bps": [
+    60,
+    120
+  ],
+  "unique_signal_comparisons_exact": 272,
+  "metric_cells_exact": 1632,
+  "metrics_reconciled": [
+    "eligible",
+    "base_clean",
+    "candidates",
+    "known",
+    "clean_winners",
+    "adverse"
+  ],
+  "prior_synthetic_ci": {
+    "run_id": 46212014934,
+    "conclusion": "success",
+    "head_sha": "6fd5380fe9f50941200cdc4639a447a127ea4832"
+  },
+  "scope300_120bps": {
+    "eligible_evaluation_rows": 103800,
+    "eligible_signal_days": 346,
+    "known_clean_opportunities": 21296,
+    "core": {
+      "signals": 376,
+      "known": 368,
+      "clean": 116,
+      "adverse": 162,
+      "signal_days": 188
+    },
+    "liquidity": {
+      "signals": 692,
+      "known": 678,
+      "clean": 195,
+      "adverse": 238,
+      "signal_days": 346
+    },
+    "rs": {
+      "signals": 692,
+      "known": 682,
+      "clean": 194,
+      "adverse": 278,
+      "signal_days": 346
+    },
+    "core_vote5": {
+      "signals": 233,
+      "known": 232,
+      "clean": 46,
+      "adverse": 136,
+      "signal_days": 138
+    }
+  },
+  "definitions": {
+    "clean": "net five-session return >= 3% and MAE > -5%",
+    "precision": "clean / all selected including unknown",
+    "adverse_worst": "(known adverse + unknown) / all selected",
+    "entry": "next open, fifth close exit"
+  },
+  "limitations": "Local raw-data rerun of archived indicator_replay.py compute and selection with separately aggregated signal metrics; not a direct invocation of PR72 CSV CLI, not a full portfolio reproduction, not independent future evidence. Common-stock-only and adjusted data coverage not established. No strategy change or orders. No prospective protocol amendment. Private input files not committed.",
+  "adoption": "HOLD",
+  "orders_enabled": false
+}
