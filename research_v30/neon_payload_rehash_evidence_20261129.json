@@ -1,0 +1,26 @@
+{
+  "date_kst": "2026-11-29",
+  "database": "nova_research",
+  "role": "nova_volume_collector",
+  "method": "Read-only SQL reconstructed sorted-key canonical JSON from every stock and index payload, computed SHA-256 and compared with stored manifest.",
+  "sessions": [
+    {
+      "day": "2026-11-26",
+      "stock_rows": 2772,
+      "index_rows": 2,
+      "sha256": "a9bc03290152e0ccacccfc4f4d4295ed75a603973aa1002650b41d202a9410c5",
+      "hash_matches": true
+    },
+    {
+      "day": "2026-11-27",
+      "stock_rows": 2771,
+      "index_rows": 2,
+      "sha256": "4548833014b730c2ef584395232ed051ee881163f3d1c4697cab465b11ecb860",
+      "hash_matches": true
+    }
+  ],
+  "independent_inventory_verified": false,
+  "calendar_verified": false,
+  "prospective_activation": false,
+  "orders_enabled": false
+}
