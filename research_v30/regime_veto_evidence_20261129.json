@@ -1,0 +1,124 @@
+{
+  "date_kst": "2026-11-29",
+  "status": "REVIEWED_HISTORY_ONLY_HOLD",
+  "source_sha256": "b3b081c4a934535fa76eef96f88d1960122d74227af01d4e90bdc19835910753",
+  "raw_rows": 1995617,
+  "eligible_rows": 744530,
+  "top300_rows": 120600,
+  "scope": 300,
+  "evaluated_days": 346,
+  "folds": 4,
+  "comparisons": 112,
+  "regime_thresholds": {
+    "hot": "prior-session index trailing 20-session return >=5%",
+    "volatile": "prior-session 20-session daily return standard deviation >=1.5%",
+    "low_atr": "ATR14 / signal close <=4%"
+  },
+  "adaptive": "Prior disjoint fully elapsed folds only; baseline >=30 signals, filtered >=15 across >=10 signal days, baseline >=5 clean winners, precision gain >=5pp, conservative adverse no increase, >=25% clean retention. No replacements.",
+  "columns": [
+    "signals",
+    "known",
+    "clean",
+    "known_adverse",
+    "signal_days",
+    "mean_fold_return_120bps_full_loss_pct",
+    "mean_fold_return_120bps_recovery_pct",
+    "mean_fold_return_60bps_full_loss_pct",
+    "mean_fold_return_60bps_recovery_pct"
+  ],
+  "results": {
+    "core": [
+      376,
+      368,
+      116,
+      162,
+      188,
+      -2.447373,
+      2.552627,
+      0.035436,
+      5.035436
+    ],
+    "low_atr": [
+      105,
+      104,
+      43,
+      27,
+      89,
+      3.525541,
+      3.525541,
+      4.283983,
+      4.283983
+    ],
+    "hot_only": [
+      184,
+      181,
+      58,
+      70,
+      117,
+      2.129257,
+      2.129257,
+      3.511203,
+      3.511203
+    ],
+    "cool_only": [
+      297,
+      291,
+      101,
+      119,
+      164,
+      -1.436807,
+      3.563193,
+      0.525494,
+      5.525494
+    ],
+    "volatile_only": [
+      319,
+      315,
+      101,
+      130,
+      163,
+      0.488251,
+      2.988251,
+      2.627638,
+      5.127638
+    ],
+    "calm_only": [
+      162,
+      157,
+      58,
+      59,
+      114,
+      0.473702,
+      2.973702,
+      1.650094,
+      4.150094
+    ],
+    "adaptive_prior": [
+      352,
+      344,
+      110,
+      146,
+      181,
+      -1.338942,
+      3.661058,
+      0.969992,
+      5.969992
+    ]
+  },
+  "adaptive_applied": "Cool regime only in final fold",
+  "low_atr_fold_returns_120bps_full_loss": [
+    0,
+    -1.458403,
+    3.554847,
+    12.005718
+  ],
+  "sha256": {
+    "runner": "321a51566c6ccc08d6f9e4ea35be0446ced27e8fc42a0fa2091a6cc8e6fc7e2d",
+    "replay": "44aad7bdc70bf75248c75cae4d123b6c273c0220076e211ca4e487906efafe17",
+    "calibration": "a81536f9ec72fb312ce42b859808da6278bbc9e0af04247ac463e761f40080e6",
+    "strata": "dad2b2ad92464a85c1bb37e24e586c5d97b49cdc84e673ee7febbbac68cebea9"
+  },
+  "limitations": "Exploratory thresholds; repeatedly reviewed history; no independent prospective evidence. Baseline candidates fixed top two, rejected slots not replaced. Low ATR retains only 43 of 116 clean winners; first fold no signals; 60bps recovery underperforms core. Returns are mean of four fixed-ticket simulation folds, no live fills or drawdown. Aggregate evidence only committed, runnable bundle separately. Existing forward protocol unchanged.",
+  "adoption": "HOLD",
+  "orders_enabled": false
+}
