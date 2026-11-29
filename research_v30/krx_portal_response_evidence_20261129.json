@@ -1,0 +1,57 @@
+{
+  "date_kst": "2026-11-29",
+  "protocol": "NOVA-VOLUME-PERSISTENCE-FORWARD-20261129-01",
+  "status": "OWNER_PORTAL_SCREENSHOT_NONEMPTY_KOSPI_RESPONSE",
+  "source": "User-provided screenshot of openapi.krx.co.kr, supplied in response to requested stk_bydd_trd sample query",
+  "screenshot_sha256": "06853eabc6d809f7232b9fd5e383be1625836d4f957cd568055a0583daa40ef2",
+  "visible_bas_dd": "20261127",
+  "visible_market": "KOSPI",
+  "visible_complete_rows": 3,
+  "examples": [
+    {
+      "code": "348950",
+      "close": 1182,
+      "volume": 0,
+      "open": 0,
+      "high": 0,
+      "low": 0
+    },
+    {
+      "code": "145270",
+      "close": 802,
+      "volume": 41344,
+      "open": 799,
+      "high": 805,
+      "low": 793
+    },
+    {
+      "code": "950210",
+      "close": 4105,
+      "volume": 72780,
+      "open": 3860,
+      "high": 4200,
+      "low": 3825
+    }
+  ],
+  "visible_fields": [
+    "BAS_DD",
+    "ISU_CD",
+    "ISU_NM",
+    "MKT_NM",
+    "SECT_TP_NM",
+    "TDD_CLSPRC",
+    "CMPPREVDD_PRC",
+    "FLUC_RT",
+    "TDD_OPNPRC",
+    "TDD_HGPRC",
+    "TDD_LWPRC",
+    "ACC_TRDVOL",
+    "ACC_TRDVAL",
+    "MKTCAP",
+    "LIST_SHRS"
+  ],
+  "limitations": "Screenshot displays response tail only. Endpoint path, HTTP status, request headers, total rows, top-level response key and credentials not visible. No authenticated NOVA-runtime request or raw full dataset captured. Other three endpoints, independent inventory, Neon writes and activation remain unverified. Zero-volume and zero-OHL row must remain in raw inventory but is not eligible for frozen feature calculation. No production changes.",
+  "actual_forward_sessions": 0,
+  "adoption": "HOLD",
+  "orders_enabled": false
+}
