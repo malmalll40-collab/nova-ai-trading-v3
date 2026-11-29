@@ -13,6 +13,7 @@ on:
       - 'research_v30/volume_forward_dry_run.py'
       - 'research_v30/volume_forward_receipt_audit.py'
       - 'research_v30/volume_daily_stage.py'
+      - 'research_v30/volume_source_continuity.py'
       - 'research_v30/volume_daily_stage_setup.sql'
       - 'integration_checks/volume_receipts_postgres.py'
       - 'integration_checks/volume_daily_stage_postgres.py'
@@ -36,6 +37,7 @@ jobs:
       - run: python -m research_v30.volume_forward_dry_run
       - run: python -m research_v30.volume_forward_receipt_audit
       - run: python -m research_v30.volume_daily_stage --self-test
+      - run: python -m research_v30.volume_source_continuity
   receipt-schema:
     runs-on: ubuntu-latest
     timeout-minutes: 5
