@@ -1,0 +1,196 @@
+{
+  "status": "EXPLORATORY_HISTORICAL_DIAGNOSTIC_ONLY",
+  "cutoff": "2026-11-27",
+  "source_rows": 2001160,
+  "observed_sessions": 731,
+  "eligible_rows": 1015062,
+  "top300_rows": 176100,
+  "archive_sha256": "b3b081c4a934535fa76eef96f88d1960122d74227af01d4e90bdc19835910753",
+  "staged_snapshot_hashes": {
+    "2026-11-26": "a9bc03290152e0ccacccfc4f4d4295ed75a603973aa1002650b41d202a9410c5",
+    "2026-11-27": "4548833014b730c2ef584395232ed051ee881163f3d1c4697cab465b11ecb860"
+  },
+  "method": "Actual local computation using prior asof.factor_masks and volume_persistence_features equations, per-market top300 then global top300, exact next-open/fifth-close net 100*((1+r5/100)*.994/1.006-1), 60bps each side; unknown stays denominator, no future date beyond cutoff. Exact multiplicative cost differs from previous additive 120bps approximation.",
+  "recent": {
+    "start": "2026-02-27",
+    "sessions": 185,
+    "market_gate_days": {
+      "KOSPI": 51,
+      "KOSDAQ": 22
+    },
+    "baseline_top2": 110,
+    "low_atr_after_cap": 5,
+    "volume_persistence_after_cap": 14,
+    "both_after_cap": 0,
+    "core_before_cap": 2141,
+    "low_atr_before_cap": 150,
+    "both_before_cap": 32
+  },
+  "metrics_fields": [
+    "signals",
+    "known",
+    "clean",
+    "known_adverse",
+    "mean_known_net_pct"
+  ],
+  "periods": {
+    "early": {
+      "baseline": [
+        434,
+        425,
+        135,
+        189,
+        1.0684
+      ],
+      "persistent_after_cap": [
+        26,
+        26,
+        16,
+        6,
+        5.4417
+      ],
+      "atr_before_cap": [
+        423,
+        419,
+        130,
+        133,
+        1.0807
+      ],
+      "persistent_before_cap": [
+        434,
+        429,
+        105,
+        207,
+        -0.4058
+      ],
+      "both_before_cap": [
+        349,
+        345,
+        93,
+        119,
+        -0.0207
+      ],
+      "recovery_gate": [
+        588,
+        574,
+        161,
+        265,
+        0.1164
+      ],
+      "no_market_gate": [
+        804,
+        790,
+        213,
+        359,
+        -0.2577
+      ]
+    },
+    "recent": {
+      "baseline": [
+        110,
+        107,
+        22,
+        71,
+        -2.4205
+      ],
+      "persistent_after_cap": [
+        0,
+        0,
+        0,
+        0,
+        null
+      ],
+      "atr_before_cap": [
+        70,
+        68,
+        17,
+        24,
+        0.5561
+      ],
+      "persistent_before_cap": [
+        97,
+        95,
+        28,
+        58,
+        -0.3375
+      ],
+      "both_before_cap": [
+        26,
+        25,
+        4,
+        13,
+        -0.0256
+      ],
+      "recovery_gate": [
+        128,
+        124,
+        24,
+        83,
+        -2.5899
+      ],
+      "no_market_gate": [
+        367,
+        349,
+        67,
+        225,
+        -2.2419
+      ]
+    },
+    "full": {
+      "baseline": [
+        544,
+        532,
+        157,
+        260,
+        0.3667
+      ],
+      "persistent_after_cap": [
+        26,
+        26,
+        16,
+        6,
+        5.4417
+      ],
+      "atr_before_cap": [
+        493,
+        487,
+        147,
+        157,
+        1.0074
+      ],
+      "persistent_before_cap": [
+        531,
+        524,
+        133,
+        265,
+        -0.3934
+      ],
+      "both_before_cap": [
+        375,
+        370,
+        97,
+        132,
+        -0.021
+      ],
+      "recovery_gate": [
+        716,
+        698,
+        185,
+        348,
+        -0.3644
+      ],
+      "no_market_gate": [
+        1171,
+        1139,
+        280,
+        584,
+        -0.8657
+      ]
+    }
+  },
+  "decision": "Research candidate ATR <=4% before daily cap, not a modification of frozen prospective protocol. Recent historical period has been inspected; cannot claim independent holdout. No production adoption or orders. Further fixed forward evaluation required.",
+  "calendar_verified": false,
+  "inventory_verified": false,
+  "prospective_activation": false,
+  "orders_enabled": false
+}
