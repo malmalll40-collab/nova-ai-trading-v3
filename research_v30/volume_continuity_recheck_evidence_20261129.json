@@ -1,0 +1,45 @@
+{
+  "date_kst": "2026-11-29",
+  "source": "Operator-uploaded ZIP, parsed locally; reported response identities not independently authenticated",
+  "file": "NOVA_continuity_result_20261129_034033_485717.zip",
+  "zip_sha256": "588a681183c435e81d6586b77e3c76675a58e1a6e503fdcb20b1d509152f23e5",
+  "checked_at_utc": "2026-11-29T03:40:30.781024+00:00",
+  "reported_requests": 8,
+  "csv_hashes_verified": true,
+  "stock_day": "20261126",
+  "stocks": {
+    "KOSPI": 935,
+    "KOSDAQ": 1837,
+    "total": 2772,
+    "distinct_codes": 2772,
+    "zero_volume": 114
+  },
+  "indices": [
+    {
+      "day": "20261125",
+      "KOSPI": "4697.51",
+      "KOSDAQ": "650.64",
+      "old_xlsx_matches": true
+    },
+    {
+      "day": "20261126",
+      "KOSPI": "4711.21",
+      "KOSDAQ": "655.71",
+      "old_xlsx_matches": true
+    },
+    {
+      "day": "20261127",
+      "KOSPI": "4915.68",
+      "KOSDAQ": "708.99",
+      "old_xlsx_matches": false,
+      "existing_stage_matches": true
+    }
+  ],
+  "status": "MISSING_DAY_ACQUIRED_LOCAL_INDEX_CONFLICT_UNRESOLVED",
+  "db_import_20261126_verified": false,
+  "inventory_verified": false,
+  "calendar_verified": false,
+  "prospective_activation": false,
+  "orders_enabled": false,
+  "adoption": "HOLD"
+}
