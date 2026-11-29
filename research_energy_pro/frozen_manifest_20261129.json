@@ -1,0 +1,40 @@
+{
+  "protocol_id": "NOVA-ENERGY-PRO-FORWARD-20261129-01",
+  "status": "FROZEN_PROPOSAL_NOT_ACTIVATED",
+  "protocol_sha256": "8168fba1e6c6206556aba4b36528ad4c0197ca521c68c818c77c2c4490cafeac",
+  "source_zip_sha256": "f80afaec85fe83c943900351eb60b7e8d0113c1de88e829329c34a2b8f55bba4",
+  "source_code_sha256": {
+    "feature_bridge.py": "10ae2d3812af9e8a4943feee967ebd8dac362aebad42b876d9a91e0fdd40a8a3",
+    "selector.py": "7e141dbb2bf877006a9d4235a02c47bb06b66f3238badf1152e11a370fb760c3",
+    "test_selector.py": "387c6c9eb272f4e890d5804f18f08b2e65d3a8bf3cf548cc9f850afe0291c3e9",
+    "replay_check.py": "e002d57487ae6cb9902ae6d66f93f1f5758b9484cf58629770829ec753d0c8f4"
+  },
+  "historical_cutoff": "20261127",
+  "thresholds": {
+    "range_ratio": 0.7026071597998871,
+    "cmf_value": 0.08340597874508615,
+    "ret20": 0.10102734457672269
+  },
+  "rule": "Global eligible turnover top300, core and ATR<=.04 then top2, energy compression<1 and ret5>0, primary 2 of 3 strict thresholds; range+CMF exploratory only. No replacement.",
+  "historical_parity": {
+    "raw_rows": 2001160,
+    "observed_sessions": 731,
+    "eligible_rows": 1015062,
+    "top300_rows": 176100,
+    "atr_count": 493,
+    "energy_count": 178,
+    "pro_count": 90,
+    "range_cmf_count": 53,
+    "missing_pro_features": 0,
+    "selector_tests_passed": 8
+  },
+  "activation": "Separate pre-session record; external timestamps and official calendar/inventory/continuity/source authorization and outcome evaluator required. 250 consecutive official sessions, before-next-open receipt including no-signal days, no backfill. Prior Nov30 exclusion respected. No deployment.",
+  "evaluation": "60 bps each side, next open to fifth close, clean net>=3% and MAE>-5%, adverse net<=-5% or MAE<=-5% or unknown. Minimum 30 PRO signals, 20 PRO days, 60 energy signals, unknown<=5%, precision improvement>=10pp, conservative risk no increase, positive stress under unknown=-100 and 0, 30bps precision no decrease; one-sided paired 10-session moving-block 95% lower gain bound>0. Wait 20-session outcomes; no automatic adoption.",
+  "prospective_receipts": 0,
+  "calendar_verified": false,
+  "inventory_verified": false,
+  "orders_enabled": false,
+  "previous_protocols_unchanged": true,
+  "production_modified": false,
+  "note": "Hashes anchor the separately delivered frozen local research package, not proof of a prospective signal or independent future result."
+}
