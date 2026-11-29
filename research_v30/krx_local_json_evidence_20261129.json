@@ -1,0 +1,45 @@
+{
+  "date_kst": "2026-11-29",
+  "basis_date": "20261127",
+  "protocol": "NOVA-VOLUME-PERSISTENCE-FORWARD-20261129-01",
+  "status": "OWNER_LOCAL_JSON_CHECKED_NOT_INVENTORY_VERIFIED",
+  "file": "connection_result_20261129_025907_522450.json",
+  "sha256": "359df00f3bd0e15d6cebea655dda8f883530635bf02850ed301e29df9dd6a8d7",
+  "checked_at_utc": "2026-11-29T02:59:03.640347+00:00",
+  "checks": [
+    {
+      "endpoint": "sto/stk_bydd_trd",
+      "status": "SCHEMA_CHECK_OK",
+      "rows": 935,
+      "expected_from_render": 935,
+      "zero_volume_rows": 27,
+      "raw_bar_ineligible_rows": 27
+    },
+    {
+      "endpoint": "sto/ksq_bydd_trd",
+      "status": "SCHEMA_CHECK_OK",
+      "rows": 1836,
+      "expected_from_render": 1836,
+      "zero_volume_rows": 88,
+      "raw_bar_ineligible_rows": 88
+    },
+    {
+      "endpoint": "idx/kospi_dd_trd",
+      "status": "INDEX_CHECK_OK",
+      "close": "4915.68"
+    },
+    {
+      "endpoint": "idx/kosdaq_dd_trd",
+      "status": "INDEX_CHECK_OK",
+      "close": "708.99"
+    }
+  ],
+  "requests": 4,
+  "independent_inventory_verified": false,
+  "db_write_tested": false,
+  "prospective_activation": false,
+  "orders_enabled": false,
+  "actual_forward_sessions": 0,
+  "limitations": "Operator report parsed and compared against earlier screenshots and Render stock counts. Hash identifies report bytes, not raw provider payload or independent signature. Production indices and full inventory continuity remain unverified. No actual DB changes or collection activation.",
+  "adoption": "HOLD"
+}

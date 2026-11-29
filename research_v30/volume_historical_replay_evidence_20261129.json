@@ -1,0 +1,66 @@
+{
+  "status": "HISTORICAL_DESCRIPTIVE_REPLAY_ONLY",
+  "cutoff": "2026-11-27",
+  "archive_source_sha256": "b3b081c4a934535fa76eef96f88d1960122d74227af01d4e90bdc19835910753",
+  "staged_payload_hashes": {
+    "2026-11-26": "a9bc03290152e0ccacccfc4f4d4295ed75a603973aa1002650b41d202a9410c5",
+    "2026-11-27": "4548833014b730c2ef584395232ed051ee881163f3d1c4697cab465b11ecb860"
+  },
+  "source_rows": 2001160,
+  "observed_sessions": 731,
+  "index_rows": 1462,
+  "eligible_rows": 1015062,
+  "top300_rows": 176100,
+  "method": "Local replay using frozen feature equations copied from volume_forward_features.py; daily top 300 by trailing turnover then first 2 core candidates; challenger subset of baseline without replacement. Next open to fifth close less 120bps; minimum next 5 lows relative to entry; same valid segment required; unknown stays in denominator. Nov 27 index values taken from staged API, not Excel partial values. No Nov 30 data.",
+  "full": {
+    "baseline": {
+      "signals": 544,
+      "known": 532,
+      "clean": 158,
+      "known_adverse": 260,
+      "unknown": 12,
+      "mean_known_net": 0.0037834332886310922
+    },
+    "challenger": {
+      "signals": 26,
+      "known": 26,
+      "clean": 16,
+      "known_adverse": 6,
+      "unknown": 0,
+      "mean_known_net": 0.05514645992969364
+    }
+  },
+  "post_review_after_20260226": {
+    "baseline": {
+      "signals": 110,
+      "known": 107,
+      "clean": 22,
+      "known_adverse": 71,
+      "unknown": 3,
+      "mean_known_net": -0.024424894250064465
+    },
+    "challenger": {
+      "signals": 0,
+      "known": 0,
+      "clean": 0,
+      "known_adverse": 0,
+      "unknown": 0,
+      "mean_known_net": null
+    }
+  },
+  "latest": {
+    "eligible": 1502,
+    "baseline": 0,
+    "challenger": 0
+  },
+  "limitations": [
+    "Observed calendar and inventory not independently certified",
+    "Unadjusted prices with share/continuity segmentation",
+    "Locally reconstructed equations, not executed deployed database loader",
+    "Descriptive full-period replay including previously reviewed data; no prospective evidence",
+    "Recent zero challenger coverage precludes adoption"
+  ],
+  "prospective_activation": false,
+  "production_adoption": false,
+  "orders_enabled": false
+}

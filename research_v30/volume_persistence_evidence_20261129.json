@@ -1,0 +1,158 @@
+{
+  "date_kst": "2026-11-29",
+  "status": "REVIEWED_HISTORY_ONLY_HOLD",
+  "source_sha256": "b3b081c4a934535fa76eef96f88d1960122d74227af01d4e90bdc19835910753",
+  "raw_rows": 1995617,
+  "eligible_rows": 744530,
+  "top300_rows": 120600,
+  "scope": 300,
+  "folds": 4,
+  "comparisons": 160,
+  "synthetic_selection_assertions_passed": 7,
+  "thresholds": {
+    "atr14_pct_max": 0.04,
+    "rvol_current_min": 1.2,
+    "persistent": "at least 2 of latest 3 sessions have RVOL >=1.2 and current RVOL >=1.0",
+    "mean_volume": "3-session mean RVOL >=1.2 and current RVOL >=0.9",
+    "rejection": "signal high > prior 20-session high and close <= prior 20-session high",
+    "small_wick": "upper wick / high-low <=0.35"
+  },
+  "selection": "Fixed original core daily top two, veto only; tier_a=atr_rvol, tier_b=low ATR without current RVOL confirmation, tier_c=not low ATR. No replacements.",
+  "columns": [
+    "signals",
+    "known",
+    "clean",
+    "known_adverse",
+    "signal_days",
+    "mean_fold_return_120bps_full_loss_pct",
+    "trades"
+  ],
+  "results": {
+    "core": [
+      376,
+      368,
+      116,
+      162,
+      188,
+      -2.447373,
+      166
+    ],
+    "atr_veto": [
+      105,
+      104,
+      43,
+      27,
+      89,
+      3.525541,
+      49
+    ],
+    "atr_rvol": [
+      33,
+      33,
+      16,
+      7,
+      31,
+      2.612412,
+      23
+    ],
+    "persistent": [
+      20,
+      20,
+      14,
+      2,
+      19,
+      2.431892,
+      13
+    ],
+    "mean_volume": [
+      26,
+      26,
+      16,
+      2,
+      25,
+      2.861374,
+      17
+    ],
+    "rvol_no_rejection": [
+      31,
+      31,
+      15,
+      7,
+      30,
+      2.68819,
+      22
+    ],
+    "rvol_small_wick": [
+      23,
+      23,
+      11,
+      6,
+      22,
+      2.407851,
+      18
+    ],
+    "persistent_no_rejection": [
+      19,
+      19,
+      13,
+      2,
+      18,
+      2.431892,
+      13
+    ],
+    "tier_b": [
+      72,
+      71,
+      27,
+      20,
+      65,
+      2.081983,
+      35
+    ],
+    "tier_c": [
+      271,
+      264,
+      73,
+      135,
+      172,
+      -6.202306,
+      124
+    ]
+  },
+  "persistent_fold_signals": [
+    0,
+    0,
+    13,
+    7
+  ],
+  "persistent_fold_clean": [
+    0,
+    0,
+    9,
+    5
+  ],
+  "mean_volume_fold_signals": [
+    0,
+    1,
+    15,
+    10
+  ],
+  "mean_volume_fold_clean": [
+    0,
+    1,
+    9,
+    6
+  ],
+  "persistent_60bps_recovery_mean": 2.642118,
+  "mean_volume_60bps_recovery_mean": 3.134366,
+  "core_60bps_recovery_mean": 5.035436,
+  "sha256": {
+    "runner": "4f24377aaf16bd8cff9a008161ecf6e53447dc1264207ab9e92df56b224d4312",
+    "features": "7075950f279d1ea91253cc59f36adb0593f17fc914ee28f69c14d738d7e8608f",
+    "replay": "d209b412e770483eb60cf84d323f406b7d518b1acf4d3ecf00d4844f97f2b4d2",
+    "summary": "4bfb00eb3339923ccf9c0d6dd705a457803d523ec5fa609da98f2d6ffa01f4f8"
+  },
+  "limitations": "Repeatedly reviewed historical data, exploratory thresholds, small and concentrated samples. Persistent rule retains 14/116 original clean winners. No independent evidence; no production change, orders or existing forward protocol amendment. Aggregate evidence only committed, runnable bundle retained separately. No confidence interval or daily drawdown.",
+  "adoption": "HOLD",
+  "orders_enabled": false
+}

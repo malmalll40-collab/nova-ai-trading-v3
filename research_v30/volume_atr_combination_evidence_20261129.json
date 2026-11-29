@@ -1,0 +1,382 @@
+{
+  "status": "EXPLORATORY_HISTORICAL_ONLY",
+  "cutoff": "2026-11-27",
+  "source_rows": 2001160,
+  "observed_sessions": 731,
+  "eligible_rows": 1015062,
+  "top300_rows": 176100,
+  "archive_sha256": "b3b081c4a934535fa76eef96f88d1960122d74227af01d4e90bdc19835910753",
+  "staged_payload_sha256": {
+    "2026-11-26": "a9bc03290152e0ccacccfc4f4d4295ed75a603973aa1002650b41d202a9410c5",
+    "2026-11-27": "4548833014b730c2ef584395232ed051ee881163f3d1c4697cab465b11ecb860"
+  },
+  "method": "Actual local execution of original asof.py and volume_persistence_features.py from user archive. Compute per market, combine by trailing turnover rank global top300; core and ATR<=.04 before daily top2. Costs .006 each side; clean net>=3% and MAE>-5%; adverse net<=-5% or MAE<=-5%; unknown included in denominator, full-loss stress -100%; exclude final 5 sessions of each period from signal selection; no outcomes in rule masks.",
+  "rules": {
+    "atr_first": "core and ATR<=.04",
+    "rs": "relative20>0 and relative_change5>0",
+    "trend": "ret5>0 and ret10>0",
+    "volume": "rvol_now>=1.2",
+    "cmf": "CMF20 positive and improving over five sessions or crossing zero",
+    "quality": "close_location>=.6 and not rejection",
+    "two_of_three": "at least two of rs,trend,volume"
+  },
+  "fields": [
+    "signals",
+    "signal_days",
+    "known",
+    "clean",
+    "adverse",
+    "unknown",
+    "precision_pct",
+    "conservative_risk_pct",
+    "mean_known_net_pct",
+    "mean_unknown_full_loss_pct"
+  ],
+  "full": {
+    "baseline": [
+      544,
+      273,
+      532,
+      157,
+      260,
+      12,
+      28.8603,
+      50,
+      0.3667,
+      -1.8473
+    ],
+    "atr_first": [
+      493,
+      252,
+      487,
+      147,
+      157,
+      6,
+      29.8174,
+      33.0629,
+      1.0074,
+      -0.2219
+    ],
+    "atr_rs_accel": [
+      418,
+      220,
+      414,
+      105,
+      123,
+      4,
+      25.1196,
+      30.3828,
+      0.4032,
+      -0.5576
+    ],
+    "atr_trend": [
+      479,
+      247,
+      476,
+      134,
+      162,
+      3,
+      27.9749,
+      34.4468,
+      0.8119,
+      0.1805
+    ],
+    "atr_volume": [
+      433,
+      229,
+      428,
+      99,
+      154,
+      5,
+      22.8637,
+      36.7206,
+      -0.0645,
+      -1.2185
+    ],
+    "atr_cmf": [
+      455,
+      239,
+      450,
+      131,
+      143,
+      5,
+      28.7912,
+      32.5275,
+      0.8979,
+      -0.2108
+    ],
+    "atr_close_quality": [
+      451,
+      240,
+      447,
+      112,
+      136,
+      4,
+      24.8337,
+      31.0421,
+      0.5646,
+      -0.3274
+    ],
+    "atr_rs_trend": [
+      412,
+      216,
+      408,
+      100,
+      127,
+      4,
+      24.2718,
+      31.7961,
+      0.3721,
+      -0.6024
+    ],
+    "atr_rs_volume": [
+      325,
+      185,
+      321,
+      78,
+      112,
+      4,
+      24,
+      35.6923,
+      -0.0514,
+      -1.2815
+    ],
+    "atr_trend_volume": [
+      423,
+      226,
+      419,
+      98,
+      151,
+      4,
+      23.1678,
+      36.643,
+      0.0033,
+      -0.9424
+    ],
+    "atr_rs_trend_volume": [
+      316,
+      183,
+      312,
+      77,
+      108,
+      4,
+      24.3671,
+      35.443,
+      0.017,
+      -1.2491
+    ],
+    "atr_2_of_3": [
+      459,
+      237,
+      455,
+      113,
+      160,
+      4,
+      24.6187,
+      35.7298,
+      0.4534,
+      -0.4221
+    ]
+  },
+  "recent": {
+    "baseline": [
+      110,
+      56,
+      107,
+      22,
+      71,
+      3,
+      20,
+      67.2727,
+      -2.4205,
+      -5.0818
+    ],
+    "atr_first": [
+      70,
+      38,
+      68,
+      17,
+      24,
+      2,
+      24.2857,
+      37.1429,
+      0.5561,
+      -2.3169
+    ],
+    "atr_rs_accel": [
+      24,
+      15,
+      22,
+      4,
+      6,
+      2,
+      16.6667,
+      33.3333,
+      -0.3399,
+      -8.6449
+    ],
+    "atr_trend": [
+      61,
+      35,
+      60,
+      14,
+      22,
+      1,
+      22.9508,
+      37.7049,
+      1.0255,
+      -0.6306
+    ],
+    "atr_volume": [
+      44,
+      27,
+      43,
+      10,
+      20,
+      1,
+      22.7273,
+      47.7273,
+      0.492,
+      -1.7919
+    ],
+    "atr_cmf": [
+      47,
+      30,
+      46,
+      14,
+      17,
+      1,
+      29.7872,
+      38.2979,
+      1.6988,
+      -0.465
+    ],
+    "atr_close_quality": [
+      53,
+      32,
+      51,
+      13,
+      15,
+      2,
+      24.5283,
+      32.0755,
+      1.1941,
+      -2.6245
+    ],
+    "atr_rs_trend": [
+      24,
+      15,
+      23,
+      4,
+      7,
+      1,
+      16.6667,
+      33.3333,
+      -0.0872,
+      -4.2502
+    ],
+    "atr_rs_volume": [
+      16,
+      12,
+      15,
+      3,
+      4,
+      1,
+      18.75,
+      31.25,
+      -0.4217,
+      -6.6453
+    ],
+    "atr_trend_volume": [
+      39,
+      24,
+      38,
+      10,
+      17,
+      1,
+      25.641,
+      46.1538,
+      1.303,
+      -1.2946
+    ],
+    "atr_rs_trend_volume": [
+      15,
+      12,
+      14,
+      3,
+      4,
+      1,
+      20,
+      33.3333,
+      -0.1429,
+      -6.8
+    ],
+    "atr_2_of_3": [
+      47,
+      27,
+      46,
+      11,
+      20,
+      1,
+      23.4043,
+      44.6809,
+      0.9746,
+      -1.1738
+    ]
+  },
+  "recent_halves": {
+    "fields": [
+      "signals",
+      "clean",
+      "conservative_risk_pct",
+      "mean_unknown_full_loss_pct"
+    ],
+    "atr_first": [
+      [
+        48,
+        13,
+        37.5,
+        -1.2393
+      ],
+      [
+        22,
+        4,
+        36.3636,
+        -4.6681
+      ]
+    ],
+    "atr_cmf": [
+      [
+        34,
+        11,
+        38.2353,
+        2.1691
+      ],
+      [
+        13,
+        3,
+        38.4615,
+        -7.3542
+      ]
+    ],
+    "atr_trend": [
+      [
+        44,
+        11,
+        43.1818,
+        -1.5586
+      ],
+      [
+        17,
+        3,
+        23.5294,
+        1.7711
+      ]
+    ]
+  },
+  "decision": "No adoption. CMF recent precision improvement does not persist in full sample and full-loss stress is negative recent; ATR trend also negative recent stress. Keep frozen prospective protocol unchanged. Recent period already examined; no independent holdout claim.",
+  "calendar_verified": false,
+  "inventory_verified": false,
+  "prospective_activation": false,
+  "orders_enabled": false
+}

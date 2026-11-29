@@ -1,0 +1,42 @@
+{
+  "date_kst": "2026-11-29",
+  "status": "DIRECT_NEON_TWO_SESSION_READBACK_OK",
+  "database": "nova_research",
+  "role": "nova_volume_collector",
+  "days": [
+    {
+      "day": "20261126",
+      "digest": "a9bc03290152e0ccacccfc4f4d4295ed75a603973aa1002650b41d202a9410c5",
+      "KOSPI": 935,
+      "KOSDAQ": 1837,
+      "stock_rows": 2772,
+      "index_rows": 2,
+      "zero_volume": 114,
+      "matching_keys": 2772,
+      "received_at": "2026-11-29T03:45:48.712Z"
+    },
+    {
+      "day": "20261127",
+      "digest": "4548833014b730c2ef584395232ed051ee881163f3d1c4697cab465b11ecb860",
+      "KOSPI": 935,
+      "KOSDAQ": 1836,
+      "stock_rows": 2771,
+      "index_rows": 2,
+      "zero_volume": 115,
+      "matching_keys": 2771,
+      "received_at": "2026-11-29T03:20:00.111Z"
+    }
+  ],
+  "stock_rows": 5543,
+  "index_rows": 4,
+  "duplicate_day_codes": 0,
+  "attempts": 1,
+  "index_conflict_20261127_unresolved": true,
+  "independent_inventory_verified": false,
+  "calendar_independently_verified": false,
+  "prospective_activation": false,
+  "actual_forward_sessions": 0,
+  "orders_enabled": false,
+  "adoption": "HOLD",
+  "limitations": "Read-only Neon queries under actual restricted collector login. Stored manifest digests match operator reports, not independently recomputed from all payloads. No new writes by assistant. No proof of adjusted price accuracy or external index identity."
+}

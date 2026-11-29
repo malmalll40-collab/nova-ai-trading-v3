@@ -1,0 +1,292 @@
+{
+  "status": "EXPLORATORY_HISTORICAL_MISSED_WINNER_AUDIT",
+  "cutoff": "2026-11-27",
+  "archive_sha256": "b3b081c4a934535fa76eef96f88d1960122d74227af01d4e90bdc19835910753",
+  "staged_payload_sha256": {
+    "2026-11-26": "a9bc03290152e0ccacccfc4f4d4295ed75a603973aa1002650b41d202a9410c5",
+    "2026-11-27": "4548833014b730c2ef584395232ed051ee881163f3d1c4697cab465b11ecb860"
+  },
+  "source_rows": 2001160,
+  "observed_sessions": 731,
+  "eligible_rows": 1015062,
+  "top300_rows": 176100,
+  "method": "Recomputed from original ZIP and Excel, verified canonical two-day payload hashes; instrumented asof.factor_masks inside existing volume_persistence_features.compute without changing features, separately per market, then global daily top300. Next open to fifth close, fee .006 per side, clean net>=3% and MAE>-5%; adverse net<=-5% or MAE<=-5%; unknown in denominator and -100% stress. Daily cap 2 per strategy, no future labels in masks. Recent seq 546..725; final five sessions excluded. Early seq 144..540; full seq 144..725; full spans gap excluded in early split. Counts are security-session observations, not unique stocks. No inference outside eligible top300.",
+  "gates": [
+    "market",
+    "trend",
+    "risk",
+    "strength_or_entry"
+  ],
+  "recent": {
+    "rows": 54000,
+    "known": 53401,
+    "winners": 10191,
+    "caught": 22,
+    "missed": 10169,
+    "missed_core_rank": 445,
+    "missed_noncore": 9724,
+    "fail_counts": [
+      8068,
+      7560,
+      2830,
+      6518
+    ],
+    "single_fail": [
+      873,
+      200,
+      228,
+      281
+    ],
+    "multiple_fail": 8142
+  },
+  "full": {
+    "rows": 174600,
+    "known": 172897,
+    "winners": 34856,
+    "caught": 157,
+    "missed": 34699,
+    "missed_core_rank": 3907,
+    "missed_noncore": 30792,
+    "fail_counts": [
+      20768,
+      22079,
+      6206,
+      20274
+    ],
+    "single_fail": [
+      3313,
+      1198,
+      1414,
+      1830
+    ],
+    "multiple_fail": 23037
+  },
+  "metric_fields": [
+    "signals",
+    "known",
+    "clean",
+    "adverse",
+    "unknown",
+    "precision_pct",
+    "conservative_risk_pct",
+    "mean_known_net_pct",
+    "unknown_full_loss_stress_pct"
+  ],
+  "rules": {
+    "trend_early": "not trend and market and risk and strength_or_entry and ATR<=.04 and ret5>0 and ret10>0",
+    "strength_early": "not strength_or_entry and market and risk and trend and ATR<=.04 and relative_change5>0 and CMF",
+    "market_recovery": "not market and trend and risk and strength_or_entry and ATR<=.04 and relative20>0 and CMF",
+    "risk_recovery": "not risk and market and trend and strength_or_entry and ATR<=.04 and close_location>=.6 and not rejection",
+    "noncore_cmf": "not core and ATR<=.04 and CMF and ret5>0 and relative20>0",
+    "noncore_compression": "not core and ATR<=.04 and compression<=.7 and relative_change5>0 and RVOL>=1.2",
+    "noncore_reversal": "not core and ATR<=.04 and ret20<0 and ret5>0 and CMF and close_location>=.6"
+  },
+  "recent_metrics": {
+    "baseline": [
+      110,
+      107,
+      22,
+      71,
+      3,
+      20,
+      67.273,
+      -2.421,
+      -5.082
+    ],
+    "atr_first": [
+      70,
+      68,
+      17,
+      24,
+      2,
+      24.286,
+      37.143,
+      0.556,
+      -2.317
+    ],
+    "trend_early": [
+      63,
+      62,
+      9,
+      27,
+      1,
+      14.286,
+      44.444,
+      -1.941,
+      -3.497
+    ],
+    "strength_early": [
+      15,
+      15,
+      3,
+      5,
+      0,
+      20,
+      33.333,
+      -1.36,
+      -1.36
+    ],
+    "market_recovery": [
+      131,
+      128,
+      21,
+      34,
+      3,
+      16.031,
+      28.244,
+      -0.752,
+      -3.025
+    ],
+    "risk_recovery": [
+      27,
+      27,
+      4,
+      11,
+      0,
+      14.815,
+      40.741,
+      -3.258,
+      -3.258
+    ],
+    "noncore_cmf": [
+      209,
+      205,
+      40,
+      60,
+      4,
+      19.139,
+      30.622,
+      -1.136,
+      -3.029
+    ],
+    "noncore_compression": [
+      10,
+      10,
+      0,
+      4,
+      0,
+      0,
+      40,
+      -4.738,
+      -4.738
+    ],
+    "noncore_reversal": [
+      76,
+      73,
+      6,
+      25,
+      3,
+      7.895,
+      36.842,
+      -1.854,
+      -5.728
+    ]
+  },
+  "full_metrics": {
+    "baseline": [
+      544,
+      532,
+      157,
+      260,
+      12,
+      28.86,
+      50,
+      0.367,
+      -1.847
+    ],
+    "atr_first": [
+      493,
+      487,
+      147,
+      157,
+      6,
+      29.817,
+      33.063,
+      1.007,
+      -0.222
+    ],
+    "trend_early": [
+      457,
+      450,
+      85,
+      142,
+      7,
+      18.6,
+      32.604,
+      -0.923,
+      -2.441
+    ],
+    "strength_early": [
+      281,
+      274,
+      68,
+      81,
+      7,
+      24.199,
+      31.317,
+      -0.143,
+      -2.63
+    ],
+    "market_recovery": [
+      575,
+      567,
+      99,
+      179,
+      8,
+      17.217,
+      32.522,
+      -0.802,
+      -2.183
+    ],
+    "risk_recovery": [
+      325,
+      316,
+      77,
+      112,
+      9,
+      23.692,
+      37.231,
+      0.2,
+      -2.575
+    ],
+    "noncore_cmf": [
+      974,
+      958,
+      224,
+      315,
+      16,
+      22.998,
+      33.984,
+      -0.334,
+      -1.971
+    ],
+    "noncore_compression": [
+      57,
+      57,
+      4,
+      19,
+      0,
+      7.018,
+      33.333,
+      -2.478,
+      -2.478
+    ],
+    "noncore_reversal": [
+      447,
+      441,
+      87,
+      124,
+      6,
+      19.463,
+      29.083,
+      -1.078,
+      -2.406
+    ]
+  },
+  "decision": "Reject all seven add-on rules; all recent known mean returns negative and stress negative. Next investigate ranking of already eligible core winners using time-separated training and fixed rules; do not treat reviewed history as independent prospective test.",
+  "inventory_verified": false,
+  "calendar_verified": false,
+  "prospective_activation": false,
+  "production_adoption": false,
+  "orders_enabled": false
+}

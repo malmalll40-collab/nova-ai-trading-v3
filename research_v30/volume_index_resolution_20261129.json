@@ -1,0 +1,34 @@
+{
+  "date_kst": "2026-11-29",
+  "status": "DATE_SPECIFIC_INDEX_CLOSE_CORROBORATED",
+  "source_precedence": "For these exact historical dates and named broad-market indices only, select KRX API close corroborated by contemporaneous reporting; retain original Excel values. Not a blanket precedence rule.",
+  "sessions": [
+    {
+      "day": "2026-11-26",
+      "KOSPI": "4711.21",
+      "KOSDAQ": "655.71",
+      "sources": [
+        "https://www.yna.co.kr/view/AKR20261126145400008",
+        "https://www.etnews.com/20261126000483"
+      ]
+    },
+    {
+      "day": "2026-11-27",
+      "KOSPI": "4915.68",
+      "KOSDAQ": "708.99",
+      "legacy_excel": {
+        "KOSPI": "4792.19",
+        "KOSDAQ": "693.77"
+      },
+      "sources": [
+        "https://www.yna.co.kr/view/AKR20261127119400008",
+        "https://www.yna.co.kr/view/AKR20261127120400008?input=feed_police",
+        "https://kospulse.com/%EC%8B%9C%EC%9E%A5/%EC%BD%94%EC%8A%A4%ED%94%BC-%EB%A7%88%EA%B0%90/2026-11-27/"
+      ]
+    }
+  ],
+  "limitations": "Contemporaneous reporting corroborates published closing levels; may derive from same exchange feed, not an independent raw exchange measurement. Cause of legacy Excel discrepancy unknown. Earlier index history, official calendar and point-in-time universe remain unverified.",
+  "prospective_activation": false,
+  "orders_enabled": false,
+  "adoption": "HOLD"
+}

@@ -1,0 +1,24 @@
+{
+  "date_kst": "2026-11-29",
+  "protocol": "NOVA-VOLUME-PERSISTENCE-FORWARD-20261129-01",
+  "source": "Operator-uploaded historical staging result JSON; report bytes parsed and hashed",
+  "report_file": "neon_stage_result_20261129_032003_738446.json",
+  "report_sha256": "cd8d96d0c5d6d059d3a8203ccfb4b9da67671658e4431d2a1c8522bb864aff0a",
+  "status": "HISTORICAL_STAGE_COMMIT_READBACK_OK",
+  "action": "INSERTED",
+  "basis_date": "20261127",
+  "stock_rows": 2771,
+  "index_rows": 2,
+  "market_counts": {
+    "KOSPI": 935,
+    "KOSDAQ": 1836
+  },
+  "payload_sha256": "4548833014b730c2ef584395232ed051ee881163f3d1c4697cab465b11ecb860",
+  "received_at_utc": "2026-11-29T03:20:00.111446+00:00",
+  "independent_inventory_verified": false,
+  "prospective_activation": false,
+  "actual_forward_sessions": 0,
+  "orders_enabled": false,
+  "adoption": "HOLD",
+  "limitations": "Operator report confirms reported historical stage commit/readback; no direct Neon access in this session. Dedicated receipt writer role, external timestamps, full historical continuity and automated collection not verified. No production changes."
+}

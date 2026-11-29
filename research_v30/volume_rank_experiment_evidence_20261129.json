@@ -1,0 +1,126 @@
+{
+  "status": "EXPLORATORY_WALK_FORWARD_ONLY",
+  "cutoff": "2026-11-27",
+  "cohort_rows": 176100,
+  "source_rows": 2001160,
+  "archive_sha256": "b3b081c4a934535fa76eef96f88d1960122d74227af01d4e90bdc19835910753",
+  "method": "Local execution on previously computed pool.pkl; 18 as-of features, expanding training with 5-session embargo, logistic C=.1 and ridge alpha=100, training-known return clipped +/-20%, daily top2. Fee .006 each side. Unknown adverse and -100% stress. History previously inspected, not independent.",
+  "folds": [
+    {
+      "test": "2025-05-30..2025-10-14",
+      "train_rows": 1152,
+      "train_last_seq": 359
+    },
+    {
+      "test": "2025-10-15..2026-02-26",
+      "train_rows": 3138,
+      "train_last_seq": 449
+    },
+    {
+      "test": "2026-02-27..2026-07-09",
+      "train_rows": 4120,
+      "train_last_seq": 540
+    },
+    {
+      "test": "2026-07-10..2026-11-20",
+      "train_rows": 4246,
+      "train_last_seq": 597
+    }
+  ],
+  "fields": [
+    "signals",
+    "clean",
+    "known_adverse",
+    "unknown",
+    "mean_known_net_pct",
+    "stress_pct"
+  ],
+  "all": {
+    "core_liquidity": [
+      422,
+      124,
+      203,
+      9,
+      0.2407,
+      -1.8971
+    ],
+    "atr_liquidity": [
+      371,
+      118,
+      114,
+      4,
+      1.3317,
+      0.2392
+    ],
+    "atr_clean_prob": [
+      371,
+      100,
+      133,
+      2,
+      0.3219,
+      -0.2189
+    ],
+    "atr_clean_minus_risk": [
+      371,
+      89,
+      113,
+      3,
+      0.2453,
+      -0.5653
+    ],
+    "atr_expected_net": [
+      371,
+      86,
+      128,
+      2,
+      -0.1141,
+      -0.6525
+    ]
+  },
+  "recent": {
+    "core_liquidity": [
+      110,
+      22,
+      71,
+      3,
+      -2.4205,
+      -5.0818
+    ],
+    "atr_liquidity": [
+      70,
+      17,
+      24,
+      2,
+      0.5561,
+      -2.3169
+    ],
+    "atr_clean_prob": [
+      70,
+      13,
+      28,
+      2,
+      -0.7195,
+      -3.5561
+    ],
+    "atr_clean_minus_risk": [
+      70,
+      8,
+      28,
+      1,
+      -1.3735,
+      -2.7824
+    ],
+    "atr_expected_net": [
+      70,
+      11,
+      27,
+      2,
+      -0.9517,
+      -3.7816
+    ]
+  },
+  "decision": "Reject three tested learned ranking variants. Retain ATR-first liquidity baseline as research comparator, no production adoption. Recent negative stress remains. Calendar and inventory unverified.",
+  "prospective_activation": false,
+  "production_adoption": false,
+  "orders_enabled": false
+}

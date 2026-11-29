@@ -1,0 +1,66 @@
+{
+  "date_kst": "2026-11-29",
+  "status": "BLOCKED_SOURCE_GAPS_OR_CONFLICTS",
+  "archive": {
+    "database": "neondb",
+    "schema": "nova_krx_archive_v1",
+    "id": "14319ba99836953d119091a1b62cf3bca56489cc750fcd30b049c3437238795b",
+    "source_sha256": "b3b081c4a934535fa76eef96f88d1960122d74227af01d4e90bdc19835910753",
+    "coverage_sha256": "1a1f6514f7b449a8a806858c4c17c7944a22e4f8f256eaef4b86c71d287148bb",
+    "rows": 1995617,
+    "chunks": 74,
+    "compressed_bytes": 93635140,
+    "observed_sessions": 729,
+    "empty_weekdays_unverified": 54,
+    "first": "20231127",
+    "last": "20261125",
+    "local_zip_sha_matches_manifest": true,
+    "local_coverage_sha_matches_manifest": true,
+    "local_member_hashes_match_db_verified_member": 8,
+    "live_chunks_not_rehashed": true,
+    "calendar_independently_verified": false,
+    "adjusted_prices_verified": false
+  },
+  "staging": {
+    "database": "nova_research",
+    "day": "20261127",
+    "stock_rows": 2771,
+    "index_rows": 2,
+    "missing_day": "20261126"
+  },
+  "index_comparison": {
+    "xlsx_sources": [
+      {
+        "name": "data_0200_20261127.xlsx",
+        "sha256": "7900f49e1556bd501e44b24b86d16c2a30375c4c39f79133943a8a0b02648a40"
+      },
+      {
+        "name": "data_0622_20261127.xlsx",
+        "sha256": "e070548261adc959502bbd9795ccc79c3e373f4d49d00fe5509f2c0f5334edae"
+      },
+      {
+        "name": "data_2426_20261127.xlsx",
+        "sha256": "e175b9c640b7c442baa785b508ff6467979760f3d42530c5e3ee0053166cafea"
+      }
+    ],
+    "both_index_sources_cover_all_729_archive_observed_dates": true,
+    "duplicates": 0,
+    "day": "20261127",
+    "KOSPI": {
+      "xlsx": "4792.19",
+      "staged_api": "4915.68"
+    },
+    "KOSDAQ": {
+      "xlsx": "693.77",
+      "staged_api": "708.99"
+    },
+    "resolution": "UNRESOLVED: verify exact index identities, date and official published close; no automatic replacement"
+  },
+  "production_database_mutations": false,
+  "research_database_mutations": false,
+  "scheduler_active": false,
+  "actual_forward_sessions": 0,
+  "adoption": "HOLD",
+  "orders_enabled": false,
+  "limitations": "Archive metadata and member hash records queried directly from Neon, matching locally computed ZIP member hashes. Compressed DB chunks not downloaded or decompressed in this audit. No independent calendar, corporate-action or raw provider identity verification. Discrepancies are after the reviewed 546-session efficacy prefix; earlier index correctness is not established. No efficacy re-estimate."
+}

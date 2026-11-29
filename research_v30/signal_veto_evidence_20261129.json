@@ -1,0 +1,177 @@
+{
+  "date_kst": "2026-11-29",
+  "status": "REVIEWED_HISTORY_ONLY_HOLD",
+  "source_sha256": "b3b081c4a934535fa76eef96f88d1960122d74227af01d4e90bdc19835910753",
+  "raw_rows": 1995617,
+  "eligible_rows": 744530,
+  "top300_rows": 120600,
+  "evaluated_days": 346,
+  "scope": 300,
+  "folds": 4,
+  "comparisons": 64,
+  "feature_contrasts": 52,
+  "selection": "Veto only on fixed original top two core candidates; no replacement.",
+  "costs_roundtrip_bps": [
+    60,
+    120
+  ],
+  "clean": "net5 >=3% and MAE5 >-5%",
+  "adverse": "net5 <=-5% or MAE5 <=-5%; unknown counted adverse in conservative rate",
+  "thresholds": {
+    "no_chase": "ret5 <= 0.08",
+    "low_atr": "mean 14-session true range / close <= 0.04",
+    "low_stretch": "(close-EMA20)/ATR14 <= 1.5",
+    "rs_accel": "relative20 changes over 5 and 10 sessions both positive",
+    "close_strong": "(close-low)/(high-low) >=0.65",
+    "quiet": "ATR5/ATR20 <=0.8",
+    "no_chase_low_atr": "both no_chase and low_atr"
+  },
+  "results_120bps": {
+    "columns": [
+      "signals",
+      "known",
+      "clean",
+      "adverse_known",
+      "signal_days"
+    ],
+    "core": [
+      376,
+      368,
+      116,
+      162,
+      188
+    ],
+    "no_chase": [
+      320,
+      315,
+      96,
+      139,
+      182
+    ],
+    "low_atr": [
+      105,
+      104,
+      43,
+      27,
+      89
+    ],
+    "low_stretch": [
+      221,
+      216,
+      66,
+      92,
+      153
+    ],
+    "rs_accel": [
+      124,
+      121,
+      41,
+      46,
+      104
+    ],
+    "close_strong": [
+      121,
+      121,
+      46,
+      47,
+      95
+    ],
+    "quiet": [
+      52,
+      50,
+      15,
+      19,
+      46
+    ],
+    "no_chase_low_atr": [
+      93,
+      92,
+      36,
+      26,
+      82
+    ]
+  },
+  "low_atr_by_fold": {
+    "columns": [
+      "signals",
+      "known",
+      "clean",
+      "adverse_known"
+    ],
+    "rows": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        16,
+        15,
+        1,
+        7
+      ],
+      [
+        51,
+        51,
+        18,
+        15
+      ],
+      [
+        38,
+        38,
+        24,
+        5
+      ]
+    ]
+  },
+  "core_by_fold": [
+    [
+      4,
+      4,
+      0,
+      4
+    ],
+    [
+      78,
+      75,
+      19,
+      36
+    ],
+    [
+      140,
+      140,
+      36,
+      60
+    ],
+    [
+      154,
+      149,
+      61,
+      62
+    ]
+  ],
+  "low_atr_60bps": [
+    105,
+    104,
+    44,
+    27,
+    89
+  ],
+  "core_60bps": [
+    376,
+    368,
+    121,
+    160,
+    188
+  ],
+  "sha256": {
+    "replay": "e427f1db4033a597c0f17bfd923aeb385711319cc681d92dbe9f460598b3c25c",
+    "contrasts": "69a432be827c126d7b7c6e5624d99c46ee0748dada84f3a2d9f0d7fe17ae3e7b",
+    "runner": "e0220cdb64c4b993f58381058abdb905bec6150144e8d548048b8bd2f6a06597",
+    "features": "da62fd02d7082dc104c0a31050c289b1acbe63732c02e1ceb1f1a58ee33e6ff0"
+  },
+  "limitations": "Actual local raw replay, exact 120bps core counts reconciled. Exploratory thresholds; repeated historical folds, not independent, no uncertainty or portfolio evaluation. Low ATR removes 73 of 116 clean winners and has only 1/16 clean in second fold; zero first-fold signals. No orders or live strategy change. Original frozen forward protocol remains unchanged. Runnable package retained locally; aggregate evidence only committed.",
+  "adoption": "HOLD",
+  "orders_enabled": false
+}

@@ -1,0 +1,62 @@
+{
+  "protocol_id": "NOVA-VOLUME-PERSISTENCE-FORWARD-20261129-01",
+  "registered_date_kst": "2026-11-29",
+  "status": "PREREGISTERED_RESEARCH_ONLY_NOT_ACTIVATED",
+  "historical_cutoff": "2026-11-25",
+  "historical_evidence": {
+    "commit": "4077db04cea4b320e0469d218da94b41d1ee9544",
+    "path": "research_v30/volume_persistence_evidence_20261129.json",
+    "selected": 20,
+    "clean": 14,
+    "adverse": 2,
+    "reviewed_history": true
+  },
+  "source_hashes": {
+    "volume_persistence_py": "4f24377aaf16bd8cff9a008161ecf6e53447dc1264207ab9e92df56b224d4312",
+    "volume_persistence_features_py": "7075950f279d1ea91253cc59f36adb0593f17fc914ee28f69c14d738d7e8608f",
+    "asof_py": "caef18bd9a78e507433f05f9b6143a6659b4d8ac93aa226ee727383a5f869b7a"
+  },
+  "selection": {
+    "universe": "Exact reviewed feature eligibility including 145 consecutive valid bars, index input, Bollinger bandwidth quantile, ATR/close <=10%; rank eligible rows by descending log1p 20-session median turnover and ascending code; take first 300 across KOSPI/KOSDAQ.",
+    "baseline": "Top two reconstructed core=true rows in the 300 eligible universe by same ranking, no replacement.",
+    "challenger": "Subset of baseline with ATR14/close <=0.04, at least two of latest three RVOL >=1.2, current RVOL >=1.0.",
+    "atr": "Simple mean of 14 true ranges, not Wilder smoothing",
+    "rvol": "Daily volume / mean of previous 20 completed session volumes, excluding current volume",
+    "orders_enabled": false
+  },
+  "activation": "Separate pre-session activation record required with immutable code hashes, data feed authorization, verified historical continuity after cutoff, independent universe/calendar verification, verified durable append-only receipt storage and scheduler. No retroactive signals. Activation must be recorded before the first designated exchange session; prior reviewed rows are not prospective.",
+  "collection": "First 250 consecutive official KRX regular trading sessions after prospective activation. Include no-signal days. Record both policies and frozen features and source manifest after completed session before next open with external receipt timestamp. Missing or late session receipts remain explicit, never silently replace or backfill; any missing session makes confirmatory result inconclusive. No efficacy peeking, threshold changes or extension based on outcomes. Wait for all five-session outcomes to mature.",
+  "outcomes": {
+    "entry": "next regular session open",
+    "exit": "fifth regular session close",
+    "primary_fee_per_side_bps": 60,
+    "secondary_fee_per_side_bps": 30,
+    "net_formula": "100*((1+gross_pct/100)*(1-fee)/(1+fee)-1)",
+    "clean": "net >=3% and MAE >-5%",
+    "adverse": "net <=-5% or MAE <=-5%",
+    "unknown": "no verified uninterrupted outcome: not a clean win; counted adverse in conservative risk",
+    "precision": "clean/all selected",
+    "risk": "(known adverse + unknown)/all selected",
+    "coverage": "selected signal days / all 250 sessions; clean winner retention versus baseline"
+  },
+  "evaluation": {
+    "fixed_sessions": 250,
+    "minimum_challenger_signals": 30,
+    "minimum_challenger_signal_days": 20,
+    "minimum_baseline_signals": 60,
+    "max_unknown_fraction_each": 0.05,
+    "primary_precision_gain_min_pp": 10,
+    "primary_conservative_risk_no_increase": true,
+    "secondary_precision_no_decrease": true,
+    "primary_challenger_mean_net_positive_both_unknown_scenarios": true,
+    "unknown_net_scenarios_pct": [
+      -100,
+      0
+    ],
+    "uncertainty": "10-session moving block bootstrap on paired daily counts, 10000 replicates seed 20261129; one-sided 95% lower bound of challenger minus baseline precision must be above zero. Report sensitivity to 5 and 20 session blocks. Undefined or insufficient support => inconclusive.",
+    "additional": "Report absolute precision with uncertainty and coverage; 70% is an exploratory observation, not a calibrated probability or promise. Report portfolio simulation and execution feasibility before any adoption. Even if gates pass, separate review is required; no automatic activation."
+  },
+  "existing_protocol": "NOVA-PDE-SIZING-FORWARD-20261128-01 unchanged",
+  "adoption": "HOLD",
+  "orders_enabled": false
+}

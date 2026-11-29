@@ -1,0 +1,35 @@
+{
+  "date_kst": "2026-11-29",
+  "protocol": "NOVA-VOLUME-PERSISTENCE-FORWARD-20261129-01",
+  "status": "PRODUCTION_AUTHENTICATED_STOCK_RESPONSE_CONFIRMED",
+  "basis_date": "20261127",
+  "source": "Owner-triggered NOVA UI diagnostic corroborated by Render app logs",
+  "service": "srv-dboltr7f3r2c73bja9qg",
+  "results": [
+    {
+      "market": "kospi",
+      "endpoint": "stk_bydd_trd",
+      "state": "success",
+      "http_status": 200,
+      "record_count": 935,
+      "stored_rows": 0,
+      "log_id": "6d98eb10-50c7-43af-9bd0-d961b617086f",
+      "timestamp": "2026-11-29T02:27:25.338228965Z"
+    },
+    {
+      "market": "kosdaq",
+      "endpoint": "ksq_bydd_trd",
+      "state": "success",
+      "http_status": 200,
+      "record_count": 1836,
+      "stored_rows": 0,
+      "log_id": "c854058c-0a02-4f14-900c-afdffd77946d",
+      "timestamp": "2026-11-29T02:27:25.338252626Z"
+    }
+  ],
+  "total_received": 2771,
+  "limitations": "Count-only diagnostic, no complete raw response, independent inventory or adjustment validation. Index endpoints and dedicated research runtime credentials not verified. No database writes or prospective activation.",
+  "actual_forward_sessions": 0,
+  "adoption": "HOLD",
+  "orders_enabled": false
+}
