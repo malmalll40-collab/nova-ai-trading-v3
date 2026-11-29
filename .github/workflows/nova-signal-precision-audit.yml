@@ -15,6 +15,7 @@ on:
       - 'research_v30/volume_daily_stage.py'
       - 'research_v30/volume_daily_stage_setup.sql'
       - 'integration_checks/volume_receipts_postgres.py'
+      - 'integration_checks/volume_daily_stage_postgres.py'
       - '.github/workflows/nova-signal-precision-audit.yml'
 permissions:
   contents: read
@@ -61,3 +62,4 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install "psycopg[binary]>=3,<4"
       - run: python integration_checks/volume_receipts_postgres.py
+      - run: python -m integration_checks.volume_daily_stage_postgres
