@@ -11,6 +11,7 @@ from collections import defaultdict
 import pandas as pd
 from engine import Config, WARMUP, decide
 from core_comparison import _day, _core_at, _reference
+from nova_energy_research import energy_setup
 
 HORIZON = 5
 MAX_CANDLES = 125
@@ -40,6 +41,13 @@ def build_candle_research(features: pd.DataFrame, cfg: Config, *, benchmark: pd.
     role_bins = defaultdict(lambda: {'label':'', 'kind':'independent', 'buy':0, 'sell':0, 'hold':0,
                                      'evaluated':0, 'correct':0, 'aligned_move_sum':0.0})
     rows = []
+    # Per-stock observation only; never claims global liquidity rank or top2.
+    try:
+        h,l,c=(features[k].astype(float) for k in ('High','Low','Close'))
+        tr=pd.concat([h-l,(h-c.shift()).abs(),(l-c.shift()).abs()],axis=1).max(axis=1)
+        compression=tr.rolling(5,min_periods=5).mean()/tr.rolling(20,min_periods=20).mean()
+    except Exception:
+        compression=None
     start=max(WARMUP, len(features)-MAX_CANDLES)
     fee=cfg.cost_bps/10000
     for i in range(start, len(features)):
@@ -72,6 +80,12 @@ def build_candle_research(features: pd.DataFrame, cfg: Config, *, benchmark: pd.
             r['five_core_checks'] = core.get('checks',[])
         else:
             r['five_core']=None;r['five_core_status']='UNAVAILABLE';r['five_core_checks']=[]
+        r['energy_setup']=None
+        if source=='kis' and i>=144 and r['five_core_status']=='READY' and compression is not None:
+            try:
+                r['energy_setup']=energy_setup(r['five_core'],float(features['atr'].iloc[i])/float(features['Close'].iloc[i]),float(compression.iloc[i]),float(features['Close'].iloc[i]/features['Close'].iloc[i-5]-1))
+            except (TypeError,ValueError,ArithmeticError,IndexError,KeyError):
+                pass
         for idx,v in enumerate(d.votes):
             role_id=idx+1
             kind='risk_veto' if role_id==13 else 'derived' if role_id in (11,12) else 'independent'
