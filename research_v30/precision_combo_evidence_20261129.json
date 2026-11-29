@@ -1,0 +1,143 @@
+{
+  "date_kst": "2026-11-29",
+  "status": "REVIEWED_HISTORY_ONLY_HOLD",
+  "source_sha256": "b3b081c4a934535fa76eef96f88d1960122d74227af01d4e90bdc19835910753",
+  "raw_rows": 1995617,
+  "eligible_rows": 744530,
+  "top300_rows": 120600,
+  "scope": 300,
+  "folds": 4,
+  "comparisons": 160,
+  "synthetic_selection_assertions_passed": 10,
+  "thresholds": {
+    "atr14_pct_max": 0.04,
+    "rvol_min": 1.2,
+    "relative20_change5_positive": true,
+    "close_location_min": 0.65
+  },
+  "selection": "veto rules retain original daily top two core candidates only; refill and ranking rules select up to two among all low-ATR core candidates in same scope",
+  "columns": [
+    "signals",
+    "known",
+    "clean",
+    "known_adverse",
+    "signal_days",
+    "mean_fold_return_120bps_full_loss_pct",
+    "trades"
+  ],
+  "results": {
+    "core": [
+      376,
+      368,
+      116,
+      162,
+      188,
+      -2.447373,
+      166
+    ],
+    "atr_veto": [
+      105,
+      104,
+      43,
+      27,
+      89,
+      3.525541,
+      49
+    ],
+    "atr_rvol": [
+      33,
+      33,
+      16,
+      7,
+      31,
+      2.612412,
+      23
+    ],
+    "atr_rs": [
+      56,
+      56,
+      23,
+      13,
+      50,
+      2.687079,
+      31
+    ],
+    "atr_close": [
+      35,
+      35,
+      16,
+      12,
+      34,
+      2.976113,
+      28
+    ],
+    "atr_2of3": [
+      36,
+      36,
+      16,
+      10,
+      35,
+      2.422938,
+      27
+    ],
+    "atr_refill": [
+      367,
+      363,
+      120,
+      108,
+      186,
+      -2.846531,
+      200
+    ],
+    "atr_rank_2of3": [
+      367,
+      363,
+      86,
+      128,
+      186,
+      -6.370143,
+      300
+    ],
+    "atr_rank_rs": [
+      367,
+      363,
+      83,
+      142,
+      186,
+      -10.195362,
+      271
+    ],
+    "atr_refill_2of3": [
+      350,
+      346,
+      93,
+      109,
+      181,
+      -7.193798,
+      268
+    ]
+  },
+  "atr_rvol_fold_signals": [
+    0,
+    1,
+    22,
+    10
+  ],
+  "atr_rvol_fold_clean": [
+    0,
+    0,
+    11,
+    5
+  ],
+  "atr_rvol_60bps_recovery_mean": 2.974178,
+  "core_60bps_recovery_mean": 5.035436,
+  "atr_veto_60bps_recovery_mean": 4.283983,
+  "sha256": {
+    "runner": "1cbd088fef91632a17f5ae46eb5ca19a417203cead7dccf46e4221f82de9b744",
+    "replay": "78e2e10393f1ca1ad7f196d7f377f7f3f02264404add28c490d454fc53c0c2e4",
+    "summary": "91c03110f2ca0321d70ed400de31ee7e9b8f7430ab5dc6e32692c62cabc91e56"
+  },
+  "limitations": "Exploratory thresholds chosen after prior reviewed history, same historical folds, small subgroup, no independent evidence or confidence intervals. RVOL retains only 16 of 116 original clean signals. Portfolio returns are simulated average across folds; not live fills. No production change, no protocol amendment, no orders. Runnable code in separate local bundle; aggregate evidence only committed.",
+  "adoption": "HOLD",
+  "orders_enabled": false
+}
