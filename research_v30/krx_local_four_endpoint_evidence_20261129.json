@@ -1,0 +1,43 @@
+{
+  "date_kst": "2026-11-29",
+  "basis_date": "20261127",
+  "protocol": "NOVA-VOLUME-PERSISTENCE-FORWARD-20261129-01",
+  "status": "OWNER_LOCAL_FOUR_ENDPOINTS_CHECKED_NOT_INVENTORY_VERIFIED",
+  "source": "Two user-provided console screenshots of local NOVA KRX connection checker; second shows index results and final status. KOSPI stock count from first screenshot, KOSDAQ stock count visible in both. No raw response or JSON file independently inspected.",
+  "checks": [
+    {
+      "endpoint": "sto/stk_bydd_trd",
+      "status": "SCHEMA_CHECK_OK",
+      "rows": 935,
+      "zero_volume_rows": 27,
+      "raw_bar_ineligible_rows": 27
+    },
+    {
+      "endpoint": "sto/ksq_bydd_trd",
+      "status": "SCHEMA_CHECK_OK",
+      "rows": 1836,
+      "zero_volume_rows": 88,
+      "raw_bar_ineligible_rows": 88
+    },
+    {
+      "endpoint": "idx/kospi_dd_trd",
+      "status": "INDEX_CHECK_OK",
+      "close": "4915.68"
+    },
+    {
+      "endpoint": "idx/kosdaq_dd_trd",
+      "status": "INDEX_CHECK_OK",
+      "close": "708.99"
+    }
+  ],
+  "requests_reported": 4,
+  "total_stock_rows": 2771,
+  "basic_bar_eligible_rows": 2656,
+  "independent_inventory_verified": false,
+  "db_write_tested": false,
+  "prospective_activation": false,
+  "actual_forward_sessions": 0,
+  "limitations": "Local operator-run tool screenshot evidence only. Production stock endpoint access separately verified by Render logs. Production index access, full payload identity, independent inventory, adjustment continuity, Neon writes, scheduler and prospective activation not verified. No production changes.",
+  "adoption": "HOLD",
+  "orders_enabled": false
+}
