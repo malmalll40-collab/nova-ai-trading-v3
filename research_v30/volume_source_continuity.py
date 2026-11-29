@@ -1,12 +1,16 @@
 """Fail-closed historical/forward source continuity check; no network, writes or orders.
 
 Input calendars and inventory attestations must be independently authenticated by
-the caller. This module deliberately never resolves contradictory index values.
+the caller. Contradictory values are blocked except the exact date-specific reviewed pair.
+Original input mappings are never mutated.
 """
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
 MARKETS=("KOSPI","KOSDAQ")
+# Reviewed evidence: volume_index_resolution_20261129.json. No generic overrides.
+REVIEWED_CLOSES={("2026-11-27","KOSPI"):(Decimal("4792.19"),Decimal("4915.68")),
+                 ("2026-11-27","KOSDAQ"):(Decimal("693.77"),Decimal("708.99"))}
 def audit(sessions, stock_counts, index_sources):
     days=list(sessions)
     if not days or days!=sorted(set(days)) or any(date.fromisoformat(d).isoformat()!=d for d in days):
@@ -14,7 +18,7 @@ def audit(sessions, stock_counts, index_sources):
     dayset=set(days)
     if not isinstance(index_sources,dict) or len(index_sources)<2:
         raise ValueError("at least two named index sources required")
-    missing_stocks=[]; missing_indices=[]; mismatches=[]; uncorroborated=[]
+    missing_stocks=[]; missing_indices=[]; mismatches=[]; uncorroborated=[]; resolved=[]
     for d in days:
         for market in MARKETS:
             key=(d,market)
@@ -31,12 +35,16 @@ def audit(sessions, stock_counts, index_sources):
                 values[source]=v
             if not values:missing_indices.append(dict(day=d,market=market))
             elif len(set(values.values()))>1:
-                mismatches.append(dict(day=d,market=market,values={k:str(v) for k,v in values.items()}))
+                pair=REVIEWED_CLOSES.get(key)
+                if pair and set(values)=={"archive_index","api"} and (values["archive_index"],values["api"])==pair:
+                    resolved.append(dict(day=d,market=market,legacy=str(pair[0]),selected=str(pair[1]),evidence="volume_index_resolution_20261129.json"))
+                else:
+                    mismatches.append(dict(day=d,market=market,values={k:str(v) for k,v in values.items()}))
             elif len(values)<2:uncorroborated.append(dict(day=d,market=market))
     blocked=bool(missing_stocks or missing_indices or mismatches)
     return dict(status="BLOCKED_SOURCE_GAPS_OR_CONFLICTS" if blocked else "LOCAL_COVERAGE_OK_EXTERNAL_VERIFICATION_REQUIRED",
                 missing_stock_market_days=missing_stocks,missing_index_market_days=missing_indices,
-                index_conflicts=mismatches,uncorroborated_index_market_days=len(uncorroborated),
+                index_conflicts=mismatches,resolved_index_conflicts=resolved,uncorroborated_index_market_days=len(uncorroborated),
                 inventory_verified=False,calendar_verified=False,prospective_activation=False,orders_enabled=False)
 
 def self_test():
@@ -55,6 +63,12 @@ def self_test():
     try:audit(days,counts,{"a":old,"b":{(days[2],"KOSPI"):"NaN"}})
     except ValueError:pass
     else:raise AssertionError("invalid close accepted")
-    print("Source continuity checks passed (synthetic only).")
+    old={(days[2],m):str(REVIEWED_CLOSES[days[2],m][0]) for m in MARKETS}
+    new={(days[2],m):str(REVIEWED_CLOSES[days[2],m][1]) for m in MARKETS}
+    r=audit([days[2]],counts,{"archive_index":old,"api":new})
+    assert len(r["resolved_index_conflicts"])==2 and not r["index_conflicts"] and not r["prospective_activation"]
+    new[days[2],"KOSPI"]="4915.69"
+    assert len(audit([days[2]],counts,{"archive_index":old,"api":new})["index_conflicts"])==1
+    print("Source continuity checks passed (synthetic and exact reviewed cases).")
 if __name__=="__main__":
     self_test()
