@@ -418,9 +418,9 @@
    if('ResizeObserver'in window)new ResizeObserver(()=>render()).observe(canvas);
    window.addEventListener('resize',render);
  }
- function atrResearchAt(x,i){
+ function atrResearchAt(x,i,dateOnly=false){
    if(window.NOVA_PREVIEW_DATA||!base||!current||!byId('atrChartOverlay')?.checked||!(timeframe==='1d'||(timeframe==='analysis'&&base.mode==='스윙')))return null;
-   return window.NOVAATRResearch?.match(base.symbol,chartDate(x.dates[i]).replace(/-/g,''),x,i)||null;
+   const api=window.NOVAATRResearch;return (dateOnly?api?.dateMatch?.(base.symbol,chartDate(x.dates[i]).replace(/-/g,''),x,i):api?.match?.(base.symbol,chartDate(x.dates[i]).replace(/-/g,''),x,i))||null;
  }
  function render(){
    const canvas=byId('candleCanvas');if(!canvas||!current||!valid(current)||canvas.clientWidth<60)return;
@@ -479,9 +479,12 @@
      }
    }
 
-   let atrMarks=0;
+   let atrMarks=0,atrDates=0;
    for(let i=start;i<end;i++){
-     const r=atrResearchAt(x,i);if(!r)continue;
+     const r=atrResearchAt(x,i);if(!r){
+       // Date-only event on separate timeline, never anchored to a mismatched price.
+       if(atrResearchAt(x,i,true)){atrDates++;const xx=bx(i),yy=pBottom+6;ctx.beginPath();ctx.moveTo(xx,yy-3);ctx.lineTo(xx+3,yy);ctx.lineTo(xx,yy+3);ctx.lineTo(xx-3,yy);ctx.closePath();ctx.strokeStyle='#d9a2ff';ctx.lineWidth=1.5;ctx.stroke();}continue;
+     }
      atrMarks++;
      const xx=bx(i),yy=clamp(y(x.low[i])+22,top+7,pBottom-7);
      ctx.beginPath();ctx.moveTo(xx,yy-4);ctx.lineTo(xx+4,yy);ctx.lineTo(xx,yy+4);ctx.lineTo(xx-4,yy);ctx.closePath();ctx.fillStyle='#d9a2ff';ctx.fill();ctx.strokeStyle='#061b27';ctx.lineWidth=1;ctx.stroke();
@@ -494,7 +497,7 @@
    const atrStatus=byId('atrChartStatus');
    if(atrStatus&&window.NOVAATRResearch?.loaded()){
      const count=window.NOVAATRResearch?.summary?.(base.symbol,x,start,end);
-     atrStatus.textContent=!byId('atrChartOverlay')?.checked?'저변동성 표시 꺼짐':!(timeframe==='1d'||(timeframe==='analysis'&&base.mode==='스윙'))?'저변동성은 완료 일봉 전용':!count?'연구 파일 확인 · 현재 표시 '+atrMarks+'건':count.total===0?'선택 종목은 연구 기간 최종 선정 기록 0건':count.inRange===0?'선택 종목 전체 '+count.total+'건 · 현재 차트 범위 내 0건':count.withBar===0?'차트용 OHLCV가 없는 파일 · 차트 전용 JSON을 선택하세요':'선택 종목 전체 '+count.total+'건 · 현재 날짜 '+count.inRange+'건 · 표시 '+atrMarks+'건 · 불일치/미완성 '+(count.inRange-atrMarks)+'건';
+     atrStatus.textContent=!byId('atrChartOverlay')?.checked?'저변동성 표시 꺼짐':!(timeframe==='1d'||(timeframe==='analysis'&&base.mode==='스윙'))?'저변동성은 완료 일봉 전용':!count?'연구 파일 확인 · 현재 표시 '+atrMarks+'건':count.total===0?'선택 종목은 연구 기간 최종 선정 기록 0건':count.inRange===0?'선택 종목 전체 '+count.total+'건 · 현재 차트 범위 내 0건':count.withBar===0?'차트용 OHLCV가 없는 파일 · 차트 전용 JSON을 선택하세요':'선택 종목 전체 '+count.total+'건 · 현재 날짜 '+count.inRange+'건 · 가격 일치 '+atrMarks+'건 · 날짜만 '+atrDates+'건(가격 불일치) · 미표시 '+(count.inRange-atrMarks-atrDates)+'건';
    }
    [['long_stop_reference','#ee7a8a','손절'],['long_target_reference','#45c995','목표']].forEach(([k,color,label])=>{
      const v=current[k];if(!Number.isFinite(v)||v<min||v>max)return;
@@ -521,7 +524,7 @@
    const indicators=(x.ema20?.[endIndex]==null?' · EMA20 자료 부족':'')+(x.ema50?.[endIndex]==null?' · EMA50 자료 부족':'');
    const historicalSignal=matchedResearch(x,endIndex);
    const signalNote=historicalSignal&&byId('candleResearchOverlay')?.checked?' · 과거 13역할 '+({BUY:'매수',SELL:'매도',HOLD:'관망'}[historicalSignal.baseline]||'미확인')+' / 5-Core '+({BUY:'매수',SELL:'매도',HOLD:'관망'}[historicalSignal.five_core]||'미확인')+' (재구성 연구)':'';
-   byId('candleDetails').textContent=`${periodStamp(x.dates[endIndex],true)}${incomplete} · 시 ${fmt(x.open[endIndex])} / 고 ${fmt(x.high[endIndex])} / 저 ${fmt(x.low[endIndex])} / 종 ${fmt(x.close[endIndex])} · 거래량 ${fmt(x.volume[endIndex])}${indicators}${signalNote}${atrResearchAt(x,endIndex)?' · 저변동성 선검사 연구 후보 (실전 미반영)':''}`;
+   byId('candleDetails').textContent=`${periodStamp(x.dates[endIndex],true)}${incomplete} · 시 ${fmt(x.open[endIndex])} / 고 ${fmt(x.high[endIndex])} / 저 ${fmt(x.low[endIndex])} / 종 ${fmt(x.close[endIndex])} · 거래량 ${fmt(x.volume[endIndex])}${indicators}${signalNote}${atrResearchAt(x,endIndex)?' · 저변동성 선검사 연구 후보 (실전 미반영)':atrResearchAt(x,endIndex,true)?' · KRX 저변동성 연구 날짜 (가격 불일치·실전 미반영)':''}`;
    showResearch(x.display_only?.[endIndex]?null:chartDate(x.dates[endIndex]));
  }
  function setCurrent(data){
