@@ -1,0 +1,67 @@
+name: NOVA ENERGY PRO draft recording
+on:
+  pull_request:
+    branches: [main]
+    paths: ['research_energy_pro/**', '.github/workflows/nova-energy-pro-draft.yml']
+  workflow_run:
+    workflows: ['NOVA historical collection (research only)']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nova-energy-pro-draft-${{ github.event_name == 'pull_request' && github.run_id || 'runtime' }}
+  cancel-in-progress: false
+jobs:
+  smoke:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: python -m pip install 'numpy==2.3.5' 'pandas==2.2.3' 'psycopg[binary]>=3,<4'
+      - run: python -m research_energy_pro.cloud_runner --test
+  research-draft:
+    if: >-
+      github.repository == 'malmalll40-collab/nova-ai-trading-v3' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'schedule' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: nova-collection
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: python -m pip install 'numpy==2.3.5' 'pandas==2.2.3' 'psycopg[binary]>=3,<4'
+      - run: python -m research_energy_pro.cloud_runner --test
+      - name: Manual read-only historical verification
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
+        run: python -m research_energy_pro.cloud_runner --verify
+      - name: Scheduled historical diagnostic or unanchored research draft
+        if: github.event_name == 'workflow_run'
+        env:
+          NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
+        run: |
+          if [ "$(TZ=Asia/Seoul date +%Y%m%d)" = "20261201" ]; then
+            python -m research_energy_pro.cloud_runner --verify
+          else
+            python -m research_energy_pro.cloud_runner
+          fi
