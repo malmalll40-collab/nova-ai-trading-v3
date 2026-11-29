@@ -11,6 +11,7 @@ on:
       - 'research_v30/volume_forward_preflight.py'
       - 'research_v30/volume_forward_features.py'
       - 'research_v30/volume_forward_dry_run.py'
+      - 'research_v30/volume_historical_replay.py'
       - 'research_v30/volume_forward_receipt_audit.py'
       - 'research_v30/volume_daily_stage.py'
       - 'research_v30/volume_daily_scheduled.py'
@@ -36,6 +37,7 @@ jobs:
       - run: python -m research_v30.volume_forward_preflight --self-test
       - run: python -m pip install 'numpy==2.3.5' 'pandas==2.2.3'
       - run: python -m research_v30.volume_forward_dry_run
+      - run: python -m research_v30.volume_historical_replay --self-test
       - run: python -m research_v30.volume_forward_receipt_audit
       - run: python -m research_v30.volume_daily_stage --self-test
       - run: python -m research_v30.volume_source_continuity
