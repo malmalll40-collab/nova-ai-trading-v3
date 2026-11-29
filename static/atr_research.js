@@ -16,6 +16,13 @@ function match(rows,symbol,date,chart,i){
  if(!r||!validBar(r.ohlcv))return null;
  return ['open','high','low','close','volume'].every(k=>Number.isFinite(chart[k]?.[i])&&Math.abs(chart[k][i]-r.ohlcv[k])<=Math.max(1e-6,Math.abs(r.ohlcv[k])*1e-8))?r:null;
 }
+function summary(rows,symbol,chart,start,end){
+ const m=typeof symbol==='string'&&symbol.match(/^([0-9A-Z]{6})(?:\.(KS|KQ))?$/);
+ const found=m?rows.flatMap(d=>d.rows.filter(r=>r.code===m[1]&&(!m[2]||r.market===(m[2]==='KS'?'KOSPI':'KOSDAQ'))).map(r=>({day:d.day,row:r}))):[];
+ const dates=new Set(chart.dates.slice(start,end).map(t=>String(t).slice(0,10).replace(/-/g,'')));
+ const visible=found.filter(r=>dates.has(r.day));
+ return {total:found.length,inRange:visible.length,withBar:visible.filter(r=>validBar(r.row.ohlcv)).length};
+}
 function validate(r){
  if(!r||r.schema!=='nova-atr-first-historical-v1'||r.cutoff!=='20261127'||r.research_only!==true||r.orders_enabled!==false||r.calendar_verified!==false||r.inventory_verified!==false||!Array.isArray(r.days)||!r.days.length||r.days.length>731)throw Error('schema');
  let last='';
@@ -32,13 +39,13 @@ function validate(r){
  if(last!==r.cutoff)throw Error('cutoff');
  return r.days;
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={validate,match};
+if(typeof module!=='undefined'&&module.exports)module.exports={validate,match,summary};
 if(typeof document==='undefined')return;
 const file=document.getElementById('atrResearchFile'),day=document.getElementById('atrResearchDate'),code=document.getElementById('atrResearchCode'),status=document.getElementById('atrResearchStatus'),rows=document.getElementById('atrResearchRows');
 if(!file||!day||!code||!status||!rows)return;
 let data=[],ticket=0;
 const chartFile=document.getElementById('atrChartFile'),chartStatus=document.getElementById('atrChartStatus');
-window.NOVAATRResearch={match:(symbol,date,chart,i)=>match(data,symbol,date,chart,i),loaded:()=>data.length>0};
+window.NOVAATRResearch={match:(symbol,date,chart,i)=>match(data,symbol,date,chart,i),loaded:()=>data.length>0,summary:(symbol,chart,start,end)=>summary(data,symbol,chart,start,end)};
 function refreshChart(){
  if(chartStatus)chartStatus.textContent=data.length?'연구 파일 확인 · OHLCV 일치 완료 일봉만 표시':'차트용 파일 선택 대기 · 일봉 OHLCV 일치 시만 표시';
  window.NOVACandles?.render();
