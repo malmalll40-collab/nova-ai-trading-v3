@@ -5,6 +5,7 @@ on:
     paths:
       - 'research_v30/signal_precision_audit.py'
       - 'research_v30/volume_persistence_forward_selector.py'
+      - 'research_v30/volume_persistence_forward_evaluator.py'
       - 'research_v30/volume_persistence_forward_protocol_20261129.json'
       - '.github/workflows/nova-signal-precision-audit.yml'
 permissions:
@@ -20,3 +21,4 @@ jobs:
           python-version: '3.12'
       - run: python research_v30/signal_precision_audit.py --self-test
       - run: python research_v30/volume_persistence_forward_selector.py
+      - run: python research_v30/volume_persistence_forward_evaluator.py
