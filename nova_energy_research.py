@@ -45,3 +45,12 @@ def safe_kis_category(exc):
         if code:return 'KIS_BROKER_'+code.group(1)
     if isinstance(exc,TimeoutError):return 'TIMEOUT'
     return 'UNCLASSIFIED'
+
+
+def energy_setup(core,atr_ratio,compression,ret5):
+    import math
+    if core not in ('BUY','HOLD') or not all(math.isfinite(x) for x in (atr_ratio,compression,ret5)) or atr_ratio<=0 or compression<=0:
+        return None
+    return {'qualified':bool(core=='BUY' and .003<=atr_ratio<=.04 and compression<1 and ret5>0),
+            'atr_ratio':atr_ratio,'compression':compression,'ret5':ret5,
+            'research_only':True,'market_rank_verified':False,'orders_enabled':False}
