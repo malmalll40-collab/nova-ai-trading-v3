@@ -1,0 +1,56 @@
+{
+  "protocol_id": "NOVA-ENERGY-PRO-FORWARD-20261129-01",
+  "status": "STAGE_INTEGRATION_PREPARED_NOT_ACTIVATED",
+  "db": "nova_research",
+  "snapshots": [
+    {
+      "day": "20261126",
+      "stocks": 2772,
+      "indices": 2,
+      "digest_matches": true
+    },
+    {
+      "day": "20261127",
+      "stocks": 2771,
+      "indices": 2,
+      "digest_matches": true
+    }
+  ],
+  "inventory_verified": false,
+  "official_calendar_verified": false,
+  "draft_storage": {
+    "table": "nova_energy_pro_draft.daily_draft",
+    "rows": 0,
+    "read": true,
+    "append": true,
+    "update": false,
+    "delete": false,
+    "truncate": false,
+    "choose_timestamp": false,
+    "owner_member": false,
+    "mutation_triggers": 2,
+    "external_timestamp_verified": false,
+    "actual_insert_tested": false
+  },
+  "local_unit_tests_passed": 16,
+  "local_full_dsn_readback_executed": false,
+  "artifacts_sha256": {
+    "stage_bridge_py": "d98393c7457a89b3f2ad5c24255630ecb90403662f61f2a20d6333622b0099d2",
+    "test_stage_bridge_py": "04516560553e407c98be238df4b153aedba4f321641fd53162f30edc23141e48",
+    "draft_storage_sql": "17eae5bcf4c2bac0a6f89ec773d98880c5a2b22688ca49e82296c91a115f9e75",
+    "protocol_json": "8168fba1e6c6206556aba4b36528ad4c0197ca521c68c818c77c2c4490cafeac",
+    "private_index_seed": "65f04eed245d764cde4cbf8ac42e1a6b775ee6895dffdc80f873b459f0b1af81",
+    "observed_calendar": "e30ea541f099591aefa24f9116af2a2e58fb92aa4753498a10b05abf60250056"
+  },
+  "private_inputs_not_published": true,
+  "prospective_blockers": [
+    "NOV30_EXCLUSION_CONTINUITY_POLICY",
+    "OFFICIAL_CALENDAR_INVENTORY_SOURCE_CONTINUITY",
+    "PRIVATE_RUNTIME_AND_SCHEDULER",
+    "EXTERNAL_TIMESTAMP_AND_MATURE_OUTCOMES"
+  ],
+  "production_modified": false,
+  "existing_collection_schedule_modified": false,
+  "orders_enabled": false,
+  "prospective_receipts": 0
+}
