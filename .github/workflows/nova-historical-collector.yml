@@ -1,0 +1,83 @@
+name: NOVA historical collection (research only)
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/nova-historical-collector.yml']
+  schedule:
+    - cron: '15 21 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'verify = DB read-only; collect = scheduled date and time guards'
+        type: choice
+        options: [verify, collect]
+        default: verify
+permissions:
+  contents: read
+concurrency:
+  group: nova-historical-collector-${{ github.event_name == 'pull_request' && github.run_id || 'runtime' }}
+  cancel-in-progress: false
+jobs:
+  smoke:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '2894c7ae05637ba8febe3a1befda94a6b0de313c'
+          persist-credentials: false
+      - run: python3 -m venv .nova-venv && .nova-venv/bin/python -m pip install 'psycopg[binary]>=3,<4'
+      - run: .nova-venv/bin/python -m research_v30.volume_daily_stage --self-test
+      - run: .nova-venv/bin/python -m research_v30.volume_daily_scheduled --self-test
+  runtime:
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.NOVA_VOLUME_COLLECTION_ENABLED == '1'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: nova-collection
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '2894c7ae05637ba8febe3a1befda94a6b0de313c'
+          persist-credentials: false
+      - run: python3 -m venv .nova-venv && .nova-venv/bin/python -m pip install 'psycopg[binary]>=3,<4'
+      - name: Verify existing snapshots without any KRX calls or writes
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'verify'
+        env:
+          NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
+          NOVA_KRX_AUTH_KEY: ${{ secrets.NOVA_KRX_AUTH_KEY }}
+        run: |
+          .nova-venv/bin/python - <<'PY'
+          import os
+          import psycopg
+          from psycopg.conninfo import conninfo_to_dict
+          from research_v30.volume_daily_stage import verify
+          try:
+              dsn=os.environ.get("NOVA_VOLUME_RESEARCH_DSN","")
+              p=conninfo_to_dict(dsn)
+              if p.get("dbname")!="nova_research" or p.get("user")!="nova_volume_collector" or not p.get("host","").endswith(".neon.tech") or "," in p.get("host","") or p.get("hostaddr") or p.get("sslmode") not in ("require","verify-ca","verify-full"):
+                  raise ValueError("invalid dedicated DSN")
+              if not os.environ.get("NOVA_KRX_AUTH_KEY"):
+                  raise ValueError("missing KRX credential")
+              with psycopg.connect(dsn,connect_timeout=10) as c:
+                  c.execute("SET TRANSACTION READ ONLY")
+                  c.execute("SET LOCAL statement_timeout='60s'")
+                  if c.execute("SELECT current_database(),current_user").fetchone()!=("nova_research","nova_volume_collector"):
+                      raise ValueError("incorrect DB identity")
+                  for day in ("2026-11-26","2026-11-27"):
+                      verify(c,day)
+              print("READ_ONLY_VERIFICATION_OK; KRX credential present, not queried; no orders")
+          except Exception as exc:
+              print("READ_ONLY_VERIFICATION_BLOCKED:",type(exc).__name__)
+              raise SystemExit(1) from None
+          PY
+      - name: Collect only authorized completed session
+        if: github.event_name == 'schedule' || inputs.mode == 'collect'
+        env:
+          NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
+          NOVA_KRX_AUTH_KEY: ${{ secrets.NOVA_KRX_AUTH_KEY }}
+          NOVA_VOLUME_COLLECTION_ENABLED: ${{ vars.NOVA_VOLUME_COLLECTION_ENABLED }}
+          # Expected sessions inferred from KRX published rules and year-end notice.
+          # Not a full independently authenticated calendar; historical staging only.
+          NOVA_VOLUME_SESSION_DATES: '["2026-11-30","2026-12-01","2026-12-02","2026-12-03","2026-12-04","2026-12-07","2026-12-08","2026-12-09","2026-12-10","2026-12-11","2026-12-14","2026-12-15","2026-12-16","2026-12-17","2026-12-18","2026-12-21","2026-12-22","2026-12-23","2026-12-24","2026-12-28","2026-12-29","2026-12-30"]'
+        run: .nova-venv/bin/python -m research_v30.volume_daily_scheduled
