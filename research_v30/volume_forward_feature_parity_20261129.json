@@ -1,0 +1,23 @@
+{
+  "date_kst": "2026-11-29",
+  "status": "LOCAL_HISTORICAL_FEATURE_PARITY_PASSED",
+  "source_sha256": "b3b081c4a934535fa76eef96f88d1960122d74227af01d4e90bdc19835910753",
+  "reference_feature_sha256": "7075950f279d1ea91253cc59f36adb0593f17fc914ee28f69c14d738d7e8608f",
+  "new_bridge_sha256": "4edb8c191c5f1feda9c907f94305b644f955d73e557a9ecc4cae9b9ffd23b189",
+  "new_bridge_blob_sha": "43be9eba67b3cb5c5cc9f643f322c050f076a7dd",
+  "raw_rows": 35011,
+  "sessions": 220,
+  "initial_codes": 160,
+  "selection": "first archive session 80 stocks per market by turnover, first 220 archive sessions",
+  "eligible_rows": 7273,
+  "core_rows": 223,
+  "persistence_core_rows": 16,
+  "exact_comparison": "pandas assert_frame_equal(check_exact=True) on all seven output fields, against unchanged frozen compute function; subset contains fewer than 300 securities",
+  "prefix_rows_exact": 6257,
+  "prefix_test": "remove last ten sessions; all earlier feature values exact",
+  "numpy_version": "2.3.5",
+  "pandas_version": "2.2.3",
+  "limits": "Not full-market or prospective validation. Candidate universe completeness, exact timestamp, raw archive continuity, external receipt anchors, DB permissions and KRX feed authorization still require verification. No rule changes, no deployment or orders.",
+  "adoption": "HOLD",
+  "orders_enabled": false
+}
