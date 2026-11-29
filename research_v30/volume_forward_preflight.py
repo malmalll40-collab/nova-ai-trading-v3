@@ -72,10 +72,32 @@ def db_probe(dsn,connect=None):
     except Exception:
         return {"status":"CONNECTION_OR_PERMISSION_FAILED","write_tested":False}
 
+def self_test():
+    assert krx_probe("20261127",None)["requests"]==0
+    assert db_probe(None)["status"]=="NOT_CONFIGURED"
+    def ok(endpoint,day,key):
+        return [{"BAS_DD":day}]
+    assert krx_probe("20261127","synthetic",ok)["requests"]==4
+    def pending(*args):
+        raise PublicationPending("synthetic")
+    p=krx_probe("20261127","synthetic",pending)
+    assert p["requests"]==1 and p["checks"][0]["status"]=="PUBLICATION_PENDING"
+    p=krx_probe("20261127","synthetic",lambda *args:[{"BAS_DD":"20261126"}])
+    assert p["requests"]==1 and p["checks"][0]["status"]=="DATE_OR_EMPTY_MISMATCH"
+    def unavailable(*args,**kwargs):
+        raise RuntimeError("synthetic secret must not appear")
+    assert db_probe("synthetic",unavailable)=={"status":"CONNECTION_OR_PERMISSION_FAILED","write_tested":False}
+    assert krx_probe("20261127","synthetic",unavailable)["checks"][0]["status"]=="PROVIDER_OR_TRANSPORT_FAILED"
+    print("Read-only readiness probe synthetic tests passed")
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--krx-day",help="YYYYMMDD; explicit one-shot authorized completed-session probe")
+    p.add_argument("--self-test",action="store_true")
     a=p.parse_args()
+    if a.self_test:
+        self_test()
+        return
     if a.krx_day:
         try:
             d=datetime.strptime(a.krx_day,"%Y%m%d").date()
