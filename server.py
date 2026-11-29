@@ -60,6 +60,7 @@ from popular_stocks import fetch_popularity
 from regime_research import capture_market_context, regime_report
 from core_comparison import compare as compare_research_engines
 from candle_research import build_candle_research
+from nova_energy_research import read_report as read_energy_report, safe_kis_category
 from nova_v5_research import analyze as v5_research_lab
 from nova_v53_audit import summarize_batch
 from price_source_audit import audit as audit_price_sources, yahoo_price_bases
@@ -758,6 +759,17 @@ def market_intraday(request: Request, symbol: str = '005930'):
         raise HTTPException(502, 'KIS 당일 분봉 수신 실패. 서버 API 및 장중 데이터 제공 여부를 확인하세요.') from None
     return JSONResponse(result, headers={'Cache-Control': 'no-store'})
 
+@app.get('/api/research/energy-history')
+def energy_history(request: Request):
+    """Private fixed research dates; independent of the KIS provider."""
+    _authorize(request)
+    _limit(request)
+    try:
+        result=read_energy_report(os.getenv('DATABASE_URL','').strip())
+    except Exception:
+        raise HTTPException(503,'ENERGY_RESEARCH_DATABASE_UNAVAILABLE') from None
+    return JSONResponse(result, headers={'Cache-Control':'private, no-store'})
+
 @app.get('/api/market/quote')
 def market_quote(request: Request, symbol: str = '005930'):
     _authorize(request)
@@ -767,8 +779,10 @@ def market_quote(request: Request, symbol: str = '005930'):
     key, secret = _kis_creds()
     try:
         result = _cached(('v45_quote', code), lambda: get_quote(key, secret, code), ttl=10)
-    except Exception:
-        raise HTTPException(502, 'KIS 현재가 수신 실패. API 사용 승인·시장 시간·네트워크를 확인하세요.') from None
+    except Exception as exc:
+        category=safe_kis_category(exc)
+        KIS_CHART_LOG.warning('NOVA_KIS_LOOKUP endpoint=quote category=%s',category)
+        raise HTTPException(502, f'KIS 현재가 수신 실패 [{category}]. API 사용 승인·시장 시간·네트워크를 확인하세요.') from None
     result={**result,'price_scope':'KIS J 조회 시점 현재가 · 정규장 확정 종가와 다를 수 있음','regular_close_verified':False}
     return JSONResponse(result, headers={'Cache-Control': 'no-store'})
 
@@ -1632,7 +1646,9 @@ def analysis(request:Request,symbol:str='005930.KS',mode:str='스윙',source:str
     except ValueError as exc:
         raise HTTPException(422,str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(502, f'시세 조회/분석 실패 ({type(exc).__name__}). 종목·데이터 기간·공급원/네트워크를 확인하세요.') from exc
+        category=safe_kis_category(exc)
+        KIS_CHART_LOG.warning('NOVA_KIS_LOOKUP endpoint=analysis category=%s',category)
+        raise HTTPException(502, f'시세 조회/분석 실패 [{category}]. 종목·데이터 기간·공급원/네트워크를 확인하세요.') from None
     if entry_price is not None:
         # Optional user fill/what-if only recomputes the READ-ONLY risk overlay.
         # It never changes legacy signal, backtest, chart or ATR reference lines.
