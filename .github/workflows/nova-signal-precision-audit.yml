@@ -8,6 +8,7 @@ on:
       - 'research_v30/volume_persistence_forward_evaluator.py'
       - 'research_v30/volume_persistence_forward_protocol_20261129.json'
       - 'research_v30/volume_persistence_neon_schema.sql'
+      - 'research_v30/volume_forward_preflight.py'
       - 'integration_checks/volume_receipts_postgres.py'
       - '.github/workflows/nova-signal-precision-audit.yml'
 permissions:
@@ -24,6 +25,7 @@ jobs:
       - run: python research_v30/signal_precision_audit.py --self-test
       - run: python research_v30/volume_persistence_forward_selector.py
       - run: python research_v30/volume_persistence_forward_evaluator.py
+      - run: python -m research_v30.volume_forward_preflight --self-test
   receipt-schema:
     runs-on: ubuntu-latest
     timeout-minutes: 5
