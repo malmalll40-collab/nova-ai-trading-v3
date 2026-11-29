@@ -1,0 +1,138 @@
+{
+  "status": "EXPLORATORY_HISTORICAL_ONLY",
+  "cutoff": "2026-11-27",
+  "source_rows": 2001160,
+  "cohort_rows": 176100,
+  "archive_sha256": "b3b081c4a934535fa76eef96f88d1960122d74227af01d4e90bdc19835910753",
+  "local_cohort_sha256": "aad0453d9838367217a6695ad96383101b84f70b40ada6817970cf7674b1b931",
+  "folds": [
+    [
+      365,
+      454
+    ],
+    [
+      455,
+      545
+    ],
+    [
+      546,
+      635
+    ],
+    [
+      636,
+      725
+    ]
+  ],
+  "method": "Executed locally using existing trusted cohort and prior ranking functions. Fixed shallow tree configurations, 18 features, five-session embargo, clean target, top2 per day, .006 cost each side. Market experts require >=300 rows and >=30 per class, otherwise pooled LightGBM. Cross-market scores uncalibrated. Previously reviewed historical data.",
+  "fields": [
+    "signals",
+    "clean",
+    "known_adverse",
+    "unknown",
+    "mean_known_net_pct",
+    "stress_pct"
+  ],
+  "all": {
+    "core_liquidity": [
+      422,
+      124,
+      203,
+      9,
+      0.2407,
+      -1.8971
+    ],
+    "atr_liquidity": [
+      371,
+      118,
+      114,
+      4,
+      1.3317,
+      0.2392
+    ],
+    "lightgbm": [
+      371,
+      95,
+      134,
+      3,
+      0.0686,
+      -0.7406
+    ],
+    "xgboost": [
+      371,
+      87,
+      131,
+      2,
+      -0.0265,
+      -0.5654
+    ],
+    "catboost": [
+      371,
+      98,
+      134,
+      2,
+      0.5896,
+      0.0474
+    ],
+    "lightgbm_market_experts": [
+      371,
+      91,
+      131,
+      2,
+      0.2047,
+      -0.3355
+    ]
+  },
+  "recent": {
+    "core_liquidity": [
+      110,
+      22,
+      71,
+      3,
+      -2.4205,
+      -5.0818
+    ],
+    "atr_liquidity": [
+      70,
+      17,
+      24,
+      2,
+      0.5561,
+      -2.3169
+    ],
+    "lightgbm": [
+      70,
+      13,
+      29,
+      2,
+      -0.209,
+      -3.0602
+    ],
+    "xgboost": [
+      70,
+      12,
+      28,
+      2,
+      -0.4185,
+      -3.2637
+    ],
+    "catboost": [
+      70,
+      11,
+      29,
+      2,
+      -0.8489,
+      -3.6818
+    ],
+    "lightgbm_market_experts": [
+      70,
+      10,
+      32,
+      2,
+      -0.9974,
+      -3.8261
+    ]
+  },
+  "decision": "Reject all four tested configurations. ATR-first comparator retained as research only. Regime-specific models not tested here; market experts by exchange are not regime models. No independent calendar or inventory verification. No live adoption.",
+  "orders_enabled": false,
+  "prospective_activation": false
+}
