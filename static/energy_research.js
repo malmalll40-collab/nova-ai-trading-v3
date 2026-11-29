@@ -1,0 +1,50 @@
+/* Authenticated, fixed historical date-only report; no KIS calls, browser memory only. */
+(function(){
+'use strict';
+function validateReport(r){
+ if(!r||r.status!=='READY'||r.cutoff!=='20261127'||r.rule!=='ATR_FIRST_TOP2_THEN_ATR5_LT_ATR20_AND_RET5_GT_ZERO'||r.research_only!==true||r.historical_only!==true||r.price_verified!==false||r.orders_enabled!==false||!Array.isArray(r.rows)||r.rows.length!==178)throw Error('REPORT_FORMAT');
+ let last='~';
+ for(const x of r.rows){
+  if(!x||typeof x.day!=='string'||!/^\d{8}$/.test(x.day)||x.day<'20240701'||x.day>'20261127'||typeof x.symbol!=='string'||!/^\d{6}\.K[SQ]$/.test(x.symbol))throw Error('REPORT_ROW');
+  const key=x.day+','+x.symbol;if(key>=last)throw Error('REPORT_ORDER');last=key;
+ }
+ return r.rows;
+}
+function matches(rows,symbol,stamp,partial,displayOnly){
+ if(partial||displayOnly||!Array.isArray(rows)||typeof symbol!=='string'||!/^\d{6}\.K[SQ]$/.test(symbol))return false;
+ const day=String(stamp||'').slice(0,10).replace(/-/g,'');
+ return rows.some(r=>r.symbol===symbol&&r.day===day);
+}
+if(typeof module!=='undefined'&&module.exports)module.exports={validateReport,matches};
+if(typeof document==='undefined')return;
+const $=id=>document.getElementById(id), status=$('energyHistoryStatus'), table=$('energyHistoryRows'), code=$('energyHistoryCode'), button=$('energyHistoryLoad');
+let rows=null,pending=null;
+function headers(){const h={};try{const t=sessionStorage.getItem('nova3-token');if(t)h.Authorization='Bearer '+t;}catch{}return h;}
+function show(){
+ if(!table)return;table.replaceChildren();if(!rows)return;
+ const q=(code?.value||'').trim().toUpperCase();
+ const selected=rows.filter(r=>!q||r.symbol.includes(q));
+ const summary=document.createElement('p');summary.textContent='검색 '+selected.length+'건 / 전체 '+rows.length+'건 · 최신 연구일 2026-10-07';table.append(summary);
+ for(const r of selected.slice(0,40)){const p=document.createElement('p');p.textContent=r.day.slice(0,4)+'-'+r.day.slice(4,6)+'-'+r.day.slice(6,8)+' · '+r.symbol+' · 상승에너지 과거 선정일';table.append(p);}
+ if(selected.length>40){const p=document.createElement('p');p.textContent='최근 40건 표시 · 종목코드를 입력하면 해당 종목의 기록을 조회할 수 있습니다.';table.append(p);}
+}
+async function load(force=false){
+ if(rows&&!force)return true;if(pending)return pending;
+ if(button)button.disabled=true;if(status)status.textContent='Neon 연구 기록 조회 중';
+ const ctrl=new AbortController();const timer=setTimeout(()=>ctrl.abort(),8000);
+ pending=(async()=>{
+  try{
+   const resp=await fetch('/api/research/energy-history',{headers:headers(),credentials:'same-origin',cache:'no-store',signal:ctrl.signal});
+   if(!resp.ok)throw Error('HTTP '+resp.status);
+   rows=validateReport(await resp.json());if(status)status.textContent='연구 기록 178건 확인 · 2026-11-27 기준 고정 연구';
+   show();window.NOVACandles?.render();return true;
+  }catch(e){
+   if(status)status.textContent='연구 기록 조회 실패 · 로그인 및 DB 상태 확인 후 다시 조회하세요';
+   return false;
+  }finally{clearTimeout(timer);if(button)button.disabled=false;pending=null;}
+ })();return pending;
+}
+window.NOVAEnergyHistory={load,loaded:()=>rows!==null,match:(symbol,stamp,partial,displayOnly)=>matches(rows,symbol,stamp,partial,displayOnly),count:symbol=>rows?rows.filter(r=>r.symbol===symbol).length:null};
+button?.addEventListener('click',()=>void load(true));code?.addEventListener('input',show);
+document.getElementById('energyChartOverlay')?.addEventListener('change',()=>window.NOVACandles?.render());
+})();
