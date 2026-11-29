@@ -31,7 +31,7 @@ jobs:
       - run: .nova-venv/bin/python -m research_v30.volume_daily_stage --self-test
       - run: .nova-venv/bin/python -m research_v30.volume_daily_scheduled --self-test
   runtime:
-    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.NOVA_VOLUME_COLLECTION_ENABLED == '1'))
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: nova-collection
