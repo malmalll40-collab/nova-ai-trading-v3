@@ -43,7 +43,6 @@ def verify(conn,iso,expected=None):
 def stage(day,dsn,key,request=fetch):
     from psycopg import connect
     from psycopg.conninfo import conninfo_to_dict
-    from psycopg.types.json import Jsonb
     iso=datetime.strptime(day,"%Y%m%d").date().isoformat()
     if day!=iso.replace("-","") or iso<="2026-11-25" or iso>=datetime.now(KST).date().isoformat():
         raise ValueError("only completed dates after cutoff")
@@ -52,7 +51,12 @@ def stage(day,dsn,key,request=fetch):
     p=conninfo_to_dict(dsn)
     if p.get("dbname")!="nova_research" or not p.get("host","").endswith(".neon.tech") or "," in p.get("host","") or p.get("hostaddr") or p.get("sslmode") not in ("require","verify-ca","verify-full"):
         raise ValueError("dedicated Neon TLS DSN required")
-    with connect(dsn,connect_timeout=10) as c:
+    return _stage_transaction(day,iso,key,lambda:connect(dsn,connect_timeout=10),request)
+
+def _stage_transaction(day,iso,key,connect_db,request):
+    """Private transaction core; production caller checks dedicated Neon DSN."""
+    from psycopg.types.json import Jsonb
+    with connect_db() as c:
         if c.execute("SELECT current_database()").fetchone()[0]!="nova_research":
             raise ValueError("wrong database")
         c.execute("SET LOCAL statement_timeout='60s'")
@@ -64,14 +68,14 @@ def stage(day,dsn,key,request=fetch):
             return {"status":"PRIOR_ATTEMPT_EXISTS_NO_RETRY","orders_enabled":False,"prospective_activation":False}
     # Durable claim committed before provider IO. Failure leaves claim, no retry.
     stocks,indices,digest=collect(day,key,request)
-    with connect(dsn,connect_timeout=10) as c:
+    with connect_db() as c:
         c.execute("SET LOCAL statement_timeout='60s'")
         c.execute("INSERT INTO nova_volume_stage.snapshot(day,digest) VALUES(%s,%s)",(iso,digest))
         with c.cursor() as cur:
             cur.executemany("INSERT INTO nova_volume_stage.stock(day,code,market,payload) VALUES(%s,%s,%s,%s)",[(iso,r["ISU_CD"],r["market"],Jsonb(r)) for r in stocks])
             cur.executemany("INSERT INTO nova_volume_stage.market_index(day,market,payload) VALUES(%s,%s,%s)",[(iso,r["market"],Jsonb(r)) for r in indices])
         verify(c,iso,digest)
-    with connect(dsn,connect_timeout=10) as c:
+    with connect_db() as c:
         c.execute("SET TRANSACTION READ ONLY")
         result=verify(c,iso,digest)
     return dict(status="HISTORICAL_STAGE_COMMIT_READBACK_OK",**result,orders_enabled=False,prospective_activation=False,independent_inventory_verified=False)
