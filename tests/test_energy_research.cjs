@@ -132,3 +132,38 @@ console.log('Archive replay, auto ATR and fixed date markers passed');
   input.value='005930.KS';edited.resolve(response('000660.KS'));await job;
   assert.equal(renders.length,1);assert.equal(ctx.latest,null);
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
+;
+// Release shell contract: prevent dead navigation and duplicated DOM identifiers.
+{
+  const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+  const html=fs.readFileSync('static/index.html','utf8');
+  const app=fs.readFileSync('static/app.js','utf8');
+  const sw=fs.readFileSync('static/sw.js','utf8');
+  const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
+  const known=new Set(ids);
+  assert.equal(known.size,ids.length,'Duplicate HTML IDs');
+  const targetAttrs=[...html.matchAll(/data-(?:research-target|scroll-target|v6-recommend-target)="([^"]+)"/g)];
+  for(const [,id] of targetAttrs)assert.ok(known.has(id),'Missing navigation target '+id);
+  const views=[...html.matchAll(/data-view="([^"]+)"/g)].map(m=>m[1]);
+  for(const view of ['home','analyze','recommendations','research','backtest','finance','watchlist','news','guide']){
+    assert.ok(views.includes(view),'Missing view trigger '+view);
+    assert.ok(known.has('view-'+view),'Missing view panel '+view);
+  }
+  for(const [,id] of app.matchAll(/(?:\$\(|setText\(|getElementById\()\s*['"]([^'"]+)['"]\s*[,)]/g)){
+    assert.ok(known.has(id),'Missing literal app DOM reference '+id);
+  }
+  for(const name of ['Panel','Title','Context','State','Validity','Checks','Finance','Veto','Stop','Target','Note']){
+    assert.ok(known.has('decisionEvidence'+name),'Missing decision evidence field '+name);
+  }
+  for(const [,src] of html.matchAll(/<script[^>]+src="([^"]+)"/g)){
+    const path=src.split('?')[0];
+    if(!path.startsWith('/static/'))continue;
+    assert.ok(fs.existsSync('.'+path),'Missing script '+path);
+    assert.ok(sw.includes("'"+path+"'"),'Missing offline shell script '+path);
+    new vm.Script(fs.readFileSync('.'+path,'utf8'),{filename:path});
+  }
+  const guard="if(url.pathname.startsWith('/api/')||url.pathname==='/healthz')return;";
+  assert.ok(sw.includes(guard),'Preserve network-only API guard');
+  assert.ok(sw.indexOf(guard)<sw.indexOf("if(e.request.mode==='navigate')"),'API guard must precede shell caching');
+}
