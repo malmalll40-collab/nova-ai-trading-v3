@@ -1,7 +1,5 @@
 name: NOVA forward shadow schedule
 on:
-  schedule:
-    - cron: '37 9 * * 1-5'
   workflow_dispatch:
 permissions:
   id-token: write
