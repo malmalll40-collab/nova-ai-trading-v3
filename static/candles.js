@@ -7,7 +7,7 @@
 (()=>{
  let base=null,current=null,mode='candles',visible=65,offset=0,hovered=null;
  let dragging=null,pinch=null,bound=false,request=null,serial=0;
- let historical=null,datePending=false,latestDaily=null,savedIdentity=null;
+ let historical=null,datePending=false,latestDaily=null,savedIdentity=null,asofController=null;
  let liveTimer=null,liveController=null,livePending=false;
  let researchLookup=new Map();
  let lastSessionPhase=null,analysisPhase=null;
@@ -339,7 +339,44 @@
    if(ds.some((d,i)=>!validDay(d)||(i>0&&d<=ds[i-1]))||!ds.includes(r.selected_day)||ds.length>2*span+1||ds.filter(d=>d<r.selected_day).length!==r.before||ds.filter(d=>d>r.selected_day).length!==r.after||r.before>span||r.after>(asof?0:span)||r.chart.partial?.some(Boolean))throw Error('과거 일봉 범위 불일치');
    return r;
  }
+ function clearAsOf(){
+   if(asofController){asofController.abort();asofController=null;}
+   const result=byId('candleAsOfResult');if(result)result.textContent='과거 날짜를 이동한 뒤 당시 AI 판단 재계산을 누르세요.';
+ }
+ async function replayAsOf(){
+   const box=byId('candleAsOfResult'),target=historical;
+   if(!box)return;
+   if(!target||datePending){box.textContent='먼저 과거 날짜 이동을 완료하세요.';return;}
+   if(target.day>'2026-11-25'){box.textContent='원본 보관 범위(2026-11-25) 이후의 AI 재계산은 지원하지 않습니다.';return;}
+   if(asofController)asofController.abort();
+   const ctrl=new AbortController();asofController=ctrl;
+   const timer=setTimeout(()=>ctrl.abort(),45000);
+   box.textContent=target.symbol+' · '+target.day+' 과거 연구 계산 중';
+   try{
+     const qs=new URLSearchParams({symbol:target.symbol,day:target.day});
+     const resp=await fetch('/api/chart/asof-decision?'+qs,{headers:getAuth(),credentials:'same-origin',cache:'no-store',signal:ctrl.signal});
+     if(!resp.ok)throw Error('과거 판단 조회 실패 (HTTP '+resp.status+')');
+     const r=await resp.json();
+     if(ctrl.signal.aborted||historical!==target||asofController!==ctrl)return;
+     if(r.symbol!==target.symbol||r.selected_day!==target.day||r.research_only!==true||r.retrospective!==true||r.orders_enabled!==false||r.modifies_live_signal!==false||r.market_rank_verified!==false||r.live_final_signal_verified!==false)throw Error('연구 응답 불일치');
+     box.replaceChildren();
+     const add=(t,tag='p')=>{const p=document.createElement(tag);p.textContent=t;box.append(p);};
+     add(target.symbol+' · '+target.day+' · 당시 데이터 재계산 (실제 추천 아님)','strong');
+     add('연속 일봉 '+r.history_bars+'개 · 최대 250개');
+     if(r.status==='INSUFFICIENT'){add(r.reason||'자료 부족');return;}
+     if(r.status!=='READY'||!r.baseline||!r.five_core)throw Error('연구 응답 불일치');
+     const name=x=>({BUY:'매수',SELL:'매도',HOLD:'관망'})[x]||'미확인';
+     add('13역할 원신호 '+name(r.baseline.signal)+' · 매수 '+r.baseline.buy+' / 매도 '+r.baseline.sell+' / 관망 '+r.baseline.hold);
+     add('5-Core '+(r.five_core.status==='READY'?name(r.five_core.signal):'자료 부족·판정 보류'));
+     add('상승에너지 종목 조건 '+(r.energy_local==null?'판정 보류':r.energy_local.qualified?'충족':'미충족')+' · PRO 종목 조건 '+(r.pro_local==null?'판정 보류':r.pro_local.local_condition?'충족':'미충족')+' · 시장 순위 미검증');
+     for(const v of r.five_core.checks||[])add((v.pass?'✓ ':'— ')+v.label+' · '+v.detail);
+     for(const v of r.baseline.votes||[])add(v.role+' · '+v.direction+' · '+v.reason);
+     add('당시 재무·뉴스 및 최종 운영 신호 미재현. 공식 달력·게시시각 미검증. 주문 없음.');
+   }catch(e){if(historical===target&&asofController===ctrl)box.textContent=ctrl.signal.aborted?'과거 판단 조회 취소 또는 시간 초과':e.message;}
+   finally{clearTimeout(timer);if(asofController===ctrl)asofController=null;}
+ }
  function leaveDateMode(){
+   clearAsOf();
    historical=null;datePending=false;latestDaily=null;
    const identity=byId('chartStockIdentity');if(identity&&savedIdentity!==null)identity.textContent=savedIdentity;
    savedIdentity=null;
@@ -354,7 +391,7 @@
      if(current&&timeframe==='1d')latestDaily=current;
      else if(base?.mode==='스윙')latestDaily=base;
    }
-   stopLive();if(request){request.abort();request=null;}
+   clearAsOf();stopLive();if(request){request.abort();request=null;}
    const id=++serial;datePending=true;
    const ctrl=new AbortController();request=ctrl;
    const timer=setTimeout(()=>ctrl.abort(),45000);
@@ -451,6 +488,7 @@
    if(toggle)toggle.addEventListener('change',()=>{if(chartToggle)chartToggle.checked=toggle.checked;render();});
    if(chartToggle)chartToggle.addEventListener('change',()=>{if(toggle)toggle.checked=chartToggle.checked;render();});
    const day=byId('candleResearchDate');if(day)day.addEventListener('change',e=>chooseResearchDate(e.target.value));
+   byId('candleAsOfRun')?.addEventListener('click',()=>void replayAsOf());
    byId('candleDateGo')?.addEventListener('click',()=>void jumpDate(byId('candleDateJump')?.value));
    byId('candleDateLatest')?.addEventListener('click',()=>{void selectPeriod();});
 
