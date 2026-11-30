@@ -329,6 +329,7 @@
    if(i<0||(Date.parse(day)-Date.parse(available[i].d))/86400000>7)throw Error('가까운 완료 일봉이 없습니다.');
    const a=available.slice(Math.max(0,i-span),i+(asof?1:span+1));
    const chart=Object.fromEntries(Object.entries(x).filter(([k,v])=>Array.isArray(v)&&v.length===x.dates.length).map(([k,v])=>[k,a.map(r=>v[r.i])]));
+   chart.dates=a.map(r=>r.d);
    if(!valid({chart}))throw Error('표시 가능한 완료 일봉이 부족합니다.');
    return {status:'READY',symbol,requested_day:day,selected_day:available[i].d,source:'LOADED_DAILY',chart_timeframe:'1d',chart,asof,research_only:true,calendar_verified:false,orders_enabled:false,before:a.filter(r=>r.d<available[i].d).length,after:a.filter(r=>r.d>available[i].d).length};
  }
