@@ -209,6 +209,7 @@
    void pollLive(id);
  }
  function getResearchRows(){
+   if(historical&&(historical.asof||historical.symbol!==base?.symbol))return [];
    const r=base?.candle_research;
    return r?.status==='READY'&&Array.isArray(r.observations)?r.observations:[];
  }
@@ -257,7 +258,7 @@
      }
    }
    const status=byId('candleResearchStatus');
-   const r=base?.candle_research;
+   const r=historical&&(historical.asof||historical.symbol!==base?.symbol)?null:base?.candle_research;
    if(status)status.textContent=r?.status==='READY'?
      `과거 완료 일봉 ${rows.length}개 분석 · 분석 주기와 일봉에서 동일 완료봉(OHLCV 일치)에만 신호를 표시합니다. 5-Core 시장지수 ${r.market_reference_status==='READY'?'조회 가능':'미확인'}.`:
      `과거 캔들 연구 ${r?.reason||'자료가 아직 없습니다.'}`;
@@ -278,6 +279,7 @@
    if(!result||!votes)return;
    result.replaceChildren();votes.replaceChildren();result.hidden=true;
    if(!researchReady()){
+     if(historical&&(historical.asof||historical.symbol!==base?.symbol)){if(status)status.textContent='과거 고정 차트 · 당시 AI 재계산 없음';if(select)select.disabled=true;return;}
      if(status&&base?.candle_research?.status==='READY')status.textContent=`분석 완료봉의 신호만 검증합니다. '과거 신호 보기'를 눌러 주세요. ${getResearchRows().length}개 기록 준비됨.`;
      if(select)select.disabled=true;
      return;
