@@ -68,6 +68,12 @@
           <div class="vote-meter" role="img" aria-label="매수·매도·관망 역할 비율"><span id="voteBuyBar"></span><span id="voteHoldBar"></span><span id="voteSellBar"></span></div><div class="vote-labels"><span class="buy-color">● 매수 <b id="voteBuy">0</b></span><span class="hold-color">● 관망 <b id="voteHold">0</b></span><span class="sell-color">● 매도 <b id="voteSell">0</b></span></div>
         </article>
           
+          <section class="panel" id="decisionEvidencePanel" aria-labelledby="decisionEvidenceTitle" aria-live="polite" hidden>
+            <div class="section-title-row"><div><span class="eyebrow">DECISION EVIDENCE · NOT PROBABILITY</span><h3 id="decisionEvidenceTitle">판단 근거와 위험 확인</h3></div><span class="tiny-tag" id="decisionEvidenceState">확인 전</span></div>
+            <p class="subline" id="decisionEvidenceContext">분석 완료봉 기준</p>
+            <div class="structure-grid"><div><small>최종 판단 유효성</small><strong id="decisionEvidenceValidity">—</strong></div><div><small>안정형 매수 조건</small><strong id="decisionEvidenceChecks">—</strong></div><div><small>재무 위험 필터</small><strong id="decisionEvidenceFinance">—</strong></div><div><small>위험관리 역할</small><strong id="decisionEvidenceVeto">—</strong></div><div><small>참고 손절 거리</small><strong id="decisionEvidenceStop">—</strong></div><div><small>참고 목표 거리</small><strong id="decisionEvidenceTarget">—</strong></div></div>
+            <p class="note" id="decisionEvidenceNote">조건 충족 수는 예측 성공 확률이 아닙니다.</p><p class="note">독립 미래 검증 미완료 · 손절·목표 거리는 완료봉 종가 기준의 비용 차감 전 가격 차이이며 실제 손실 한도나 기대수익이 아닙니다. 갭과 체결 지연에 유의하세요.</p>
+          </section>
           <div class="two-cards" id="riskOverviewPanel"><section class="stat-card"><div class="stat-icon">◎</div><span class="metric-label">롱 포지션 참고 손절가</span><strong id="stopPrice">—</strong><span class="stat-small">ATR 기반 · 확정 주문가 아님</span></section><section class="stat-card"><div class="stat-icon">↗</div><span class="metric-label">롱 포지션 참고 목표가</span><strong id="targetPrice">—</strong><span id="riskReward" class="stat-small">손익비 —</span></section></div>
           <section class="panel structure-panel" id="riskStructurePanel" hidden>
             <div class="section-title-row"><div><span class="eyebrow">STRUCTURE + ATR · RESEARCH</span><h3>지지·저항 기반 손절·목표 참고</h3></div><span class="tiny-tag" id="riskStructureState">검토 전</span></div>
