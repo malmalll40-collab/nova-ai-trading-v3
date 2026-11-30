@@ -33,7 +33,7 @@ function show(){
  const q=(code?.value||'').trim().toUpperCase();
  const selected=rows.filter(r=>!q||r.symbol.includes(q));
  const summary=document.createElement('p');summary.textContent='검색 '+selected.length+'건 / 전체 '+rows.length+'건 · PRO '+(proRows?proRows.filter(r=>!q||r.symbol.includes(q)).length+'건':'미조회')+' · 최신 연구일 2026-10-07';table.append(summary);
- for(const r of selected.slice(0,40)){const p=document.createElement('p');p.textContent=r.day.slice(0,4)+'-'+r.day.slice(4,6)+'-'+r.day.slice(6,8)+' · '+r.symbol+' · 상승에너지 과거 선정일'+(matches(proRows,r.symbol,r.day,false,false)?' · PRO ★':'');table.append(p);}
+ for(const r of selected.slice(0,40)){const p=document.createElement('p');p.textContent=r.day.slice(0,4)+'-'+r.day.slice(4,6)+'-'+r.day.slice(6,8)+' · '+r.symbol+' · 상승에너지 과거 선정일'+(matches(proRows,r.symbol,r.day,false,false)?' · PRO ★':'');const jump=document.createElement('button');jump.type='button';jump.className='secondary-button';jump.textContent='차트 이동';jump.addEventListener('click',()=>{document.querySelector('[data-view="analyze"]')?.click();void window.NOVACandles?.jumpDate?.(r.day.slice(0,4)+'-'+r.day.slice(4,6)+'-'+r.day.slice(6,8),r.symbol);});p.append(' ',jump);table.append(p);}
  if(selected.length>40){const p=document.createElement('p');p.textContent='최근 40건 표시 · 종목코드를 입력하면 해당 종목의 기록을 조회할 수 있습니다.';table.append(p);}
 }
 async function load(force=false){
