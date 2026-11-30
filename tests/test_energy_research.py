@@ -51,3 +51,18 @@ def test_history_endpoint_auth_and_no_kis_call(monkeypatch):
     monkeypatch.setattr(server,'read_energy_report',broken)
     with pytest.raises(HTTPException) as err:server.energy_history(None)
     assert err.value.status_code==503 and err.value.detail=='ENERGY_RESEARCH_DATABASE_UNAVAILABLE'
+
+
+    # Historical date projection uses observed sessions, never a future bar in as-of mode.
+    from nova_chart_archive import project, request_args, DateUnavailable
+    days={'20260115','20260116','20260119','20260120','20260121'}
+    bars={d:(100,110,90,105,1000) for d in days}
+    a=project('005930.KS','2026-01-18',30,False,days,bars)
+    assert a['selected_day']=='2026-01-16' and a['before']==1 and a['after']==3
+    b=project('005930.KS','2026-01-18',30,True,days,bars)
+    assert b['after']==0 and b['chart']['dates'][-1]=='2026-01-16'
+    assert not b['orders_enabled'] and not b['calendar_verified']
+    with pytest.raises(DateUnavailable):
+        project('005930.KS','2026-01-18',30,False,days,{d:v for d,v in bars.items() if d!='20260116'})
+    for args in [('005930','2026-01-18',30,False),('005930.KS','2026-11-26',30,False),('005930.KS','2026-01-18',1000,False)]:
+        with pytest.raises(ValueError):request_args(*args)
