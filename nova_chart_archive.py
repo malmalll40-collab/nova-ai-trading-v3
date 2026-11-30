@@ -39,9 +39,11 @@ def collect(cur,m,symbol,day,span,asof):
     # Calendar-day padding is only a retrieval bound, never an exchange-calendar claim.
     lo=(d-timedelta(days=span*2+14)).strftime('%Y%m%d')
     hi=(d if asof else d+timedelta(days=span*2+14)).strftime('%Y%m%d')
-    xs=[x for x in m['chunks'] if x['market']==market and x['last_day']>=lo and x['first_day']<=hi]
-    if not xs or len(xs)>18:raise DateUnavailable('archive window')
-    days=set();bars={};seen=set()
+    # Bounded warm-up before the requested display range; never extend the end date.
+    warm_lo=max(FIRST,(date.fromisoformat(lo)-timedelta(days=320)).strftime('%Y%m%d'))
+    xs=[x for x in m['chunks'] if x['market']==market and x['last_day']>=warm_lo and x['first_day']<=hi]
+    if not xs or len(xs)>32:raise DateUnavailable('archive window')
+    days=set();bars={};seen=set();meta={}
     for x in xs:
         cur.execute(f'SELECT body,rows,raw_sha FROM {NS}.chunk WHERE id=%s AND name=%s',(MANIFEST_SHA,x['file']))
         r=cur.fetchone()
@@ -49,15 +51,33 @@ def collect(cur,m,symbol,day,span,asof):
         raw=chunk(bytes(r[0]),x)
         for row in csv.DictReader(io.StringIO(raw.decode('utf-8-sig'))):
             dd=row['BAS_DD']
-            if not lo<=dd<=hi:continue
+            if not warm_lo<=dd<=hi:continue
             days.add(dd)
             if row['ISU_CD']!=code:continue
             if dd in seen:raise ValueError('duplicate stock date')
             seen.add(dd)
             try:o,h,l,c,v=[int(row[k].replace(',','')) for k in ('TDD_OPNPRC','TDD_HGPRC','TDD_LWPRC','TDD_CLSPRC','ACC_TRDVOL')]
             except (ValueError,TypeError):continue
-            if 0<l<=min(o,c)<=max(o,c)<=h and v>=0:bars[dd]=(o,h,l,c,v)
-    return project(symbol,day,span,asof,days,bars)
+            if 0<l<=min(o,c)<=max(o,c)<=h and v>=0:
+                bars[dd]=(o,h,l,c,v)
+                try:meta[dd]=tuple(int(row[k].replace(',','')) for k in ('CMPPREVDD_PRC','LIST_SHRS','MKTCAP'))
+                except (ValueError,TypeError):pass
+    result=project(symbol,day,span,asof,{d for d in days if d>=lo},bars)
+    try:
+        from nova_chart_replay import replay,read_index
+        index={}
+        try:
+            with cur.connection.transaction():
+                index=read_index(cur,market)
+        except Exception:pass
+        r=replay(days,bars,meta,result['chart']['dates'],index)
+        for k in ('ema20','ema50'):result['chart'][k]=r.pop(k)
+        result['replay']=r
+    except Exception as exc:
+        import logging
+        logging.getLogger('nova.chart').warning('NOVA_ARCHIVE_REPLAY_FAILED type=%s',type(exc).__name__)
+        result['replay']={'status':'UNAVAILABLE'}
+    return result
 
 def read_window(dsn,symbol,day,span,asof):
     request_args(symbol,day,span,asof)
@@ -74,5 +94,14 @@ def read_window(dsn,symbol,day,span,asof):
             except Exception as exc:
                 import logging
                 logging.getLogger('nova.chart').warning('NOVA_ARCHIVE_SIGNALS_FAILED type=%s sqlstate=%s',type(exc).__name__,getattr(exc,'sqlstate',None))
+            result['atr_status']='UNAVAILABLE';result['atr_dates']=[]
+            try:
+                from nova_chart_replay import atr_dates
+                with cur.connection.transaction():
+                    result['atr_dates']=atr_dates(cur,symbol,result['chart']['dates'])
+                result['atr_status']='READY'
+            except Exception as exc:
+                import logging
+                logging.getLogger('nova.chart').warning('NOVA_ARCHIVE_ATR_FAILED type=%s sqlstate=%s',type(exc).__name__,getattr(exc,'sqlstate',None))
             return result
     finally:LOCK.release()

@@ -82,3 +82,27 @@ def test_history_endpoint_auth_and_no_kis_call(monkeypatch):
         connection=None
     s=e.window_signals(Cursor(),'000660.KS',['2026-01-02'])
     assert s['energy']==s['pro']==['20260102'] and s['price_verified'] is False
+
+
+    # Reconstructed fixed-rule signals must not depend on later bars.
+    from nova_chart_replay import replay
+    import pandas as pd
+    seq=pd.bdate_range('2025-01-02',periods=180).strftime('%Y%m%d').tolist()
+    bars={d:(1000+i*2,1005+i*2,995+i*2,1000+i*2,10000) for i,d in enumerate(seq)}
+    meta={d:(0 if i==0 else 2,1000,bars[d][3]*1000) for i,d in enumerate(seq)}
+    market={date.fromisoformat(d).isoformat():2000+i for i,d in enumerate(seq)}
+    visible=[date.fromisoformat(d).isoformat() for d in seq[80:150]]
+    whole=replay(seq,bars,meta,visible,market)
+    prefix=replay(seq[:150],bars,meta,visible,market)
+    assert whole==prefix and whole['observation_count']==70
+    assert all(x['five_core_status']=='READY' and x['outcome_status']=='NOT_COMPUTED' for x in whole['observations'])
+    assert all(v is not None for v in whole['ema20']+whole['ema50'])
+    # After a share-count discontinuity, the next 65 candles cannot be reconstructed.
+    altered=dict(meta)
+    for d in seq[100:]:
+        altered[d]=(meta[d][0],2000,bars[d][3]*2000)
+    guarded=replay(seq,bars,altered,visible,market)
+    assert guarded['observation_count']==20
+    assert guarded['ema20'][20] is None
+    noindex=replay(seq,bars,meta,visible,{})
+    assert all(x['five_core'] is None for x in noindex['observations'])
