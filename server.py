@@ -786,7 +786,8 @@ def energy_history(request: Request):
     _limit(request)
     try:
         result=read_energy_report(os.getenv('DATABASE_URL','').strip())
-    except Exception:
+    except Exception as exc:
+        logging.getLogger('nova.chart').warning('NOVA_ENERGY_REPORT_FAILED type=%s sqlstate=%s',type(exc).__name__,getattr(exc,'sqlstate',None))
         raise HTTPException(503,'ENERGY_RESEARCH_DATABASE_UNAVAILABLE') from None
     return JSONResponse(result, headers={'Cache-Control':'private, no-store'})
 

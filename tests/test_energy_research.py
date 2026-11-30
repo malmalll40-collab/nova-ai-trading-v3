@@ -66,3 +66,19 @@ def test_history_endpoint_auth_and_no_kis_call(monkeypatch):
         project('005930.KS','2026-01-18',30,False,days,{d:v for d,v in bars.items() if d!='20260116'})
     for args in [('005930','2026-01-18',30,False),('005930.KS','2026-11-26',30,False),('005930.KS','2026-01-18',1000,False)]:
         with pytest.raises(ValueError):request_args(*args)
+
+
+    # A known case: a centered view must retain both sides, even for 120 sessions.
+    from datetime import date,timedelta
+    day=date(2026,1,2)
+    seq=[(day+timedelta(days=i)).strftime('%Y%m%d') for i in range(-120,121)]
+    bars={d:(100,110,90,105,1000) for d in seq}
+    z=project('000660.KS','2026-01-02',120,False,set(seq),bars)
+    assert z['before']==120 and z['after']==120 and len(z['chart']['dates'])==241
+    z=project('000660.KS','2026-01-02',120,True,set(seq),bars)
+    assert z['before']==120 and z['after']==0
+    monkeypatch.setattr(e,'report_in_transaction',lambda cur,conn: {'rows':[{'day':'20260102','symbol':'000660.KS'},{'day':'20260103','symbol':'005930.KS'}],'pro_status':'READY','pro_rows':[{'day':'20260102','symbol':'000660.KS'}]})
+    class Cursor:
+        connection=None
+    s=e.window_signals(Cursor(),'000660.KS',['2026-01-02'])
+    assert s['energy']==s['pro']==['20260102'] and s['price_verified'] is False

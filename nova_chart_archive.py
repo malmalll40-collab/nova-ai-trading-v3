@@ -65,5 +65,14 @@ def read_window(dsn,symbol,day,span,asof):
     try:
         with tx(dsn) as cur:
             m,_=load(cur)
-            return collect(cur,m,symbol,day,span,asof)
+            result=collect(cur,m,symbol,day,span,asof)
+            result['signals']=dict(status='UNAVAILABLE',pro_status='UNAVAILABLE',energy=[],pro=[],research_only=True,price_verified=False)
+            try:
+                from nova_energy_research import window_signals
+                with cur.connection.transaction():
+                    result['signals']=window_signals(cur,symbol,result['chart']['dates'])
+            except Exception as exc:
+                import logging
+                logging.getLogger('nova.chart').warning('NOVA_ARCHIVE_SIGNALS_FAILED type=%s sqlstate=%s',type(exc).__name__,getattr(exc,'sqlstate',None))
+            return result
     finally:LOCK.release()
