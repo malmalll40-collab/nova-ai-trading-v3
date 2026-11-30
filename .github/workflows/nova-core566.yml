@@ -1,8 +1,6 @@
 name: NOVA prospective daily research (no orders)
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '15 9,11 * * 1-5'
 permissions:
   contents: read
 concurrency:
