@@ -20,6 +20,12 @@ def test_private_report_fails_closed_on_count_and_checksum(monkeypatch):
     for v in [rows[:1],rows[:1]*2,[rows[0],('20261130','012750.KS')],[rows[0],('20261007','011200.KS')]]:
         with pytest.raises(ValueError):e.checked_report(v)
 
+    monkeypatch.setattr(e,'PRO_COUNT',1)
+    monkeypatch.setattr(e,'PRO_CHECKSUM',hashlib.sha256(b'20261002,373220.KS').hexdigest())
+    assert e.checked_pro_rows(rows[:1],r)==[{'day':'20261002','symbol':'373220.KS'}]
+    for bad in ([],rows,rows[1:], [('20261002','373220.KQ')]):
+        with pytest.raises(ValueError):e.checked_pro_rows(bad,r)
+
 def test_kis_category_never_copies_untrusted_payload():
     assert e.safe_kis_category(RuntimeError('KIS_HTTP_401'))=='KIS_HTTP_401'
     assert e.safe_kis_category(RuntimeError('KIS_TOKEN_DATABASE_UNAVAILABLE'))=='KIS_TOKEN_DATABASE_UNAVAILABLE'
