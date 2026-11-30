@@ -11,7 +11,7 @@ KST = timezone(timedelta(hours=9))
 # Explicit reviewed evidence: run 46530094760, PublicationPending, 2026-12-01 KST.
 DAY = "2026-11-30"
 SOURCE_RUN = "46530094760"
-ORIGINAL_CLAIM = datetime.fromisoformat("2026-11-30T22:44:59.297+00:00")
+ORIGINAL_CLAIM = datetime.fromisoformat("2026-11-30T22:44:59.297277+00:00")
 MAX_ATTEMPTS = 2
 MIN_INTERVAL = timedelta(hours=2)
 
@@ -45,6 +45,10 @@ def recover(dsn, key, requested_day, source_run):
         raise ValueError("restricted TLS connection required")
     def db():
         return connect(dsn, connect_timeout=10)
+    return _recover(db, key, collect, verify, PublicationPending, Jsonb)
+
+def _recover(db, key, collect, verify, PublicationPending, Jsonb):
+    """Transaction core; injected providers are used only by offline integration checks."""
     def check(c):
         if c.execute("SELECT current_database(),current_user").fetchone() != ("nova_research","nova_volume_collector"):
             raise ValueError("database identity")
@@ -58,8 +62,7 @@ def recover(dsn, key, requested_day, source_run):
         if old:
             return dict(status="EXISTING_SNAPSHOT_READBACK_OK", **verify(c,DAY,old[0]))
         claim = c.execute("SELECT claimed_at FROM nova_volume_stage.collection_attempt WHERE day=%s",(DAY,)).fetchone()
-        # Connector receipt precision is milliseconds; check same millisecond.
-        if not claim or not (ORIGINAL_CLAIM <= claim[0] < ORIGINAL_CLAIM + timedelta(milliseconds=1)):
+        if not claim or claim[0] != ORIGINAL_CLAIM:
             raise ValueError("original claim evidence mismatch")
         rows = c.execute("SELECT attempt_no,state,finished_at FROM nova_volume_stage.publication_recovery WHERE day=%s ORDER BY attempt_no",(DAY,)).fetchall()
         n = next_attempt(rows,datetime.now(timezone.utc))
