@@ -3,10 +3,6 @@ on:
   pull_request:
     branches: [main]
     paths: ['research_energy_pro/**', '.github/workflows/nova-energy-pro-draft.yml']
-  workflow_run:
-    workflows: ['NOVA historical collection (research only)']
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,12 +27,7 @@ jobs:
     if: >-
       github.repository == 'malmalll40-collab/nova-ai-trading-v3' &&
       github.ref == 'refs/heads/main' &&
-      (github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'workflow_run' &&
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'schedule' &&
-      github.event.workflow_run.head_branch == 'main' &&
-      github.event.workflow_run.head_repository.full_name == github.repository))
+      github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: nova-collection
@@ -55,13 +46,3 @@ jobs:
         env:
           NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
         run: python -m research_energy_pro.cloud_runner --verify
-      - name: Scheduled historical diagnostic or unanchored research draft
-        if: github.event_name == 'workflow_run'
-        env:
-          NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
-        run: |
-          if [ "$(TZ=Asia/Seoul date +%Y%m%d)" = "20261201" ]; then
-            python -m research_energy_pro.cloud_runner --verify
-          else
-            python -m research_energy_pro.cloud_runner
-          fi
