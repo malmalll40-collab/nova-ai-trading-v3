@@ -759,6 +759,26 @@ def market_intraday(request: Request, symbol: str = '005930'):
         raise HTTPException(502, 'KIS 당일 분봉 수신 실패. 서버 API 및 장중 데이터 제공 여부를 확인하세요.') from None
     return JSONResponse(result, headers={'Cache-Control': 'no-store'})
 
+@app.get('/api/chart/archive-date')
+def chart_archive_date(request: Request, symbol: str, day: str, span: int=60, asof: bool=False):
+    """Read-only historical chart from the frozen KRX archive."""
+    _authorize(request)
+    _limit(request)
+    from nova_chart_archive import read_window,request_args,DateUnavailable,ArchiveBusy
+    try:
+        request_args(symbol,day,span,asof)
+    except ValueError:
+        raise HTTPException(422,'ARCHIVE_DATE_OR_SYMBOL_OUT_OF_RANGE') from None
+    try:
+        result=read_window(os.getenv('DATABASE_URL','').strip(),symbol,day,span,asof)
+    except DateUnavailable:
+        raise HTTPException(404,'ARCHIVE_STOCK_DATE_UNAVAILABLE') from None
+    except ArchiveBusy:
+        raise HTTPException(429,'ARCHIVE_QUERY_BUSY') from None
+    except Exception:
+        raise HTTPException(503,'ARCHIVE_DATA_UNAVAILABLE') from None
+    return JSONResponse(result,headers={'Cache-Control':'no-store'})
+
 @app.get('/api/research/energy-history')
 def energy_history(request: Request):
     """Private fixed research dates; independent of the KIS provider."""
