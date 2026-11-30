@@ -10,22 +10,30 @@ function validateReport(r){
  }
  return r.rows;
 }
+function validatePro(r,base){
+ if(r?.pro_status!=='READY'||r.pro_rule!=='ENERGY_FIXED_MEDIAN_TWO_OF_THREE'||!Array.isArray(r.pro_rows)||r.pro_rows.length!==90)throw Error('PRO_FORMAT');
+ const keys=new Set(base.map(x=>x.day+','+x.symbol));let last='~';
+ for(const x of r.pro_rows){
+  const key=x?.day+','+x?.symbol;if(!keys.has(key)||key>=last)throw Error('PRO_SUBSET');last=key;
+ }
+ return r.pro_rows;
+}
 function matches(rows,symbol,stamp,partial,displayOnly){
  if(partial||displayOnly||!Array.isArray(rows)||typeof symbol!=='string'||!/^\d{6}\.K[SQ]$/.test(symbol))return false;
  const day=String(stamp||'').slice(0,10).replace(/-/g,'');
  return rows.some(r=>r.symbol===symbol&&r.day===day);
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={validateReport,matches};
+if(typeof module!=='undefined'&&module.exports)module.exports={validateReport,validatePro,matches};
 if(typeof document==='undefined')return;
 const $=id=>document.getElementById(id), status=$('energyHistoryStatus'), table=$('energyHistoryRows'), code=$('energyHistoryCode'), button=$('energyHistoryLoad');
-let rows=null,pending=null;
+let rows=null,proRows=null,pending=null;
 function headers(){const h={};try{const t=sessionStorage.getItem('nova3-token');if(t)h.Authorization='Bearer '+t;}catch{}return h;}
 function show(){
  if(!table)return;table.replaceChildren();if(!rows)return;
  const q=(code?.value||'').trim().toUpperCase();
  const selected=rows.filter(r=>!q||r.symbol.includes(q));
- const summary=document.createElement('p');summary.textContent='검색 '+selected.length+'건 / 전체 '+rows.length+'건 · 최신 연구일 2026-10-07';table.append(summary);
- for(const r of selected.slice(0,40)){const p=document.createElement('p');p.textContent=r.day.slice(0,4)+'-'+r.day.slice(4,6)+'-'+r.day.slice(6,8)+' · '+r.symbol+' · 상승에너지 과거 선정일';table.append(p);}
+ const summary=document.createElement('p');summary.textContent='검색 '+selected.length+'건 / 전체 '+rows.length+'건 · PRO '+(proRows?proRows.filter(r=>!q||r.symbol.includes(q)).length+'건':'미조회')+' · 최신 연구일 2026-10-07';table.append(summary);
+ for(const r of selected.slice(0,40)){const p=document.createElement('p');p.textContent=r.day.slice(0,4)+'-'+r.day.slice(4,6)+'-'+r.day.slice(6,8)+' · '+r.symbol+' · 상승에너지 과거 선정일'+(matches(proRows,r.symbol,r.day,false,false)?' · PRO ★':'');table.append(p);}
  if(selected.length>40){const p=document.createElement('p');p.textContent='최근 40건 표시 · 종목코드를 입력하면 해당 종목의 기록을 조회할 수 있습니다.';table.append(p);}
 }
 async function load(force=false){
@@ -36,7 +44,7 @@ async function load(force=false){
   try{
    const resp=await fetch('/api/research/energy-history',{headers:headers(),credentials:'same-origin',cache:'no-store',signal:ctrl.signal});
    if(!resp.ok)throw Error('HTTP '+resp.status);
-   rows=validateReport(await resp.json());if(status)status.textContent='연구 기록 178건 확인 · 2026-11-27 기준 고정 연구';
+   const report=await resp.json();rows=validateReport(report);try{proRows=validatePro(report,rows);}catch{proRows=null;}if(status)status.textContent='연구 기록 178건 확인 · PRO '+(proRows?'90건 확인':'조회 불가')+' · 2026-11-27 기준 고정 연구';
    show();window.NOVACandles?.render();return true;
   }catch(e){
    if(status)status.textContent='연구 기록 조회 실패 · 로그인 및 DB 상태 확인 후 다시 조회하세요';
@@ -44,7 +52,7 @@ async function load(force=false){
   }finally{clearTimeout(timer);if(button)button.disabled=false;pending=null;}
  })();return pending;
 }
-window.NOVAEnergyHistory={load,loaded:()=>rows!==null,match:(symbol,stamp,partial,displayOnly)=>matches(rows,symbol,stamp,partial,displayOnly),count:symbol=>rows?rows.filter(r=>r.symbol===symbol).length:null};
+window.NOVAEnergyHistory={load,loaded:()=>rows!==null,proLoaded:()=>proRows!==null,matchPro:(symbol,stamp,partial,displayOnly)=>matches(proRows,symbol,stamp,partial,displayOnly),match:(symbol,stamp,partial,displayOnly)=>matches(rows,symbol,stamp,partial,displayOnly),count:symbol=>rows?rows.filter(r=>r.symbol===symbol).length:null};
 button?.addEventListener('click',()=>void load(true));code?.addEventListener('input',show);
 document.getElementById('energyChartOverlay')?.addEventListener('change',()=>window.NOVACandles?.render());
 })();

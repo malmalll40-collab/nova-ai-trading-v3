@@ -423,8 +423,9 @@
    const api=window.NOVAATRResearch;return (dateOnly?api?.dateMatch?.(base.symbol,chartDate(x.dates[i]).replace(/-/g,''),x,i):api?.match?.(base.symbol,chartDate(x.dates[i]).replace(/-/g,''),x,i))||null;
  }
  function energyAt(x,i){
-   if(window.NOVA_PREVIEW_DATA||!base||base.is_demo!==false||!byId('energyChartOverlay')?.checked||!(timeframe==='1d'||(timeframe==='analysis'&&base.mode==='스윙'))||x.partial?.[i]||x.display_only?.[i])return {setup:false,selected:false};
-   return {setup:matchedResearch(x,i)?.energy_setup?.qualified===true,selected:window.NOVAEnergyHistory?.match?.(base.symbol,x.dates[i],x.partial?.[i],x.display_only?.[i])===true};
+   if(window.NOVA_PREVIEW_DATA||!base||base.is_demo!==false||!byId('energyChartOverlay')?.checked||!(timeframe==='1d'||(timeframe==='analysis'&&base.mode==='스윙'))||x.partial?.[i]||x.display_only?.[i])return {setup:false,selected:false,pro:false};
+   const selected=window.NOVAEnergyHistory?.match?.(base.symbol,x.dates[i],x.partial?.[i],x.display_only?.[i])===true;
+   return {setup:matchedResearch(x,i)?.energy_setup?.qualified===true,selected,pro:selected&&window.NOVAEnergyHistory?.matchPro?.(base.symbol,x.dates[i],x.partial?.[i],x.display_only?.[i])===true};
  }
  function render(){
    const canvas=byId('candleCanvas');if(!canvas||!current||!valid(current)||canvas.clientWidth<60)return;
@@ -493,7 +494,7 @@
      const xx=bx(i),yy=clamp(y(x.low[i])+22,top+7,pBottom-7);
      ctx.beginPath();ctx.moveTo(xx,yy-4);ctx.lineTo(xx+4,yy);ctx.lineTo(xx,yy+4);ctx.lineTo(xx-4,yy);ctx.closePath();ctx.fillStyle='#d9a2ff';ctx.fill();ctx.strokeStyle='#061b27';ctx.lineWidth=1;ctx.stroke();
    }
-   let energySetups=0,energyDates=0;
+   let energySetups=0,energyDates=0,proDates=0;
    for(let i=start;i<end;i++){
      const e=energyAt(x,i),xx=bx(i);
      if(e.setup){
@@ -504,11 +505,12 @@
      if(e.selected){
        energyDates++;
        // Date strip above plot: never represents a price level.
-       ctx.fillStyle='#ffc36e';ctx.fillRect(xx-3,top-9,6,4);
+       if(e.pro)proDates++;
+       ctx.fillStyle=e.pro?'#ff738c':'#ffc36e';ctx.fillRect(xx-3,top-9,6,4);
      }
    }
    const energyStatus=byId('energyChartStatus');
-   if(energyStatus)energyStatus.textContent=!byId('energyChartOverlay')?.checked?'상승에너지 표시 꺼짐':'▲ 종목별 조건 '+energySetups+'건(시장 순위 미검증) · 상단 날짜 띠 '+energyDates+'건'+(window.NOVAEnergyHistory?.loaded?.()?'(과거 선정일·가격 미대조)':'(Neon 기록 미조회)')+' · 완료 일봉 전용';
+   if(energyStatus)energyStatus.textContent=!byId('energyChartOverlay')?.checked?'상승에너지 표시 꺼짐':'▲ 종목별 조건 '+energySetups+'건(시장 순위 미검증) · 상단 날짜 띠 '+energyDates+'건'+(window.NOVAEnergyHistory?.loaded?.()?'(과거 선정일·가격 미대조)':'(Neon 기록 미조회)')+' · 분홍 PRO '+proDates+'건'+(window.NOVAEnergyHistory?.proLoaded?.()?'':'(미조회)')+' · 완료 일봉 전용';
    const legacyStatus=byId('candleChartSignalStatus');
    if(legacyStatus){
      const s=signalChartSummary(x,start,end);
@@ -546,7 +548,7 @@
    const signalNote=historicalSignal&&byId('candleResearchOverlay')?.checked?' · 과거 13역할 '+({BUY:'매수',SELL:'매도',HOLD:'관망'}[historicalSignal.baseline]||'미확인')+' / 5-Core '+({BUY:'매수',SELL:'매도',HOLD:'관망'}[historicalSignal.five_core]||'미확인')+' (재구성 연구)':'';
    byId('candleDetails').textContent=`${periodStamp(x.dates[endIndex],true)}${incomplete} · 시 ${fmt(x.open[endIndex])} / 고 ${fmt(x.high[endIndex])} / 저 ${fmt(x.low[endIndex])} / 종 ${fmt(x.close[endIndex])} · 거래량 ${fmt(x.volume[endIndex])}${indicators}${signalNote}${atrResearchAt(x,endIndex)?' · 저변동성 선검사 연구 후보 (실전 미반영)':atrResearchAt(x,endIndex,true)?' · KRX 저변동성 연구 날짜 (가격 불일치·실전 미반영)':''}`;
    const energy=energyAt(x,endIndex);
-   if(energy.setup||energy.selected)byId('candleDetails').textContent+=(energy.setup?' · 상승에너지 종목별 연구 조건 충족(순위 미검증)':'')+(energy.selected?' · Neon 과거 선정일(가격 미대조)':'');
+   if(energy.setup||energy.selected)byId('candleDetails').textContent+=(energy.setup?' · 상승에너지 종목별 연구 조건 충족(순위 미검증)':'')+(energy.selected?' · Neon 과거 선정일(가격 미대조)':'')+(energy.pro?' · PRO 과거 연구(실전 미반영)':'');
    showResearch(x.display_only?.[endIndex]?null:chartDate(x.dates[endIndex]));
  }
  function setCurrent(data){

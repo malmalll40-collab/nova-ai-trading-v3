@@ -1,18 +1,21 @@
 const assert=require('node:assert/strict');
-const {validateReport,matches}=require('../static/energy_research.js');
+const {validateReport,validatePro,matches}=require('../static/energy_research.js');
 const rows=Array.from({length:178},(_,i)=>({day:'20261007',symbol:String(999999-i).padStart(6,'0')+'.KS'}));
 const data={status:'READY',cutoff:'20261127',rule:'ATR_FIRST_TOP2_THEN_ATR5_LT_ATR20_AND_RET5_GT_ZERO',research_only:true,historical_only:true,price_verified:false,orders_enabled:false,rows};
 assert.equal(validateReport(data).length,178);
+const pro={...data,pro_status:'READY',pro_rule:'ENERGY_FIXED_MEDIAN_TWO_OF_THREE',pro_rows:rows.slice(0,90)};
+assert.equal(validatePro(pro,rows).length,90);
+for(const bad of [{...pro,pro_rows:rows.slice(0,89)},{...pro,pro_rows:[rows[0],...rows.slice(0,89)]},{...pro,pro_rows:[{day:'20261007',symbol:'111111.KQ'},...rows.slice(1,90)]}])assert.throws(()=>validatePro(bad,rows));
 for(const bad of [{...data,orders_enabled:true},{...data,price_verified:true},{...data,rows:rows.slice(1)},{...data,rows:[rows[0],...rows.slice(0,177)]},{...data,rows:[{...rows[0],day:'20261130'},...rows.slice(1)]}])assert.throws(()=>validateReport(bad));
 assert.ok(matches(rows,rows[0].symbol,'2026-10-07T00:00:00',false,false));
 assert.ok(!matches(rows,rows[0].symbol,'2026-10-07',true,false));
 assert.ok(!matches(rows,rows[0].symbol,'2026-10-07',false,true));
 assert.ok(!matches(rows,'999999.KQ','2026-10-07',false,false));
-const fs=require('node:fs'),vm=require('node:vm');const orig=fs.readFileSync('static/candles.js','utf8'),window={NOVAEnergyHistory:{match:(...args)=>matches(rows,...args)}};
+const fs=require('node:fs'),vm=require('node:vm');const orig=fs.readFileSync('static/candles.js','utf8'),window={NOVAEnergyHistory:{match:(...args)=>matches(rows,...args),matchPro:(...args)=>matches(pro.pro_rows,...args)}};
 let enabled=true;vm.runInNewContext(orig.replace('window.NOVACandles={draw,render,valid,selectPeriod};','window.NOVACandles={energyAt,fixture:(b,c,t,r)=>{base=b;current=c;timeframe=t;researchLookup=new Map(r.map(x=>[x.date,x]));}};'),{window,document:{getElementById:()=>({checked:enabled})},localStorage:{getItem:()=>null,setItem(){}}});
 const chart={dates:['2026-10-07'],open:[100],high:[110],low:[95],close:[105],volume:[1000]},r={date:'2026-10-07',completed:true,price_close:105,energy_setup:{qualified:true}},b={symbol:rows[0].symbol,mode:'스윙',is_demo:false,chart,candle_research:{status:'READY',observations:[r]}};
 const api=window.NOVACandles;
-api.fixture(b,{chart},'1d',[r]);assert.equal(api.energyAt(chart,0).setup,true);assert.equal(api.energyAt(chart,0).selected,true);
+api.fixture(b,{chart},'1d',[r]);assert.equal(api.energyAt(chart,0).setup,true);assert.equal(api.energyAt(chart,0).selected,true);assert.equal(api.energyAt(chart,0).pro,true);
 api.fixture(b,{chart:{...chart,volume:[999]}},'1d',[r]);assert.equal(api.energyAt({...chart,volume:[999]},0).setup,false);assert.equal(api.energyAt({...chart,volume:[999]},0).selected,true);
 for(const tf of ['1w','1mo','1y']){api.fixture(b,{chart},tf,[r]);assert.equal(api.energyAt(chart,0).selected,false);}
 api.fixture(b,{chart},'1d',[r]);enabled=false;assert.equal(api.energyAt(chart,0).selected,false);enabled=true;
