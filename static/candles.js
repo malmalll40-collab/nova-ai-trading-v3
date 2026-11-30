@@ -339,15 +339,21 @@
    if(ds.some((d,i)=>!validDay(d)||(i>0&&d<=ds[i-1]))||!ds.includes(r.selected_day)||ds.length>2*span+1||ds.filter(d=>d<r.selected_day).length!==r.before||ds.filter(d=>d>r.selected_day).length!==r.after||r.before>span||r.after>(asof?0:span)||r.chart.partial?.some(Boolean))throw Error('과거 일봉 범위 불일치');
    return r;
  }
+ function validateWindowSignals(s,dates){
+   if(!s||s.status!=='READY'||s.research_only!==true||s.price_verified!==false||!['READY','UNAVAILABLE'].includes(s.pro_status)||!Array.isArray(s.energy)||!Array.isArray(s.pro))return null;
+   const keys=new Set(dates.map(d=>d.replace(/-/g,'')));
+   if(s.energy.some(d=>!keys.has(d))||new Set(s.energy).size!==s.energy.length||s.pro.some(d=>!s.energy.includes(d))||new Set(s.pro).size!==s.pro.length||(s.pro_status==='UNAVAILABLE'&&s.pro.length))return null;
+   return s;
+ }
  function leaveDateMode(){
    historical=null;datePending=false;latestDaily=null;
    const identity=byId('chartStockIdentity');if(identity&&savedIdentity!==null)identity.textContent=savedIdentity;
    savedIdentity=null;
  }
- async function jumpDate(day,symbol=null){
+ async function jumpDate(day,symbol=null,asof=false){
    install();
    symbol=symbol||historical?.symbol||base?.symbol;
-   const span=Number(byId('candleDateSpan')?.value||60),asof=!!byId('candleDateAsOf')?.checked;
+   const span=Number(byId('candleDateSpan')?.value||60);asof=asof===true;
    if(!validDay(day)||day<'2023-11-27'||!symbol||!/^[0-9A-Z]{6}\.K[SQ]$/.test(symbol)||![30,60,120].includes(span)){dateStatus('종목과 유효한 날짜를 선택하세요.');return false;}
    if(window.NOVA_PREVIEW_DATA){dateStatus('오프라인 데모에서는 과거 원본 조회를 지원하지 않습니다.');return false;}
    if(!historical&&!datePending){
@@ -372,7 +378,7 @@
      }
      if(id!==serial||ctrl.signal.aborted)return false;
      const identity=byId('chartStockIdentity');if(identity&&savedIdentity===null)savedIdentity=identity.textContent;
-     historical={symbol,asof,day:r.selected_day};datePending=false;timeframe='1d';
+     historical={symbol,asof,day:r.selected_day,signals:validateWindowSignals(r.signals,r.chart.dates)};datePending=false;timeframe='1d';
      const tf=byId('candleTimeframe');if(tf)tf.value='1d';
      if(identity)identity.textContent=symbol+' · 과거 일봉 조회';
      current={symbol,chart:r.chart,chart_timeframe:'1d',mode:'스윙',is_demo:false};
@@ -451,7 +457,8 @@
    if(toggle)toggle.addEventListener('change',()=>{if(chartToggle)chartToggle.checked=toggle.checked;render();});
    if(chartToggle)chartToggle.addEventListener('change',()=>{if(toggle)toggle.checked=chartToggle.checked;render();});
    const day=byId('candleResearchDate');if(day)day.addEventListener('change',e=>chooseResearchDate(e.target.value));
-   byId('candleDateGo')?.addEventListener('click',()=>void jumpDate(byId('candleDateJump')?.value));
+   byId('candleDateGo')?.addEventListener('click',()=>void jumpDate(byId('candleDateJump')?.value,null,false));
+   byId('candleDateAsOf')?.addEventListener('click',()=>void jumpDate(byId('candleDateJump')?.value,null,true));
    byId('candleDateLatest')?.addEventListener('click',()=>{void selectPeriod();});
 
    byId('candleZoomIn').onclick=()=>{visible=clamp(Math.round(visible*.72),5,125);offset=clamp(offset,0,Math.max(0,(current?.chart?.dates.length||0)-visible));render();};
@@ -504,8 +511,11 @@
  }
  function energyAt(x,i){
    if(window.NOVA_PREVIEW_DATA||(!historical&&(!base||base.is_demo!==false))||!byId('energyChartOverlay')?.checked||!(timeframe==='1d'||(timeframe==='analysis'&&base.mode==='스윙'))||x.partial?.[i]||x.display_only?.[i])return {setup:false,selected:false,pro:false};
-   const selected=window.NOVAEnergyHistory?.match?.(historical?.symbol||base.symbol,x.dates[i],x.partial?.[i],x.display_only?.[i])===true;
-   return {setup:matchedResearch(x,i)?.energy_setup?.qualified===true,selected,pro:selected&&window.NOVAEnergyHistory?.matchPro?.(historical?.symbol||base.symbol,x.dates[i],x.partial?.[i],x.display_only?.[i])===true};
+   const day=chartDate(x.dates[i]).replace(/-/g,''),s=historical?.signals;
+   const symbol=historical?.symbol||base.symbol;
+   const selected=s?s.energy.includes(day):window.NOVAEnergyHistory?.match?.(symbol,x.dates[i],x.partial?.[i],x.display_only?.[i])===true;
+   const pro=selected&&(s?.pro_status==='READY'?s.pro.includes(day):window.NOVAEnergyHistory?.matchPro?.(symbol,x.dates[i],x.partial?.[i],x.display_only?.[i])===true);
+   return {setup:matchedResearch(x,i)?.energy_setup?.qualified===true,selected,pro};
  }
  function render(){
    const canvas=byId('candleCanvas');if(!canvas||!current||!valid(current)||canvas.clientWidth<60)return;
@@ -586,11 +596,12 @@
        energyDates++;
        // Date strip above plot: never represents a price level.
        if(e.pro)proDates++;
-       ctx.fillStyle=e.pro?'#ff738c':'#ffc36e';ctx.fillRect(xx-3,top-9,6,4);
+       ctx.fillStyle=e.pro?'#ff738c':'#ffc36e';ctx.fillRect(xx-3,top-12,6,7);
+       ctx.beginPath();ctx.moveTo(xx,top+1);ctx.lineTo(xx-4,top-5);ctx.lineTo(xx+4,top-5);ctx.closePath();ctx.fill();
      }
    }
    const energyStatus=byId('energyChartStatus');
-   if(energyStatus)energyStatus.textContent=!byId('energyChartOverlay')?.checked?'상승에너지 표시 꺼짐':'▲ 종목별 조건 '+energySetups+'건(시장 순위 미검증) · 상단 날짜 띠 '+energyDates+'건'+(window.NOVAEnergyHistory?.loaded?.()?'(과거 선정일·가격 미대조)':'(Neon 기록 미조회)')+' · 분홍 PRO '+proDates+'건'+(window.NOVAEnergyHistory?.proLoaded?.()?'':'(미조회)')+' · 완료 일봉 전용';
+   if(energyStatus)energyStatus.textContent=!byId('energyChartOverlay')?.checked?'상승에너지 표시 꺼짐':'▲ 종목별 조건 '+energySetups+'건(시장 순위 미검증) · 상단 날짜 띠 '+energyDates+'건'+((historical?.signals||window.NOVAEnergyHistory?.loaded?.())?'(과거 선정일·가격 미대조)':'(조회 실패 또는 미조회 · 신호 없음 아님)')+' · 분홍 PRO '+proDates+'건'+((historical?.signals?.pro_status==='READY'||window.NOVAEnergyHistory?.proLoaded?.())?'':'(조회 실패 또는 미조회)')+' · 완료 일봉 전용';
    const legacyStatus=byId('candleChartSignalStatus');
    if(legacyStatus){
      const s=signalChartSummary(x,start,end);
@@ -619,6 +630,7 @@
    ctx.fillStyle='#779aa9';ctx.textAlign='left';ctx.font='10px system-ui';ctx.fillText('거래량',left+4,vy-volHeight+8);
    [start,Math.floor((start+end-1)/2),end-1].forEach((i,j)=>{if(i<start||i>=end)return;
      ctx.textAlign=j===0?'left':j===2?'right':'center';ctx.fillText(periodStamp(x.dates[i]),bx(i),height-10);});
+   if(historical){const i=x.dates.indexOf(historical.day);if(i>=start&&i<end){const xx=bx(i);ctx.strokeStyle='#f5d47f';ctx.setLineDash([4,3]);ctx.beginPath();ctx.moveTo(xx,top);ctx.lineTo(xx,vy);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#f5d47f';ctx.textAlign='center';ctx.fillText('기준일',clamp(xx,left+20,width-right-20),top+9);}}
    if(hovered!=null&&hovered>=start&&hovered<end){const xx=bx(hovered);
      ctx.strokeStyle='rgba(220,244,245,.5)';ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(xx,top);ctx.lineTo(xx,vy);ctx.stroke();ctx.setLineDash([]);}
    const endIndex=hovered!=null&&hovered<end&&hovered>=start?hovered:end-1;
@@ -628,6 +640,7 @@
    const signalNote=historicalSignal&&byId('candleResearchOverlay')?.checked?' · 과거 13역할 '+({BUY:'매수',SELL:'매도',HOLD:'관망'}[historicalSignal.baseline]||'미확인')+' / 5-Core '+({BUY:'매수',SELL:'매도',HOLD:'관망'}[historicalSignal.five_core]||'미확인')+' (재구성 연구)':'';
    byId('candleDetails').textContent=`${periodStamp(x.dates[endIndex],true)}${incomplete} · 시 ${fmt(x.open[endIndex])} / 고 ${fmt(x.high[endIndex])} / 저 ${fmt(x.low[endIndex])} / 종 ${fmt(x.close[endIndex])} · 거래량 ${fmt(x.volume[endIndex])}${indicators}${signalNote}${atrResearchAt(x,endIndex)?' · 저변동성 선검사 연구 후보 (실전 미반영)':atrResearchAt(x,endIndex,true)?' · KRX 저변동성 연구 날짜 (가격 불일치·실전 미반영)':''}`;
    const energy=energyAt(x,endIndex);
+   if(historical&&!historical.signals&&!window.NOVAEnergyHistory?.loaded?.())byId('candleDetails').textContent+=' · 연구 신호 조회 미확인';
    if(energy.setup||energy.selected)byId('candleDetails').textContent+=(energy.setup?' · 상승에너지 종목별 연구 조건 충족(순위 미검증)':'')+(energy.selected?' · Neon 과거 선정일(가격 미대조)':'')+(energy.pro?' · PRO 과거 연구(실전 미반영)':'');
    showResearch(x.display_only?.[endIndex]?null:chartDate(x.dates[endIndex]));
  }
