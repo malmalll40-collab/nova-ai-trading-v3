@@ -12,7 +12,7 @@ assert.ok(!matches(rows,rows[0].symbol,'2026-10-07',true,false));
 assert.ok(!matches(rows,rows[0].symbol,'2026-10-07',false,true));
 assert.ok(!matches(rows,'999999.KQ','2026-10-07',false,false));
 const fs=require('node:fs'),vm=require('node:vm');const orig=fs.readFileSync('static/candles.js','utf8'),window={NOVAEnergyHistory:{match:(...args)=>matches(rows,...args),matchPro:(...args)=>matches(pro.pro_rows,...args)}};
-let enabled=true;vm.runInNewContext(orig.replace('window.NOVACandles={draw,render,valid,selectPeriod};','window.NOVACandles={energyAt,fixture:(b,c,t,r)=>{base=b;current=c;timeframe=t;researchLookup=new Map(r.map(x=>[x.date,x]));}};'),{window,document:{getElementById:()=>({checked:enabled})},localStorage:{getItem:()=>null,setItem(){}}});
+let enabled=true;vm.runInNewContext(orig.replace('window.NOVACandles={draw,render,valid,selectPeriod};','window.NOVACandles={energyAt,dateWindow,validateArchive,fixture:(b,c,t,r)=>{base=b;current=c;timeframe=t;researchLookup=new Map(r.map(x=>[x.date,x]));}};'),{window,document:{getElementById:()=>({checked:enabled})},localStorage:{getItem:()=>null,setItem(){}}});
 const chart={dates:['2026-10-07'],open:[100],high:[110],low:[95],close:[105],volume:[1000]},r={date:'2026-10-07',completed:true,price_close:105,energy_setup:{qualified:true}},b={symbol:rows[0].symbol,mode:'스윙',is_demo:false,chart,candle_research:{status:'READY',observations:[r]}};
 const api=window.NOVACandles;
 api.fixture(b,{chart},'1d',[r]);assert.equal(api.energyAt(chart,0).setup,true);assert.equal(api.energyAt(chart,0).selected,true);assert.equal(api.energyAt(chart,0).pro,true);
@@ -22,3 +22,17 @@ api.fixture(b,{chart},'1d',[r]);enabled=false;assert.equal(api.energyAt(chart,0)
 assert.equal(api.energyAt({...chart,partial:[true]},0).selected,false);
 assert.equal(api.energyAt({...chart,display_only:[true]},0).setup,false);
 console.log('Energy research guards passed');
+
+const dates=['2026-11-23','2026-11-24','2026-11-25','2026-11-26','2026-11-27','2026-11-30'];
+const dchart={dates,open:[100,100,100,100,100,100],high:[110,110,110,110,110,110],low:[90,90,90,90,90,90],close:[105,105,105,105,105,105],volume:[1000,1000,1000,1000,1000,1000],partial:[false,false,false,false,false,true]};
+const daily={symbol:'005930.KS',chart:dchart};
+let w=api.dateWindow(daily,'2026-11-28',30,true,daily.symbol);
+assert.equal(w.selected_day,'2026-11-27');assert.equal(w.after,0);assert.equal(w.chart.dates.at(-1),'2026-11-27');
+w=api.dateWindow(daily,'2026-11-24',30,false,daily.symbol);assert.equal(w.before,1);assert.equal(w.after,3);
+assert.throws(()=>api.dateWindow(daily,'2026-11-24',30,false,'000660.KS'));
+assert.throws(()=>api.dateWindow(daily,'2024-01-01',30,false,daily.symbol));
+const a={...w,source:'KRX_ARCHIVE'};
+assert.equal(api.validateArchive(a,daily.symbol,'2026-11-24',30,false).selected_day,'2026-11-24');
+assert.throws(()=>api.validateArchive({...a,asof:true},daily.symbol,'2026-11-24',30,true));
+assert.throws(()=>api.validateArchive({...a,symbol:'000660.KS'},daily.symbol,'2026-11-24',30,false));
+console.log('Date window and archive response guards passed');
