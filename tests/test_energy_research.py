@@ -66,3 +66,26 @@ def test_history_endpoint_auth_and_no_kis_call(monkeypatch):
         project('005930.KS','2026-01-18',30,False,days,{d:v for d,v in bars.items() if d!='20260116'})
     for args in [('005930','2026-01-18',30,False),('005930.KS','2026-11-26',30,False),('005930.KS','2026-01-18',1000,False)]:
         with pytest.raises(ValueError):request_args(*args)
+
+
+    # Selected-date replay: future observations cannot change the result.
+    from datetime import date,timedelta
+    from nova_asof_decision import segment,evaluate
+    ds=[(date(2025,1,1)+timedelta(days=i)).strftime('%Y%m%d') for i in range(180)]
+    raw={d:(1000+i,1010+i,990+i,1000+i,10000,1,1000,(1000+i)*1000) for i,d in enumerate(ds)}
+    ref={d:2000+i for i,d in enumerate(ds)}
+    cutoff=ds[159]
+    selected=date.fromisoformat(cutoff).isoformat()
+    replay=evaluate('005930.KS',selected,ds,raw,ref)
+    assert replay['status']=='READY' and len(replay['baseline']['votes'])==13
+    assert replay['history_bars']==160 and not replay['orders_enabled']
+    assert replay['five_core']['status']=='READY'
+    assert replay['pro_local'] is not None and not replay['pro_local']['official_selection']
+    assert replay==evaluate('005930.KS',selected,ds[:160],{d:raw[d] for d in ds[:160]},{d:ref[d] for d in ds[:160]})
+    changed=dict(raw);changed[ds[140]]=tuple([1000,1010,990,1000,10000,1,2000,2000000])
+    assert len(segment(ds,changed,cutoff))==19
+    assert evaluate('005930.KS',selected,ds,changed,ref)['status']=='INSUFFICIENT'
+    missing=dict(raw);del missing[cutoff]
+    assert evaluate('005930.KS',selected,ds,missing,ref)['status']=='INSUFFICIENT'
+    no_index=evaluate('005930.KS',selected,ds,raw,{})
+    assert no_index['five_core']['status']=='UNAVAILABLE' and no_index['pro_local'] is None

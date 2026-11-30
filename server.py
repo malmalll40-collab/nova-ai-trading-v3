@@ -759,6 +759,27 @@ def market_intraday(request: Request, symbol: str = '005930'):
         raise HTTPException(502, 'KIS 당일 분봉 수신 실패. 서버 API 및 장중 데이터 제공 여부를 확인하세요.') from None
     return JSONResponse(result, headers={'Cache-Control': 'no-store'})
 
+@app.get('/api/chart/asof-decision')
+def chart_asof_decision(request: Request, symbol: str, day: str):
+    """Research replay only. Does not run live analysis or request provider data."""
+    _authorize(request)
+    _limit(request)
+    from nova_chart_archive import request_args,DateUnavailable,ArchiveBusy
+    from nova_asof_decision import read_decision
+    try:
+        request_args(symbol,day,60,True)
+    except ValueError:
+        raise HTTPException(422,'ASOF_DATE_OR_SYMBOL_OUT_OF_RANGE') from None
+    try:
+        result=read_decision(os.getenv('DATABASE_URL','').strip(),symbol,day)
+    except DateUnavailable:
+        raise HTTPException(404,'ASOF_DATE_UNAVAILABLE') from None
+    except ArchiveBusy:
+        raise HTTPException(429,'ARCHIVE_QUERY_BUSY') from None
+    except Exception:
+        raise HTTPException(503,'ASOF_DATA_UNAVAILABLE') from None
+    return JSONResponse(result,headers={'Cache-Control':'no-store'})
+
 @app.get('/api/chart/archive-date')
 def chart_archive_date(request: Request, symbol: str, day: str, span: int=60, asof: bool=False):
     """Read-only historical chart from the frozen KRX archive."""
