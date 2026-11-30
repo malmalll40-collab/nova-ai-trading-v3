@@ -6,6 +6,9 @@ CUTOFF='20261127'
 COUNT=178
 CHECKSUM='ba38adafe8de3b0d7a884916d440e325'
 RULE='ATR_FIRST_TOP2_THEN_ATR5_LT_ATR20_AND_RET5_GT_ZERO'
+PRO_COUNT=90
+PRO_CHECKSUM='580ba2d4dfb8cab6a7d17b0a71e96d7168e9ebbf5f7ab0f12255f0120223c843'
+PRO_RULE='ENERGY_FIXED_MEDIAN_TWO_OF_THREE'
 
 def checked_report(rows):
     rows=list(rows)
@@ -21,6 +24,15 @@ def checked_report(rows):
             'price_verified':False,'calendar_verified':False,'inventory_verified':False,
             'orders_enabled':False,'rows':[{'day':d,'symbol':s} for d,s in reversed(rows)]}
 
+def checked_pro_rows(rows,base):
+    rows=list(rows)
+    if len(rows)!=PRO_COUNT or len(set(rows))!=PRO_COUNT or not set(rows)<= {(r['day'],r['symbol']) for r in base['rows']}:
+        raise ValueError('PRO_REPORT_COUNT_OR_SUBSET')
+    rows.sort()
+    if hashlib.sha256('\n'.join(d+','+s for d,s in rows).encode('ascii')).hexdigest()!=PRO_CHECKSUM:
+        raise ValueError('PRO_REPORT_CHECKSUM')
+    return [{'day':d,'symbol':s} for d,s in reversed(rows)]
+
 def read_report(dsn):
     if not isinstance(dsn,str) or not dsn.startswith(('postgres://','postgresql://')):
         raise ValueError('ENERGY_DB_UNAVAILABLE')
@@ -29,7 +41,17 @@ def read_report(dsn):
         with conn.cursor() as cur:
             cur.execute('SET TRANSACTION READ ONLY')
             cur.execute('SELECT day,symbol FROM public.nova_energy_research_20261127 ORDER BY day,symbol LIMIT 179')
-            return checked_report(cur.fetchall())
+            result=checked_report(cur.fetchall())
+            # Savepoint isolates optional PRO lookup failure from the existing report.
+            result.update(pro_status='UNAVAILABLE',pro_rule=PRO_RULE,pro_rows=[])
+            try:
+                with conn.transaction():
+                    cur.execute('SELECT day,symbol FROM public.nova_energy_pro_research_20261127 ORDER BY day,symbol LIMIT 91')
+                    result['pro_rows']=checked_pro_rows(cur.fetchall(),result)
+                    result['pro_status']='READY'
+            except Exception:
+                result.update(pro_status='UNAVAILABLE',pro_rows=[])
+            return result
 
 def safe_kis_category(exc):
     # No exception text, headers, URL, credentials, or upstream response body in output.
