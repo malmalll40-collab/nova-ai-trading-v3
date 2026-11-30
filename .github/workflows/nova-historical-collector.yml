@@ -3,8 +3,6 @@ on:
   pull_request:
     branches: [main]
     paths: ['.github/workflows/nova-historical-collector.yml']
-  schedule:
-    - cron: '15 21 * * *'
   workflow_dispatch:
     inputs:
       mode:
