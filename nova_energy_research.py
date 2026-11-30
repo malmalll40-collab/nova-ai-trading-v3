@@ -33,25 +33,34 @@ def checked_pro_rows(rows,base):
         raise ValueError('PRO_REPORT_CHECKSUM')
     return [{'day':d,'symbol':s} for d,s in reversed(rows)]
 
+def report_in_transaction(cur,conn):
+    cur.execute('SELECT day,symbol FROM public.nova_energy_research_20261127 ORDER BY day,symbol LIMIT 179')
+    result=checked_report(cur.fetchall())
+    result.update(pro_status='UNAVAILABLE',pro_rule=PRO_RULE,pro_rows=[])
+    try:
+        with conn.transaction():
+            cur.execute('SELECT day,symbol FROM public.nova_energy_pro_research_20261127 ORDER BY day,symbol LIMIT 91')
+            result['pro_rows']=checked_pro_rows(cur.fetchall(),result)
+            result['pro_status']='READY'
+    except Exception:
+        result.update(pro_status='UNAVAILABLE',pro_rows=[])
+    return result
+
 def read_report(dsn):
-    if not isinstance(dsn,str) or not dsn.startswith(('postgres://','postgresql://')):
-        raise ValueError('ENERGY_DB_UNAVAILABLE')
-    import psycopg
-    with psycopg.connect(dsn,connect_timeout=5,options='-c statement_timeout=4000') as conn:
-        with conn.cursor() as cur:
-            cur.execute('SET TRANSACTION READ ONLY')
-            cur.execute('SELECT day,symbol FROM public.nova_energy_research_20261127 ORDER BY day,symbol LIMIT 179')
-            result=checked_report(cur.fetchall())
-            # Savepoint isolates optional PRO lookup failure from the existing report.
-            result.update(pro_status='UNAVAILABLE',pro_rule=PRO_RULE,pro_rows=[])
-            try:
-                with conn.transaction():
-                    cur.execute('SELECT day,symbol FROM public.nova_energy_pro_research_20261127 ORDER BY day,symbol LIMIT 91')
-                    result['pro_rows']=checked_pro_rows(cur.fetchall(),result)
-                    result['pro_status']='READY'
-            except Exception:
-                result.update(pro_status='UNAVAILABLE',pro_rows=[])
-            return result
+    # Reuse the connection pattern of the working historical chart endpoint.
+    # No startup options (some poolers reject these); timeout set inside transaction.
+    from research_krx_archive import tx
+    with tx(dsn) as cur:
+        cur.execute("SET LOCAL statement_timeout='4s'")
+        return report_in_transaction(cur,cur.connection)
+
+def window_signals(cur,symbol,dates):
+    result=report_in_transaction(cur,cur.connection)
+    days={x.replace('-','') for x in dates}
+    def matching(rows):
+        return sorted(r['day'] for r in rows if r['symbol']==symbol and r['day'] in days)
+    return dict(status='READY',pro_status=result['pro_status'],energy=matching(result['rows']),
+                pro=matching(result['pro_rows']),research_only=True,price_verified=False)
 
 def safe_kis_category(exc):
     # No exception text, headers, URL, credentials, or upstream response body in output.
