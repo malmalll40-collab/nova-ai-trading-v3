@@ -100,6 +100,22 @@ console.log('Archive replay, auto ATR and fixed date markers passed');
   }
   assert.match(ctx.decisionDisplayLabel({...d,is_demo:true}),/가상/);
   assert.match(ctx.decisionDisplayReason({...d,final_actionable_signal:null}),/보류/);
+  const evidence={...d,symbol:'005930.KS',mode:'스윙',financial_gate:'PASS',risk_veto:false,reference:100,long_stop_reference:95,long_target_reference:110,quality_gate:{checks:[true,true,false,true,false].map(passed=>({passed}))}};
+  const summary=ctx.decisionEvidenceSummary(evidence);
+  assert.equal(summary.checks,'3/5 충족');
+  assert.equal(summary.stop,'-5.00%');
+  assert.equal(summary.target,'+10.00%');
+  assert.equal(summary.finance,'위험 필터 통과');
+  assert.equal(summary.veto,'위험 거부 없음');
+  for(const v of [{is_stale:true},{is_demo:true},{signal_is_current:false},{reference:0},{long_stop_reference:null},{long_target_reference:90}]){
+    const result=ctx.decisionEvidenceSummary({...evidence,...v});
+    assert.equal(result.stop,'미확인');assert.equal(result.target,'미확인');
+  }
+  assert.equal(ctx.decisionEvidenceSummary({...evidence,quality_gate:{checks:[{passed:true}]}}).checks,'미확인');
+  assert.equal(ctx.decisionEvidenceSummary({...evidence,mode:'5분'}).finance,'스윙 국내 종목 전용');
+  assert.equal(ctx.decisionEvidenceSummary({...evidence,risk_veto:undefined}).veto,'미확인');
+  assert.equal(ctx.decisionEvidenceSummary({...evidence,financial_gate:'UNKNOWN'}).finance,'자료 미확인');
+
   const tick=()=>new Promise(resolve=>setImmediate(resolve));
   const response=(symbol,mode='스윙')=>({ok:true,json:async()=>({...d,symbol,mode,source:'kis',requested_source:'kis'})});
   // Wrong symbol returned: no render, invalidate previous stock, do not leave disabled.

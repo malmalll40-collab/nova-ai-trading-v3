@@ -419,6 +419,32 @@ function decisionDisplayReason(d){
   if(!hasCurrentDecision(d))return d.is_stale===true&&d.final_reason?d.final_reason:'시세 또는 서버 최종 판단을 확인할 수 없어 신호를 보류합니다.';
   return d.final_reason||'완료봉 기준 참고 판단 · 미래 수익을 보장하지 않습니다.';
 }
+function decisionEvidenceSummary(d){
+  const current=hasCurrentDecision(d);
+  const q=d?.quality_gate;
+  const checks=Array.isArray(q?.checks)?q.checks:[];
+  const checkValid=checks.length===5&&checks.every(x=>typeof x?.passed==='boolean');
+  const count=checkValid?checks.filter(x=>x.passed===true).length:null;
+  const domesticSwing=d?.mode==='스윙'&&/^\d{6}\.(KS|KQ)$/.test(d?.symbol||'');
+  const financeMap={PASS:'위험 필터 통과',CAUTION:'재무 주의',BLOCK:'재무 위험',UNKNOWN:'자료 미확인',NOT_APPLIED:'미적용',NOT_SUPPORTED:'미지원'};
+  const finance=domesticSwing?(financeMap[d.financial_gate]||'자료 미확인'):'스윙 국내 종목 전용';
+  const veto=d?.risk_veto===true?'위험 조건 감지':d?.risk_veto===false?'위험 거부 없음':'미확인';
+  const r=d?.reference,stop=d?.long_stop_reference,target=d?.long_target_reference;
+  const validLevel=current&&[r,stop,target].every(x=>typeof x==='number'&&Number.isFinite(x)&&x>0)&&stop<r&&r<target;
+  const pct=x=>((x>0?'+':'')+x.toFixed(2)+'%');
+  return {state:current?'유효 판단':'참고 / 보류',validity:current?'서버 최종 판단 확인':d?.is_demo===true?'가상 데이터':'신호 보류',
+    checks:count===null?'미확인':count+'/5 충족',finance,veto,
+    stop:validLevel?pct((stop-r)/r*100):'미확인',target:validLevel?pct((target-r)/r*100):'미확인',
+    note:current?'조건 충족 수는 예측 성공 확률이 아닙니다. 위험 거부 없음은 무위험을 의미하지 않습니다.':'현재 유효한 실전 판단이 아닙니다. 표시된 조건은 참고용입니다.'};
+}
+function renderDecisionEvidence(d){
+  const panel=$('decisionEvidencePanel');if(!panel)return;
+  if(!d){panel.hidden=true;return;}
+  const e=decisionEvidenceSummary(d);
+  setText('decisionEvidenceContext',String(d.symbol||'미확인')+' · '+String(d.mode||'미확인')+' · '+shortTime(d.last_completed_bar)+' 완료봉');
+  for(const [key,id] of Object.entries({state:'State',validity:'Validity',checks:'Checks',finance:'Finance',veto:'Veto',stop:'Stop',target:'Target',note:'Note'}))setText('decisionEvidence'+id,e[key]);
+  panel.hidden=false;
+}
 function maybeNotify(d){
   // Never alert on stale/demo/unverified data or before the combined final decision.
   const final=d.final_actionable_signal;
@@ -604,6 +630,7 @@ function render(d){
   setText('metaData',`${d.provider} · ${d.freshness} · 조회: ${shortTime(d.fetched_at)} · 완료봉 경과 ${d.price_age_minutes??'미확인'}분${sessionMeta}${integrityMeta} · ${d.provider_note}`);
   setText('chartEnd',shortTime(d.last_completed_bar));
   renderRiskStructure(d);
+  renderDecisionEvidence(d);
   window.NOVACandles?.draw(d);
   renderHigherTrend(d);renderQuality(d);renderHighPrecision(d);renderQualityBacktest(d);renderSignalPerformance(d);renderRoles(d);renderBacktest(d);updateWatchButton();if(!d.risk_structure?.user_entry_provided){if(hasCurrentDecision(d)){maybeNotify(d);window.NOVAJournal?.record(d);}}
   const state = d.is_demo?'가상 데이터':d.daily_integrity?.state==='SETTLEMENT_PENDING'?'당일 종가 검증 대기':d.is_stale?'봉 업데이트 지연':d.daily_integrity?.settlement_pending_today?'전일 완료봉 정상':'데이터 조회됨';setConnection(state,!d.is_stale&&!d.is_demo,false);
@@ -679,6 +706,7 @@ async function analyze({jumpToChart=false}={}){
   }catch(err){
     if(pending!==ctrl||(ctrl.signal.aborted&&!timedOut))return;
     latest=null;
+    renderDecisionEvidence(null);
     if($('fusionPanel'))renderFusion(null);
     document.body.classList.toggle('research-no-stock',view==='research');
     $('results').hidden=!['research','watchlist'].includes(view);
