@@ -1,5 +1,9 @@
 name: NOVA forward shadow schedule
 on:
+  schedule:
+    # KST 18:47 and 19:17, weekdays. One missing session per invocation.
+    - cron: '47 9 * * 1-5'
+    - cron: '17 10 * * 1-5'
   workflow_dispatch:
 permissions:
   id-token: write
@@ -9,6 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   collect:
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
