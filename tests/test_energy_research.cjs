@@ -69,3 +69,50 @@ assert.equal(api.atrResearchAt(chart,0),null);
 assert.equal(api.energyAt(chart,0).pro,true);
 api.history(null);
 console.log('Archive replay, auto ATR and fixed date markers passed');
+
+;
+// Final decision and asynchronous identity regression (actual app.js functions in a mocked DOM).
+(async()=>{
+  const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+  const src=fs.readFileSync('static/app.js','utf8');
+  new vm.Script(src); // whole app syntax, without executing browser startup
+  const take=(start,end)=>{const a=src.indexOf(start),b=src.indexOf(end,a);assert.ok(a>=0&&b>a);return src.slice(a,b);};
+  const input={value:'005930.KS'},button={disabled:false},results={hidden:false},fusion={};
+  const els={symbolInput:input,results,fusionPanel:fusion,riskEntryInput:{value:''}};
+  let messages=[],renders=[],chosen=[],lookups=[],fetches=[],hiddenFusion=0;
+  const ctx={AbortController,URLSearchParams,setTimeout,clearTimeout,PREVIEW:false,
+    config:{source:'kis',mode:'스윙',cost:15},latest:{symbol:'005930.KS'},pending:null,view:'analyze',
+    $:id=>els[id],document:{querySelector:()=>button,body:{classList:{toggle(){}}}},
+    showMessage:(...args)=>messages.push(args),setConnection(){},render:d=>renders.push(d),
+    renderFusion:()=>hiddenFusion++,safeSession:{get:()=>''},isTicker:s=>/^\d{6}\.(KS|KQ)$/i.test(s),
+    lookupNames:(q,signal)=>new Promise(resolve=>lookups.push({q,signal,resolve})),
+    chooseStock:x=>{chosen.push(x.symbol);input.value=x.symbol;},searchUI(){},
+    fetch:(url,opts)=>new Promise(resolve=>fetches.push({url,opts,resolve}))};
+  vm.createContext(ctx);
+  vm.runInContext(take('function hasCurrentDecision(d){','function maybeNotify(d){')+
+    take('async function resolveInput(raw,signal){','async function copySiteLink(){')+
+    take('async function analyze({jumpToChart=false}={}){','// Official OpenDART statements.'),ctx);
+  const d={is_demo:false,is_stale:false,signal_is_current:true,signal:'BUY',final_actionable_signal:'BUY',signal_label:'매수 후보',final_reason:'기술 조건 통과'};
+  assert.equal(ctx.hasCurrentDecision(d),true);
+  for(const bad of [{is_stale:true},{is_demo:true},{signal_is_current:false},{signal_is_current:undefined},{final_actionable_signal:null},{final_actionable_signal:'SELL'},{is_stale:undefined}]){
+    const v={...d,...bad};assert.equal(ctx.hasCurrentDecision(v),false);
+    if(!v.is_demo)assert.equal(ctx.decisionDisplayLabel(v),'신호 보류');
+  }
+  assert.match(ctx.decisionDisplayLabel({...d,is_demo:true}),/가상/);
+  assert.match(ctx.decisionDisplayReason({...d,final_actionable_signal:null}),/보류/);
+  const tick=()=>new Promise(resolve=>setImmediate(resolve));
+  const response=(symbol,mode='스윙')=>({ok:true,json:async()=>({...d,symbol,mode,source:'kis',requested_source:'kis'})});
+  // Wrong symbol returned: no render, invalidate previous stock, do not leave disabled.
+  let job=ctx.analyze();await tick();fetches.shift().resolve(response('000660.KS'));await job;
+  assert.equal(renders.length,0);assert.equal(ctx.latest,null);assert.equal(results.hidden,true);assert.equal(button.disabled,false);assert.ok(hiddenFusion>0);
+  // Old lookup is aborted and cannot choose a stock or release the current request's button.
+  input.value='삼성전자';let old=ctx.analyze();await tick();const lookup=lookups.shift();
+  input.value='000660.KS';let current=ctx.analyze();await tick();const next=fetches.shift();
+  assert.equal(lookup.signal.aborted,true);lookup.resolve({results:[{name:'삼성전자',symbol:'005930.KS'}]});await old;
+  assert.deepEqual(chosen,[]);assert.equal(input.value,'000660.KS');assert.equal(button.disabled,true);
+  next.resolve(response('000660.KS'));await current;assert.equal(renders.length,1);assert.equal(button.disabled,false);
+  // Editing the input while an otherwise valid response is in flight must not render it.
+  input.value='000660.KS';job=ctx.analyze();await tick();const edited=fetches.shift();
+  input.value='005930.KS';edited.resolve(response('000660.KS'));await job;
+  assert.equal(renders.length,1);assert.equal(ctx.latest,null);
+})().catch(e=>{console.error(e);process.exitCode=1;});
