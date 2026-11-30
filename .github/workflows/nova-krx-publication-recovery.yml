@@ -1,0 +1,79 @@
+name: NOVA manual KRX publication recovery
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'research_energy_pro/publication_recovery.py'
+      - 'integration_checks/publication_recovery_postgres.py'
+      - '.github/workflows/nova-krx-publication-recovery.yml'
+  workflow_dispatch:
+    inputs:
+      reviewed_run:
+        description: 'Enter 46530094760 to authorize historical Nov 30 recovery'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: nova-publication-recovery-${{ github.event_name == 'pull_request' && github.run_id || 'runtime' }}
+  cancel-in-progress: false
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 -m research_energy_pro.publication_recovery --self-test
+  postgres-integration:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: nova_ci
+          POSTGRES_PASSWORD: local_ci_only
+          POSTGRES_DB: nova_research
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nova_ci -d nova_research"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '2894c7ae05637ba8febe3a1befda94a6b0de313c'
+          path: pinned-collector
+          persist-credentials: false
+      - run: python3 -m venv .nova-venv && .nova-venv/bin/python -m pip install 'psycopg[binary]>=3,<4'
+      - run: PYTHONPATH=.:pinned-collector .nova-venv/bin/python integration_checks/publication_recovery_postgres.py
+  recover:
+    needs: smoke
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && inputs.reviewed_run == '46530094760'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: nova-collection
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '2894c7ae05637ba8febe3a1befda94a6b0de313c'
+          path: pinned-collector
+          persist-credentials: false
+      - run: python3 -m venv .nova-venv && .nova-venv/bin/python -m pip install 'psycopg[binary]>=3,<4'
+      - name: Recover reviewed completed session
+        env:
+          PYTHONPATH: pinned-collector
+          NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
+          NOVA_KRX_AUTH_KEY: ${{ secrets.NOVA_KRX_AUTH_KEY }}
+        run: .nova-venv/bin/python -m research_energy_pro.publication_recovery --day 2026-11-30 --source-run 46530094760
