@@ -216,17 +216,20 @@ function scheduleLookup(){
     finally{if(lookupCtrl===ctrl)lookupCtrl=null;}
   },350);
 }
-async function resolveInput(raw){
+async function resolveInput(raw,signal){
+  const requireCurrent=()=>{if(signal?.aborted || $('symbolInput').value.trim()!==raw)throw new Error('종목 선택이 변경되었습니다. 다시 분석하세요.');};
   if(PREVIEW)return raw.toUpperCase();
   if(/^\d{6}$/.test(raw)){
-    const data=await lookupNames(raw);
+    const data=await lookupNames(raw,signal);
+    requireCurrent();
     const exact=(data.results||[]).filter(item=>item.code===raw && /^\d{6}\.(KS|KQ)$/.test(item.symbol));
     if(exact.length===1){chooseStock(exact[0]);return exact[0].symbol;}
     searchUI(data.results||[],'6자리 코드는 거래소를 확인해야 합니다. 검색 결과에서 선택하거나 005930.KS처럼 거래소를 지정해 주세요.');
     throw new Error('코스피·코스닥 시장 구분을 확인한 뒤 종목을 선택하세요.');
   }
   if(isTicker(raw))return raw.toUpperCase();
-  const data=await lookupNames(raw);
+  const data=await lookupNames(raw,signal);
+  requireCurrent();
   const exact=data.results.filter(x=>x.name.replace(/\s/g,'').toLocaleLowerCase()===raw.replace(/\s/g,'').toLocaleLowerCase());
   if(exact.length===1){chooseStock(exact[0]);return exact[0].symbol;}
   if(data.results.length===1){chooseStock(data.results[0]);return data.results[0].symbol;}
@@ -403,11 +406,18 @@ function updateWatchButton(){
   const on=watchlist.includes(symbol);
   const b=$('watchButton');b.classList.toggle('saved',on);b.innerHTML=(on?'★':'☆')+' <span>관심</span>';b.setAttribute('aria-label',on?'관심종목 삭제':'관심종목 추가');
 }
+function hasCurrentDecision(d){
+  return d?.is_demo===false && d.is_stale===false && d.signal_is_current===true &&
+    ['BUY','SELL','HOLD'].includes(d.final_actionable_signal) && d.final_actionable_signal===d.signal;
+}
+function decisionDisplayLabel(d){
+  if(d.is_demo===true)return '가상 판단 · '+d.signal_label;
+  return hasCurrentDecision(d)?d.signal_label:'신호 보류';
+}
 function maybeNotify(d){
   // Never alert on stale/demo/unverified data or before the combined final decision.
   const final=d.final_actionable_signal;
-  if(d.is_demo||d.is_stale||!d.signal_is_current||
-     !['BUY','SELL','HOLD'].includes(final)||
+  if(!hasCurrentDecision(d)||
      !('Notification' in window)||Notification.permission!=='granted')return;
   const bar=String(d.last_completed_bar||'');
   if(!bar)return;
@@ -437,7 +447,7 @@ function renderSignalPerformance(d){
   const active=rows.filter(r=>r.active_now);
   const fmt=n=>n==null?'표본 부족':Number(n).toFixed(1)+'%';
   const net=n=>n==null?'—':(Number(n)>0?'+':'')+Number(n).toFixed(2)+'%';
-  const allowed=d.final_actionable_signal==='BUY'&&!d.is_stale&&!d.is_demo;
+  const allowed=hasCurrentDecision(d)&&d.final_actionable_signal==='BUY';
   setText('rolePerformanceSummary',`${d.mode} · 현재 기술적 매수 조건 ${active.length}/10개 · ${v.horizon_bars}봉 후 평가 · 최종 판단 ${d.signal_label}`);
   const selected=rows.find(r=>r.id===v.selected_id);
   const feature=$('rolePerformanceSelected');feature.replaceChildren();
@@ -553,23 +563,24 @@ function render(d){
   $('results').hidden=['home','guide','news','recommendations'].includes(view);
   updateStockIdentity(d.is_demo?'DEMO':d.symbol);
   setText('dataMode',d.mode==='스윙'?'일봉 스윙 분석':d.mode+'봉 분석');
-  setText('signalLabel',d.signal_label);
+  setText('signalLabel',decisionDisplayLabel(d));
   setText('signalDescription',d.final_reason || (d.is_stale?'지난 완료봉 참고 · 실시간 매매 판단 아님':'현재 분석 결과는 미래 수익을 보장하지 않습니다.'));
   setText('signalTimestamp',shortTime(d.last_completed_bar));
-  setText('v6SignalLabel',d.is_stale?'신호 보류':d.signal_label);setText('v6SignalDate',shortTime(d.last_completed_bar));
+  setText('v6SignalLabel',decisionDisplayLabel(d));setText('v6SignalDate',shortTime(d.last_completed_bar));
   setText('v6SignalReason',d.final_reason||(d.is_stale?'시세 검증 보류':'완료봉 기준 참고 판단'));
   setText('v6Reference',format(d.reference,d.currency));setText('v6Stop',format(d.long_stop_reference,d.currency));setText('v6Target',format(d.long_target_reference,d.currency));
   rememberRecent(d);
-  setText('signalCircle',compareIcon(d.signal));
-  const sig=document.querySelector('.signal-card');sig.classList.toggle('sell',d.signal==='SELL');sig.classList.toggle('hold',d.signal==='HOLD');
+  const displaySignal=(d.is_demo===true||hasCurrentDecision(d))?d.signal:'HOLD';
+  setText('signalCircle',compareIcon(displaySignal));
+  const sig=document.querySelector('.signal-card');sig.classList.toggle('sell',displaySignal==='SELL');sig.classList.toggle('hold',displaySignal==='HOLD');
   $('demoWarning').hidden=!d.is_demo;
-  $('staleWarning').hidden=!d.is_stale;
+  $('staleWarning').hidden=d.is_demo===true||hasCurrentDecision(d);
   if(d.daily_integrity?.signal_hold){
     setText('staleWarning',`KIS 확정 종가 검증 보류 [${d.daily_integrity.state}]: ${d.daily_integrity.reason} 신규 매수·매도 추천을 보류했습니다.`);
   }else if(d.is_stale && d.completed_session?.reason){
     setText('staleWarning',`${d.completed_session.reason} 신규 매수·매도 추천을 보류했습니다. 마지막 완료봉은 참고용입니다.`);
   }else{
-    setText('staleWarning','시세가 오래되어 신규 매수·매도 추천을 보류했습니다. 아래 정보는 지난 봉 참고용입니다.');
+    setText('staleWarning','시세 또는 최종 판단의 유효성이 확인되지 않아 신규 매수·매도 추천을 보류했습니다. 아래 정보는 참고용입니다.');
   }
   setText('lastClose',format(d.reference,d.currency));
   setText('quoteValue',format(d.quote,d.currency));
@@ -589,7 +600,7 @@ function render(d){
   setText('chartEnd',shortTime(d.last_completed_bar));
   renderRiskStructure(d);
   window.NOVACandles?.draw(d);
-  renderHigherTrend(d);renderQuality(d);renderHighPrecision(d);renderQualityBacktest(d);renderSignalPerformance(d);renderRoles(d);renderBacktest(d);updateWatchButton();if(!d.risk_structure?.user_entry_provided){maybeNotify(d);window.NOVAJournal?.record(d);}
+  renderHigherTrend(d);renderQuality(d);renderHighPrecision(d);renderQualityBacktest(d);renderSignalPerformance(d);renderRoles(d);renderBacktest(d);updateWatchButton();if(!d.risk_structure?.user_entry_provided){if(hasCurrentDecision(d)){maybeNotify(d);window.NOVAJournal?.record(d);}}
   const state = d.is_demo?'가상 데이터':d.daily_integrity?.state==='SETTLEMENT_PENDING'?'당일 종가 검증 대기':d.is_stale?'봉 업데이트 지연':d.daily_integrity?.settlement_pending_today?'전일 완료봉 정상':'데이터 조회됨';setConnection(state,!d.is_stale&&!d.is_demo,false);
   if(financeSymbol!==d.symbol){financePayload=null;financeSymbol='';$('financeContent').hidden=true;}
   if($('fusionPanel'))renderFusion(null);
@@ -624,7 +635,9 @@ async function analyze({jumpToChart=false}={}){
   let timedOut=false;
   const kill=setTimeout(()=>{timedOut=true;ctrl.abort();},30000);
   try{
-    if(config.source!=='demo')symbol=await resolveInput(symbol);
+    if(config.source!=='demo')symbol=await resolveInput(symbol,ctrl.signal);
+    if(pending!==ctrl||ctrl.signal.aborted)return;
+    const requestMode=config.mode,requestSource=config.source;
     let data;
     if(PREVIEW){
       if(config.source!=='demo'){throw new Error('이 HTML은 가상 데이터 데모입니다. 실제 종목 분석은 배포된 NOVA 서버에서 이용하세요.');}
@@ -647,7 +660,8 @@ async function analyze({jumpToChart=false}={}){
       }
       data=await response.json();
     }
-    if(ctrl.signal.aborted)return;
+    if(pending!==ctrl||ctrl.signal.aborted)return;
+    if(!PREVIEW && (data.symbol!==symbol || data.mode!==requestMode || (data.requested_source||data.source)!==requestSource || $('symbolInput').value.trim().toUpperCase()!==symbol || config.mode!==requestMode || config.source!==requestSource))throw new Error('종목 또는 분석 조건이 변경되었거나 응답이 일치하지 않습니다. 다시 분석하세요.');
     showMessage('');
     render(data);
     // Only intentional stock lookups jump to the chart. Silent refresh never moves the page.
@@ -656,11 +670,14 @@ async function analyze({jumpToChart=false}={}){
     }
     return data;
   }catch(err){
-    if(ctrl.signal.aborted&&!timedOut)return;
+    if(pending!==ctrl||(ctrl.signal.aborted&&!timedOut))return;
+    latest=null;
+    if($('fusionPanel'))renderFusion(null);
+    document.body.classList.toggle('research-no-stock',view==='research');
     $('results').hidden=!['research','watchlist'].includes(view);
     setConnection('조회 실패',false,true);
     showMessage('데이터를 가져오지 못했습니다. '+(timedOut?'조회 시간이 초과되었습니다.':err.message)+'\n데이터가 없을 때는 실제 신호를 생성하지 않습니다.','error');
-  }finally{clearTimeout(kill);if(pending===ctrl)pending=null;button.disabled=false;}
+  }finally{clearTimeout(kill);if(pending===ctrl){pending=null;button.disabled=false;}}
 }
 
 // Official OpenDART statements. Currency is KRW (not USD).
@@ -719,7 +736,7 @@ function renderFusion(_fund){
   setText('fusionTechnical',signalKo(latest.strict_signal||latest.signal));
   const gate=latest.financial_gate||'UNKNOWN';
   setText('fusionGate',({PASS:'위험 필터 통과',CAUTION:'재무 주의',BLOCK:'재무 위험',UNKNOWN:'재무 미확인',NOT_SUPPORTED:'지원 대상 아님'})[gate]||'자료 미확인');
-  setText('fusionCombined',signalKo(latest.signal));
+  setText('fusionCombined',hasCurrentDecision(latest)?signalKo(latest.final_actionable_signal):'신호 보류');
   setText('fusionReason',latest.final_reason||latest.finance_note||'신뢰할 수 있는 재무 판단 자료가 없습니다.');
 }
 function renderFinance(d){
