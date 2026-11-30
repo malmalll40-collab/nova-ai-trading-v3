@@ -414,6 +414,11 @@ function decisionDisplayLabel(d){
   if(d.is_demo===true)return '가상 판단 · '+d.signal_label;
   return hasCurrentDecision(d)?d.signal_label:'신호 보류';
 }
+function decisionDisplayReason(d){
+  if(d.is_demo===true)return '가상 데이터 · 실제 종목의 매매 판단이 아닙니다.';
+  if(!hasCurrentDecision(d))return d.is_stale===true&&d.final_reason?d.final_reason:'시세 또는 서버 최종 판단을 확인할 수 없어 신호를 보류합니다.';
+  return d.final_reason||'완료봉 기준 참고 판단 · 미래 수익을 보장하지 않습니다.';
+}
 function maybeNotify(d){
   // Never alert on stale/demo/unverified data or before the combined final decision.
   const final=d.final_actionable_signal;
@@ -564,10 +569,10 @@ function render(d){
   updateStockIdentity(d.is_demo?'DEMO':d.symbol);
   setText('dataMode',d.mode==='스윙'?'일봉 스윙 분석':d.mode+'봉 분석');
   setText('signalLabel',decisionDisplayLabel(d));
-  setText('signalDescription',d.final_reason || (d.is_stale?'지난 완료봉 참고 · 실시간 매매 판단 아님':'현재 분석 결과는 미래 수익을 보장하지 않습니다.'));
+  setText('signalDescription',decisionDisplayReason(d));
   setText('signalTimestamp',shortTime(d.last_completed_bar));
   setText('v6SignalLabel',decisionDisplayLabel(d));setText('v6SignalDate',shortTime(d.last_completed_bar));
-  setText('v6SignalReason',d.final_reason||(d.is_stale?'시세 검증 보류':'완료봉 기준 참고 판단'));
+  setText('v6SignalReason',decisionDisplayReason(d));
   setText('v6Reference',format(d.reference,d.currency));setText('v6Stop',format(d.long_stop_reference,d.currency));setText('v6Target',format(d.long_target_reference,d.currency));
   rememberRecent(d);
   const displaySignal=(d.is_demo===true||hasCurrentDecision(d))?d.signal:'HOLD';
@@ -625,9 +630,9 @@ function renderRiskStructure(d){
       (v.reason_codes?.length?' · '+v.reason_codes.join(', '):''));
 }
 async function analyze({jumpToChart=false}={}){
-  if(pending){pending.abort();pending=null;}
   let symbol=$('symbolInput').value.trim();
   if(!symbol && config.source!=='demo'){showMessage('종목명 또는 종목코드를 입력해 주세요.','error');return;}
+  if(pending){pending.abort();pending=null;}
   showMessage('마지막 완료봉과 과거 데이터를 분석 중입니다.','loading');
   setConnection('조회 중');
   const button=document.querySelector('#searchForm button');button.disabled=true;
@@ -636,7 +641,8 @@ async function analyze({jumpToChart=false}={}){
   const kill=setTimeout(()=>{timedOut=true;ctrl.abort();},30000);
   try{
     if(config.source!=='demo')symbol=await resolveInput(symbol,ctrl.signal);
-    if(pending!==ctrl||ctrl.signal.aborted)return;
+    if(pending!==ctrl)return;
+    if(ctrl.signal.aborted)throw new Error('조회가 중단되었습니다.');
     const requestMode=config.mode,requestSource=config.source;
     let data;
     if(PREVIEW){
@@ -660,7 +666,8 @@ async function analyze({jumpToChart=false}={}){
       }
       data=await response.json();
     }
-    if(pending!==ctrl||ctrl.signal.aborted)return;
+    if(pending!==ctrl)return;
+    if(ctrl.signal.aborted)throw new Error('조회가 중단되었습니다.');
     if(!PREVIEW && (data.symbol!==symbol || data.mode!==requestMode || (data.requested_source||data.source)!==requestSource || $('symbolInput').value.trim().toUpperCase()!==symbol || config.mode!==requestMode || config.source!==requestSource))throw new Error('종목 또는 분석 조건이 변경되었거나 응답이 일치하지 않습니다. 다시 분석하세요.');
     showMessage('');
     render(data);
@@ -737,7 +744,7 @@ function renderFusion(_fund){
   const gate=latest.financial_gate||'UNKNOWN';
   setText('fusionGate',({PASS:'위험 필터 통과',CAUTION:'재무 주의',BLOCK:'재무 위험',UNKNOWN:'재무 미확인',NOT_SUPPORTED:'지원 대상 아님'})[gate]||'자료 미확인');
   setText('fusionCombined',hasCurrentDecision(latest)?signalKo(latest.final_actionable_signal):'신호 보류');
-  setText('fusionReason',latest.final_reason||latest.finance_note||'신뢰할 수 있는 재무 판단 자료가 없습니다.');
+  setText('fusionReason',decisionDisplayReason(latest));
 }
 function renderFinance(d){
   $('financeStatus').hidden=true;
