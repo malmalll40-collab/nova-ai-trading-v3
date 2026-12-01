@@ -15,6 +15,8 @@ from research_energy_pro.manual_outcome import verify_draft, evaluate, outcome
 from research_energy_pro.manual_neon_outcome import bar_map
 from research_energy_pro.comparison import metrics, checked_rows, compare, HORIZONS, FEES
 
+from research_energy_pro.overlap import overlap
+
 LANES=("five_core_matched","atr","energy","pro","exploratory_pair")
 REGIMES=("UP","DOWN","SIDEWAYS","UNKNOWN")
 VOLATILITY=("HIGH","NORMAL","UNKNOWN")
@@ -48,6 +50,7 @@ def empty(as_of):
 
 def assemble(report,days,as_of,base,labels):
     out=compare(report,days,as_of)
+    out["signal_overlap"]=overlap(report,days,base)
     out["context_kind"]="RECONSTRUCTED_PRIOR_SESSION_INDEX_NOT_ORIGINAL_OBSERVATION"
     out["baseline_kind"]="MATCHED_RESEARCH_5CORE_TOP300_TOP2_NOT_LIVE_RANKING"
     out["segments"]={}
