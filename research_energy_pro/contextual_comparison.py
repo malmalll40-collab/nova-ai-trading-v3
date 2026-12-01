@@ -17,6 +17,7 @@ from research_energy_pro.comparison import metrics, checked_rows, compare, HORIZ
 
 from research_energy_pro.overlap import overlap
 from research_energy_pro.adaptive import replay as adaptive_replay
+from research_energy_pro.readiness import audit as readiness_audit
 
 LANES=("five_core_matched","atr","energy","pro","exploratory_pair")
 REGIMES=("UP","DOWN","SIDEWAYS","UNKNOWN")
@@ -51,6 +52,7 @@ def empty(as_of):
 
 def assemble(report,days,as_of,base,labels,market_contexts=None):
     out=compare(report,days,as_of)
+    out["readiness_audit"]=readiness_audit(out)
     out["signal_overlap"]=overlap(report,days,base)
     out["adaptive_replay"]=adaptive_replay(report,days,base,market_contexts or {})
     out["context_kind"]="RECONSTRUCTED_PRIOR_SESSION_INDEX_NOT_ORIGINAL_OBSERVATION"
