@@ -1,0 +1,49 @@
+name: NOVA Dec 1 late historical input recovery
+on:
+  pull_request:
+    branches: [main]
+    paths: ['research_energy_pro/late_history_recovery.py','research_energy_pro/late_history_recovery.sql','.github/workflows/nova-late-history-recovery.yml']
+  workflow_dispatch:
+    inputs:
+      reviewed_run:
+        description: 'Enter 46656760517; one historical-only request after Dec 2 08:05 KST'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: nova-late-history-${{ github.event_name == 'pull_request' && github.run_id || 'runtime' }}
+  cancel-in-progress: false
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 -m research_energy_pro.late_history_recovery --self-test
+  recover:
+    needs: smoke
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && inputs.reviewed_run == '46656760517'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: nova-collection
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '2894c7ae05637ba8febe3a1befda94a6b0de313c'
+          path: pinned-collector
+          persist-credentials: false
+      - run: python3 -m venv .nova-venv && .nova-venv/bin/python -m pip install 'psycopg[binary]>=3,<4'
+      - name: Restore historical input only, never backfill draft
+        env:
+          PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/pinned-collector
+          NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
+          NOVA_KRX_AUTH_KEY: ${{ secrets.NOVA_KRX_AUTH_KEY }}
+          NOVA_VOLUME_COLLECTION_ENABLED: ${{ vars.NOVA_VOLUME_COLLECTION_ENABLED }}
+          NOVA_REVIEWED_RUN: ${{ inputs.reviewed_run }}
+        run: .nova-venv/bin/python -m research_energy_pro.late_history_recovery
