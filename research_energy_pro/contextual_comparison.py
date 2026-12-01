@@ -143,7 +143,7 @@ def self_test():
     d=draft_receipt(day,[feature("000001",12,.05),feature("000002",11,.03),feature("000003",10,.03),feature("000004",13,.03,False)],"a"*64)
     assert baseline(d["payload"])==["000001","000002"]
     assert d["payload"]["selection"]["atr"]==["000002","000003"]
-    prior=[(date(2026,9,1)+timedelta(days=i)).strftime("%Y%m%d") for i in range(61)]
+    prior=[(date.fromisoformat(day)-timedelta(days=61-i)).strftime("%Y%m%d") for i in range(61)]
     cal=prior+[day]
     index=pd.DataFrame([dict(day=x,market=m,close=(100+i if m=="KOSPI" else 200-i)) for m in ("KOSPI","KOSDAQ") for i,x in enumerate(cal)])
     c=contexts(index,cal,day)
