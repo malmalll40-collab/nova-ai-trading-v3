@@ -8,9 +8,9 @@ from research_energy_pro.collection_window import KST
 
 DAY="2026-12-01"
 SOURCE_RUN="46656760517"
-ORIGINAL_CLAIM=datetime.fromisoformat("2026-12-01T11:21:20.403+00:00")
-EXPECTED=[(1,"PUBLICATION_PENDING",datetime.fromisoformat("2026-12-01T11:21:22.379+00:00")),
-          (2,"PUBLICATION_PENDING",datetime.fromisoformat("2026-12-01T13:29:13.288+00:00"))]
+ORIGINAL_CLAIM=datetime.fromisoformat("2026-12-01T11:21:20.403213+00:00")
+EXPECTED=[(1,"PUBLICATION_PENDING",datetime.fromisoformat("2026-12-01T11:21:22.379967+00:00")),
+          (2,"PUBLICATION_PENDING",datetime.fromisoformat("2026-12-01T13:29:13.288956+00:00"))]
 START=datetime(2026,12,2,8,5,tzinfo=KST)
 END=datetime(2026,12,2,18,0,tzinfo=KST)
 
