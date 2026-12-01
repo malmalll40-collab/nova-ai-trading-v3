@@ -32,7 +32,7 @@ def retry_number(rows,now):
         return None
     return len(rows)+1
 
-def run(db,day,days,key,collect,verify,pending_type,Jsonb):
+def run(db,day,days,key,collect,verify,pending_type,Jsonb,clock_reader=None):
     def check(c):
         if c.execute("SELECT current_database(),current_user").fetchone()!=("nova_research","nova_volume_collector"):
             raise ValueError("restricted identity required")
@@ -40,7 +40,7 @@ def run(db,day,days,key,collect,verify,pending_type,Jsonb):
     with db() as c:
         check(c)
         c.execute("SELECT pg_advisory_xact_lock(hashtext(%s))",("nova-volume-window:"+day,))
-        now=c.execute("SELECT clock_timestamp()").fetchone()[0]
+        now=c.execute("SELECT clock_timestamp()").fetchone()[0] if clock_reader is None else clock_reader(c)
         if session(now,days)!=day:
             return dict(status="WINDOW_EXPIRED")
         old=c.execute("SELECT digest FROM nova_volume_stage.snapshot WHERE day=%s",(day,)).fetchone()
