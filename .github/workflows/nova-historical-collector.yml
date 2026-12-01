@@ -2,11 +2,11 @@ name: NOVA historical collection (research only)
 on:
   pull_request:
     branches: [main]
-    paths: ['.github/workflows/nova-historical-collector.yml']
+    paths: ['.github/workflows/nova-historical-collector.yml', 'research_energy_pro/collection_window.py', 'integration_checks/collection_window_postgres.py']
   workflow_dispatch:
     inputs:
       mode:
-        description: 'verify = DB read-only; collect = scheduled date and time guards'
+        description: 'verify = DB read-only; collect = 20:00–08:00 KST, reviewed session only'
         type: choice
         options: [verify, collect]
         default: verify
@@ -23,11 +23,45 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
           ref: '2894c7ae05637ba8febe3a1befda94a6b0de313c'
+          path: pinned-collector
           persist-credentials: false
       - run: python3 -m venv .nova-venv && .nova-venv/bin/python -m pip install 'psycopg[binary]>=3,<4'
-      - run: .nova-venv/bin/python -m research_v30.volume_daily_stage --self-test
-      - run: .nova-venv/bin/python -m research_v30.volume_daily_scheduled --self-test
+      - run: PYTHONPATH=pinned-collector .nova-venv/bin/python -m research_v30.volume_daily_stage --self-test
+      - run: PYTHONPATH=pinned-collector .nova-venv/bin/python -m research_v30.volume_daily_scheduled --self-test
+      - run: python3 -m research_energy_pro.collection_window --self-test
+  postgres-window-integration:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: nova_ci
+          POSTGRES_PASSWORD: local_ci_only
+          POSTGRES_DB: nova_research
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nova_ci -d nova_research"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '2894c7ae05637ba8febe3a1befda94a6b0de313c'
+          path: pinned-collector
+          persist-credentials: false
+      - run: python3 -m venv .nova-venv && .nova-venv/bin/python -m pip install 'psycopg[binary]>=3,<4'
+      - run: PYTHONPATH=.:pinned-collector .nova-venv/bin/python integration_checks/collection_window_postgres.py
   runtime:
     if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
     runs-on: ubuntu-latest
@@ -36,12 +70,17 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
           ref: '2894c7ae05637ba8febe3a1befda94a6b0de313c'
+          path: pinned-collector
           persist-credentials: false
       - run: python3 -m venv .nova-venv && .nova-venv/bin/python -m pip install 'psycopg[binary]>=3,<4'
       - name: Verify existing snapshots without any KRX calls or writes
         if: github.event_name == 'workflow_dispatch' && inputs.mode == 'verify'
         env:
+          PYTHONPATH: pinned-collector
           NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
           NOVA_KRX_AUTH_KEY: ${{ secrets.NOVA_KRX_AUTH_KEY }}
         run: |
@@ -78,4 +117,4 @@ jobs:
           # Expected sessions inferred from KRX published rules and year-end notice.
           # Not a full independently authenticated calendar; historical staging only.
           NOVA_VOLUME_SESSION_DATES: '["2026-11-30","2026-12-01","2026-12-02","2026-12-03","2026-12-04","2026-12-07","2026-12-08","2026-12-09","2026-12-10","2026-12-11","2026-12-14","2026-12-15","2026-12-16","2026-12-17","2026-12-18","2026-12-21","2026-12-22","2026-12-23","2026-12-24","2026-12-28","2026-12-29","2026-12-30"]'
-        run: .nova-venv/bin/python -m research_v30.volume_daily_scheduled
+        run: .nova-venv/bin/python -m research_energy_pro.collection_window
