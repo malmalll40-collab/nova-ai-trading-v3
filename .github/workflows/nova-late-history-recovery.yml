@@ -52,8 +52,20 @@ jobs:
           persist-credentials: false
       - run: python3 -m venv .nova-venv && .nova-venv/bin/python -m pip install 'psycopg[binary]>=3,<4'
       - run: PYTHONPATH=.:pinned-collector .nova-venv/bin/python -m integration_checks.late_history_recovery_postgres
+  dispatch-preflight:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Reject incorrect run ID, branch or time before any collection
+        env:
+          NOVA_REVIEWED_RUN: ${{ inputs.reviewed_run }}
+        run: python3 -m research_energy_pro.late_history_recovery --dispatch-preflight
   recover:
-    needs: smoke
+    needs: [smoke, dispatch-preflight]
     if: github.event_name == 'workflow_dispatch' && github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && inputs.reviewed_run == '46656760517'
     runs-on: ubuntu-latest
     timeout-minutes: 10

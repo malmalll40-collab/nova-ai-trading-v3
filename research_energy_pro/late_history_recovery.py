@@ -14,6 +14,13 @@ EXPECTED=[(1,"PUBLICATION_PENDING",datetime.fromisoformat("2026-12-01T11:21:22.3
 START=datetime(2026,12,2,8,5,tzinfo=KST)
 END=datetime(2026,12,2,18,0,tzinfo=KST)
 
+def dispatch_preflight(now,reviewed_run,repo,ref):
+    if repo!="malmalll40-collab/nova-ai-trading-v3" or ref!="refs/heads/main":
+        return "WRONG_REPOSITORY_OR_BRANCH"
+    if reviewed_run!=SOURCE_RUN:return "REVIEWED_RUN_MISMATCH"
+    if now.tzinfo is None or not START<=now<END:return "OUTSIDE_RECOVERY_WINDOW"
+    return "DISPATCH_PREFLIGHT_OK"
+
 def eligible(now,claim,attempts,already):
     return now.tzinfo is not None and START<=now<END and claim==ORIGINAL_CLAIM and attempts==EXPECTED and not already
 
@@ -77,11 +84,22 @@ def self_test():
     assert not eligible(START,None,EXPECTED,False)
     assert not eligible(START,ORIGINAL_CLAIM,EXPECTED[:1],False)
     assert not eligible(START,ORIGINAL_CLAIM,[(1,"UNCERTAIN",EXPECTED[0][2]),EXPECTED[1]],False)
+    repo="malmalll40-collab/nova-ai-trading-v3";ref="refs/heads/main"
+    assert dispatch_preflight(START,SOURCE_RUN,repo,ref)=="DISPATCH_PREFLIGHT_OK"
+    assert dispatch_preflight(START,"wrong",repo,ref)=="REVIEWED_RUN_MISMATCH"
+    assert dispatch_preflight(START,SOURCE_RUN,repo,"refs/heads/test")=="WRONG_REPOSITORY_OR_BRANCH"
+    assert dispatch_preflight(START-timedelta(seconds=1),SOURCE_RUN,repo,ref)=="OUTSIDE_RECOVERY_WINDOW"
+    assert dispatch_preflight(END,SOURCE_RUN,repo,ref)=="OUTSIDE_RECOVERY_WINDOW"
     print("LATE_HISTORY_GUARDS_OK; no actual provider access")
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument("--self-test",action="store_true");a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument("--self-test",action="store_true");p.add_argument("--dispatch-preflight",action="store_true");a=p.parse_args()
     if a.self_test:self_test();return
+    if a.dispatch_preflight:
+        status=dispatch_preflight(datetime.now(KST),os.environ.get("NOVA_REVIEWED_RUN"),os.environ.get("GITHUB_REPOSITORY"),os.environ.get("GITHUB_REF"))
+        print(json.dumps(dict(status=status,historical_only=True,prospective_receipt=False,orders_enabled=False)))
+        if status!="DISPATCH_PREFLIGHT_OK":raise SystemExit(1)
+        return
     try:r=execute(os.environ)
     except Exception as e:r=dict(status="LATE_HISTORY_BLOCKED_OR_UNCERTAIN",error_type=type(e).__name__)
     r.update(day=DAY,historical_only=True,missed_draft_not_backfilled=True,prospective_receipt=False,orders_enabled=False)
