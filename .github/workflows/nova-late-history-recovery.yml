@@ -2,7 +2,7 @@ name: NOVA Dec 1 late historical input recovery
 on:
   pull_request:
     branches: [main]
-    paths: ['research_energy_pro/late_history_recovery.py','research_energy_pro/late_history_recovery.sql','.github/workflows/nova-late-history-recovery.yml']
+    paths: ['research_energy_pro/late_history_recovery.py','research_energy_pro/late_history_recovery.sql','integration_checks/late_history_recovery_postgres.py','.github/workflows/nova-late-history-recovery.yml']
   workflow_dispatch:
     inputs:
       reviewed_run:
@@ -23,6 +23,35 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m research_energy_pro.late_history_recovery --self-test
+  postgres-integration:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: nova_ci
+          POSTGRES_PASSWORD: local_ci_only
+          POSTGRES_DB: nova_research
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nova_ci -d nova_research"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '2894c7ae05637ba8febe3a1befda94a6b0de313c'
+          path: pinned-collector
+          persist-credentials: false
+      - run: python3 -m venv .nova-venv && .nova-venv/bin/python -m pip install 'psycopg[binary]>=3,<4'
+      - run: PYTHONPATH=.:pinned-collector .nova-venv/bin/python -m integration_checks.late_history_recovery_postgres
   recover:
     needs: smoke
     if: github.event_name == 'workflow_dispatch' && github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && inputs.reviewed_run == '46656760517'
