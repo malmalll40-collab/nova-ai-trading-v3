@@ -2,7 +2,7 @@ name: NOVA ENERGY PRO comparison (research only)
 on:
   pull_request:
     branches: [main]
-    paths: ['research_energy_pro/**', '.github/workflows/nova-energy-pro-comparison.yml']
+    paths: ['research_energy_pro/**', 'integration_checks/energy_pro_forward_postgres.py', '.github/workflows/nova-energy-pro-comparison.yml']
   workflow_dispatch:
     inputs:
       as_of:
@@ -32,6 +32,33 @@ jobs:
       - run: python -m research_energy_pro.overlap
       - run: python -m research_energy_pro.adaptive
       - run: python -m research_energy_pro.readiness
+  postgres-forward-integration:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: nova_ci
+          POSTGRES_PASSWORD: local_ci_only
+          POSTGRES_DB: nova_research
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nova_ci -d nova_research"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: python -m pip install 'numpy==2.3.5' 'pandas==2.2.3' 'psycopg[binary]>=3,<4'
+      - run: python -m integration_checks.energy_pro_forward_postgres
   comparison:
     if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
