@@ -9,6 +9,7 @@ from research_energy_pro.contextual_comparison import baseline,contexts
 from research_energy_pro.manual_neon_outcome import bar_map
 from research_energy_pro.manual_outcome import outcome
 from research_energy_pro.adaptive import replay,score,LANES,H,FEE
+from research_energy_pro.tiered_policy import analyze as tiered_analysis
 
 CUTOFF="20261127"
 PARITY=dict(raw_rows=2001160,sessions=731,eligible=1015062,top300=176100,atr=493,energy=178,pro=90,exploratory_pair=53,missing_pro_features=0)
@@ -83,7 +84,7 @@ def summarize(selected,days,bars,context):
         m["adaptive"]=score([(d,by_lane[d][trace[d]]) for d in ds])
         m["policy_days"]={lane:sum(trace[d]==lane for d in ds) for lane in LANES}
         phases[name]=m
-    return dict(phases=phases,policy_reasons=r["policy_reasons"],evaluation_sessions=len(days),
+    return dict(phases=phases,tiered_research=tiered_analysis(by_lane,days,context),policy_reasons=r["policy_reasons"],evaluation_sessions=len(days),
                 horizon=H,fee_bps_per_side=FEE,split="70/30 chronological descriptive split; earlier outcomes crossing split excluded",
                 retrospective_only=True,independent_holdout=False,prospective_receipt=False,
                 strategy_adoption="HOLD",orders_enabled=False,portfolio_return=False)
