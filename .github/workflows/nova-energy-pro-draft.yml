@@ -3,6 +3,8 @@ on:
   pull_request:
     branches: [main]
     paths: ['research_energy_pro/**', '.github/workflows/nova-energy-pro-draft.yml']
+  schedule:
+    - cron: '0 22 * * 1-5'
   workflow_dispatch:
     inputs:
       mode:
@@ -39,7 +41,7 @@ jobs:
     if: >-
       github.repository == 'malmalll40-collab/nova-ai-trading-v3' &&
       github.ref == 'refs/heads/main' &&
-      github.event_name == 'workflow_dispatch'
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: nova-collection
@@ -54,23 +56,32 @@ jobs:
       - run: python -m pip install 'numpy==2.3.5' 'pandas==2.2.3' 'psycopg[binary]>=3,<4'
       - run: python -m research_energy_pro.cloud_runner --test
       - name: Manual read-only historical verification
-        if: inputs.mode == 'verify'
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'verify'
         env:
           NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
         run: python -m research_energy_pro.cloud_runner --verify
-      - name: Record only explicitly requested unanchored draft in current window
-        if: inputs.mode == 'draft'
+      - name: Record unanchored draft in current window; complete source required
+        if: github.event_name == 'schedule' || inputs.mode == 'draft'
         env:
           NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
           NOVA_EXPECTED_DRAFT_DAY: ${{ inputs.expected_day }}
+          NOVA_DRAFT_EVENT: ${{ github.event_name }}
         run: |
           python - <<'PY'
           import os
           from datetime import datetime
           from research_energy_pro.cloud_runner import KST, target, check_files, source, append
           from research_energy_pro.selector import draft_receipt
-          day = os.environ['NOVA_EXPECTED_DRAFT_DAY']
-          if target(datetime.now(KST)) != day or not day:
+          now = datetime.now(KST)
+          current = target(now)
+          if os.environ['NOVA_DRAFT_EVENT'] == 'schedule':
+              if not current or now.hour != 7:
+                  print('SCHEDULE_SLOT_EXPIRED_OR_NO_SESSION; no draft written')
+                  raise SystemExit(0)
+              day = current
+          else:
+              day = os.environ['NOVA_EXPECTED_DRAFT_DAY']
+          if current != day or not day:
               raise SystemExit('BLOCKED: explicit completed session/current window mismatch')
           check_files()
           dsn = os.environ['NOVA_VOLUME_RESEARCH_DSN']
