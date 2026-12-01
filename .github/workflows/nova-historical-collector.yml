@@ -71,6 +71,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: nova-collection
+    env:
+      PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/pinned-collector
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -82,8 +84,6 @@ jobs:
           persist-credentials: false
       - run: python3 -m venv .nova-venv && .nova-venv/bin/python -m pip install 'psycopg[binary]>=3,<4'
       - name: Preflight runtime imports before any provider or DB call
-        env:
-          PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/pinned-collector
         run: |
           .nova-venv/bin/python - <<'PY'
           import psycopg
@@ -96,7 +96,6 @@ jobs:
       - name: Verify existing snapshots without any KRX calls or writes
         if: github.event_name == 'workflow_dispatch' && inputs.mode == 'verify'
         env:
-          PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/pinned-collector
           NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
           NOVA_KRX_AUTH_KEY: ${{ secrets.NOVA_KRX_AUTH_KEY }}
         run: |
