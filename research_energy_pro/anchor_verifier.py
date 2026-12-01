@@ -30,7 +30,7 @@ def parse_time(s):
 def command(path,commit):
     if not re.fullmatch(r"[a-f0-9]{40}",commit):raise ValueError("exact signer commit required")
     return ["gh","attestation","verify",str(path),"--repo",REPO,
-            "--signer-repo",REPO,"--signer-workflow",WORKFLOW,
+            "--cert-identity","https://github.com/"+WORKFLOW+"@refs/heads/main",
             "--signer-digest",commit,"--source-digest",commit,
             "--source-ref","refs/heads/main","--deny-self-hosted-runners",
             "--predicate-type",PREDICATE,"--format","json"]
@@ -80,7 +80,10 @@ def run(dsn,day,commit):
         path=Path(directory)/"private-draft"
         with os.fdopen(os.open(path,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600),"wb") as f:f.write(body.encode())
         proc=subprocess.run(command(path,commit),capture_output=True,timeout=90,check=False)
-        if proc.returncode!=0:raise RuntimeError("cryptographic verification failed")
+        if proc.returncode!=0:
+            print("ANCHOR_CLI_VERIFICATION_FAILED; exit="+str(proc.returncode))
+            raise RuntimeError("cryptographic verification failed")
+        print("ANCHOR_CLI_CRYPTOGRAPHIC_CHECK_OK; checking statement and witness window")
         return assess_verified_json(json.loads(proc.stdout),day,digest,received)
 
 def self_test():
@@ -101,6 +104,8 @@ def self_test():
         else:raise AssertionError("invalid verification accepted")
     args=command("private-draft","b"*40)
     assert "--signer-digest" in args and "--source-ref" in args and "--deny-self-hosted-runners" in args
+    assert args[args.index("--cert-identity")+1]=="https://github.com/"+WORKFLOW+"@refs/heads/main"
+    assert "--signer-repo" not in args and "--signer-workflow" not in args
     print("ANCHOR_VERIFIER_SYNTHETIC_OK; no real signature tested")
 
 def main():
