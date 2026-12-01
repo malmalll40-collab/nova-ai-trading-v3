@@ -92,6 +92,8 @@ def main():
         return
     try:
         result=execute(os.environ)
+    except ModuleNotFoundError as exc:
+        result=dict(status="IMPORT_BLOCKED",error_type=type(exc).__name__)
     except Exception as exc:
         result=dict(status="BLOCKED_OR_UNCERTAIN",error_type=type(exc).__name__)
     result.update(orders_enabled=False,prospective_activation=False)
@@ -103,7 +105,12 @@ def execute(env):
     if env.get("NOVA_VOLUME_COLLECTION_ENABLED")!="1":
         return dict(status="DISABLED")
     days=json.loads(env.get("NOVA_VOLUME_SESSION_DATES","[]"))
-    day=session(datetime.now(KST),days)
+    now=datetime.now(KST)
+    schedule=env.get("NOVA_COLLECTION_SCHEDULE","")
+    # Reject a delayed scheduled job that crosses into the other time slot.
+    if schedule and not ((schedule=="15 11 * * 1-5" and 20<=now.hour<24) or (schedule=="15 21 * * 1-5" and 6<=now.hour<8)):
+        return dict(status="SCHEDULE_SLOT_EXPIRED")
+    day=session(now,days)
     if day is None:
         return dict(status="OUTSIDE_WINDOW_OR_SESSION")
     key=env.get("NOVA_KRX_AUTH_KEY")
