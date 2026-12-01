@@ -35,6 +35,7 @@ jobs:
           python-version: '3.13.5'
       - run: python -m pip install 'numpy==2.3.5' 'pandas==2.2.3' 'psycopg[binary]>=3,<4'
       - run: python -m research_energy_pro.cloud_runner --test
+      - run: python -m research_energy_pro.anchor_candidate
       - run: python -m research_energy_pro.manual_outcome
       - run: python -m research_energy_pro.manual_neon_outcome --self-test
   research-draft:
@@ -45,6 +46,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: nova-collection
+    outputs:
+      draft_day: ${{ steps.record.outputs.draft_day }}
+      draft_sha256: ${{ steps.record.outputs.draft_sha256 }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -61,6 +65,7 @@ jobs:
           NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
         run: python -m research_energy_pro.cloud_runner --verify
       - name: Record unanchored draft in current window; complete source required
+        id: record
         if: github.event_name == 'schedule' || inputs.mode == 'draft'
         env:
           NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
@@ -88,5 +93,54 @@ jobs:
           rows, digest = source(dsn, day)
           receipt = draft_receipt(day, rows, digest)
           append(dsn, day, receipt)
+          from research_energy_pro.anchor_candidate import candidate
+          candidate(day, receipt['sha256'], datetime.now(KST))
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out:
+              print('draft_day=' + day, file=out)
+              print('draft_sha256=' + receipt['sha256'], file=out)
           print('UNANCHORED_DRAFT_READBACK_OK; day=' + day + '; prospective_receipt=false; orders_enabled=false')
           PY
+  hash-attestation:
+    needs: research-draft
+    if: >-
+      needs.research-draft.result == 'success' &&
+      needs.research-draft.outputs.draft_day != '' &&
+      needs.research-draft.outputs.draft_sha256 != '' &&
+      github.repository == 'malmalll40-collab/nova-ai-trading-v3' &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Validate candidate and time window without private data
+        id: validate
+        env:
+          DAY: ${{ needs.research-draft.outputs.draft_day }}
+          HASH: ${{ needs.research-draft.outputs.draft_sha256 }}
+        run: |
+          python - <<'PY'
+          import os, re
+          from datetime import datetime, timedelta, timezone
+          now = datetime.now(timezone(timedelta(hours=9)))
+          day = os.environ['DAY']; digest = os.environ['HASH']
+          if not (6 <= now.hour < 8 and day == (now.date()-timedelta(days=1)).strftime('%Y%m%d')
+                  and day > '20261130' and re.fullmatch(r'[0-9a-f]{64}', digest)):
+              raise SystemExit('BLOCKED: invalid or late hash candidate')
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as f:
+              print('name=NOVA-ENERGY-PRO-FORWARD-20261129-01/'+day+'/unanchored-draft',file=f)
+              print('digest=sha256:'+digest,file=f)
+          PY
+      - name: Publish digest-only attestation candidate
+        id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-name: ${{ steps.validate.outputs.name }}
+          subject-digest: ${{ steps.validate.outputs.digest }}
+          predicate-type: https://github.com/malmalll40-collab/nova-ai-trading-v3/attestation/draft-candidate/v1
+          predicate: '{"kind":"UNANCHORED_DRAFT_HASH_CANDIDATE","prospective_receipt":false,"external_timestamp_verified":false}'
+          push-to-registry: false
+      - name: Candidate only; independent signature and time verification still required
+        run: echo 'HASH_ATTESTATION_CANDIDATE_CREATED; formal prospective receipt=false'
