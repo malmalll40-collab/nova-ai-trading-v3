@@ -31,6 +31,7 @@ jobs:
       - run: python -m research_energy_pro.contextual_comparison --self-test
       - run: python -m research_energy_pro.overlap
       - run: python -m research_energy_pro.adaptive
+      - run: python -m research_energy_pro.readiness
   comparison:
     if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
@@ -49,6 +50,7 @@ jobs:
       - run: python -m research_energy_pro.contextual_comparison --self-test
       - run: python -m research_energy_pro.overlap
       - run: python -m research_energy_pro.adaptive
+      - run: python -m research_energy_pro.readiness
       - name: Read-only scorecard; no trades or promotion
         env:
           NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
