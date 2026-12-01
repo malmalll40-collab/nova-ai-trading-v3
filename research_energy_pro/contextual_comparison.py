@@ -16,6 +16,7 @@ from research_energy_pro.manual_neon_outcome import bar_map
 from research_energy_pro.comparison import metrics, checked_rows, compare, HORIZONS, FEES
 
 from research_energy_pro.overlap import overlap
+from research_energy_pro.adaptive import replay as adaptive_replay
 
 LANES=("five_core_matched","atr","energy","pro","exploratory_pair")
 REGIMES=("UP","DOWN","SIDEWAYS","UNKNOWN")
@@ -48,9 +49,10 @@ def empty(as_of):
     report=dict(status="NO_DRAFTS",draft_count=0,prospective_receipt=False,orders_enabled=False)
     return assemble(report,days,as_of,{},{})
 
-def assemble(report,days,as_of,base,labels):
+def assemble(report,days,as_of,base,labels,market_contexts=None):
     out=compare(report,days,as_of)
     out["signal_overlap"]=overlap(report,days,base)
+    out["adaptive_replay"]=adaptive_replay(report,days,base,market_contexts or {})
     out["context_kind"]="RECONSTRUCTED_PRIOR_SESSION_INDEX_NOT_ORIGINAL_OBSERVATION"
     out["baseline_kind"]="MATCHED_RESEARCH_5CORE_TOP300_TOP2_NOT_LIVE_RANKING"
     out["segments"]={}
@@ -121,10 +123,11 @@ def run_context(dsn,as_of):
     index=pd.concat([ix,pd.DataFrame(stage_index)],ignore_index=True)
     if index.duplicated(["day","market"]).any():raise ValueError("duplicate index")
     bars=bar_map(stocks,days,codes)
-    results=[];base={};labels={}
+    results=[];base={};labels={};market_contexts={}
     for payload,digest,selected in parsed:
         d=payload["selection"]["day"]
         ctx=contexts(index,calendar,d)
+        market_contexts[d]=ctx
         markets={r["ISU_CD"]:r["market"] for r in stocks[d]}
         for code in set(payload["selection"]["atr"])|set(selected):
             market=markets.get(code,"UNKNOWN")
@@ -135,7 +138,7 @@ def run_context(dsn,as_of):
                  for code in selected for h in HORIZONS for fee in FEES]
     report=dict(status="EXPLORATORY_UNANCHORED_ONLY",draft_count=len(results),results=results,
                 prospective_receipt=False,orders_enabled=False)
-    return assemble(report,days,as_of,base,labels)
+    return assemble(report,days,as_of,base,labels,market_contexts)
 
 def self_test():
     from datetime import timedelta
