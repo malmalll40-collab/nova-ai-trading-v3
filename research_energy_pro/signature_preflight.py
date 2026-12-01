@@ -49,12 +49,15 @@ def verify(run_id,attempt,commit):
     name,body,digest=fixture(run_id,attempt)
     with tempfile.TemporaryDirectory() as d:
         p=Path(d)/"synthetic-fixture";p.write_bytes(body)
-        cmd=["gh","attestation","verify",str(p),"--repo",REPO,"--signer-repo",REPO,
-             "--signer-workflow",WORKFLOW,"--signer-digest",commit,"--source-digest",commit,
+        cmd=["gh","attestation","verify",str(p),"--repo",REPO,"--cert-identity","https://github.com/"+WORKFLOW+"@refs/heads/main",
+             "--signer-digest",commit,"--source-digest",commit,
              "--source-ref","refs/heads/main","--deny-self-hosted-runners",
              "--predicate-type",PREDICATE,"--format","json"]
         r=subprocess.run(cmd,capture_output=True,timeout=90,check=False)
-        if r.returncode:raise ValueError("cryptographic verification failed")
+        if r.returncode:
+            print("SYNTHETIC_CLI_VERIFICATION_FAILED; exit="+str(r.returncode))
+            raise ValueError("cryptographic verification failed")
+        print("SYNTHETIC_CLI_CRYPTOGRAPHIC_CHECK_OK; checking statement and witness window")
         return assess(json.loads(r.stdout),name,digest,datetime.now(timezone.utc))
 
 def self_test():
