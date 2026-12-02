@@ -153,7 +153,9 @@ def run(dsn):
     report=walk(pool,labels,eval_days,selected,ctx,markets)
     from research_energy_pro.hybrid_learning import compare as hybrid_compare
     hybrid=hybrid_compare(pool,labels,eval_days,selected,ctx,markets,features=FEATURES,fit=fits,ready=training_ready,start=START,step=STEP,horizon=H)
-    return dict(report,parity=actual,archive_cutoff=days[-1],data_scope="REVIEWED_FIXED_ARCHIVE",hybrid_veto=hybrid)
+    from research_energy_pro.nested_learning import run as nested_run, explain
+    nested=nested_run(pool,labels,eval_days,selected,ctx,markets,features=FEATURES,fit=fits,ready=training_ready,start=START,step=STEP,horizon=H,explain_fn=lambda t,q:explain(t,q,FEATURES,model))
+    return dict(report,parity=actual,archive_cutoff=days[-1],data_scope="REVIEWED_FIXED_ARCHIVE",hybrid_veto=hybrid,nested_v3=nested)
 
 def self_test():
     ds=[(date(2025,1,1)+timedelta(days=i)).strftime("%Y%m%d") for i in range(26)]
