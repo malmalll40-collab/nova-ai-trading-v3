@@ -89,7 +89,13 @@ def research_and_settings(page):
     assert len(ids) == panels + 1 and ids[-1] == 'all', ids
     for report in ids[:-1]:
         picker.select_option(report)
-        expect(page.locator('#' + report)).to_be_visible()
+        panel = page.locator('#' + report)
+        if panel.evaluate('element => element.hidden'):
+            expect(page.locator('#researchUnavailableText')).to_contain_text('표시할 자료가 없습니다')
+            expect(page.locator('#researchUnavailable button')).to_be_visible()
+        else:
+            expect(panel).to_be_visible()
+            expect(page.locator('#researchUnavailable')).to_be_hidden()
     picker.select_option('all')
     assert page.locator('#view-research > .workspace-off').count() == 0
     open_view(page, 'finance')

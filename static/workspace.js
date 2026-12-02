@@ -31,6 +31,17 @@
     }
   }
 
+  function syncReportAvailability() {
+    const picker = byId('researchPicker');
+    const panel = byId(picker.value);
+    const unavailable = Boolean(panel?.hidden);
+    byId('researchUnavailable').hidden = !unavailable;
+    if (unavailable) {
+      const label = picker.selectedOptions[0].textContent;
+      byId('researchUnavailableText').textContent = label + '에 표시할 자료가 없습니다. 종목을 분석한 뒤 다시 확인하세요.';
+    }
+  }
+
   function selectReport(id) {
     const picker = byId('researchPicker');
     const panels = [...byId('view-research').children].slice(1);
@@ -39,12 +50,15 @@
     if (id !== 'all' && !selected) return;
     picker.value = selected ? selected.id : 'all';
     panels.forEach(panel => panel.classList.toggle('workspace-off', Boolean(selected && panel !== selected)));
+    syncReportAvailability();
   }
 
   function setupResearch() {
     const picker = byId('researchPicker');
     const panels = [...byId('view-research').children].slice(1);
+    const availability = new MutationObserver(syncReportAvailability);
     panels.forEach(panel => {
+      availability.observe(panel, {attributes:true, attributeFilter:['hidden']});
       const title = panel.querySelector('h2, h3, h4, summary');
       const label = title?.textContent.trim() || panel.getAttribute('aria-label');
       if (!panel.id && panel.contains(byId('historyTitle'))) panel.id = 'workspaceHistoricalTests';
