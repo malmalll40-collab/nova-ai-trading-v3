@@ -4,7 +4,12 @@
   const $ = id=>document.getElementById(id);
   const preview=Boolean(window.NOVA_PREVIEW_DATA);
   let timer=null, busy=false, submitting=false, retryAt=0;
-  const POLL_MS=8000;
+  const POLL_MS=8000, STATUS_TIMEOUT_MS=15000;
+  function statusDeadline(){
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),STATUS_TIMEOUT_MS);
+    return {signal:controller.signal,close:()=>clearTimeout(timeout)};
+  }
   const viewOpen=()=>window.NOVAConnect?.currentView()==='recommendations'&&!document.hidden;
   const won=v=>v==null||!Number.isFinite(Number(v))?'미확인':new Intl.NumberFormat('ko-KR',{maximumFractionDigits:0}).format(Number(v))+'원';
   const money=v=>v==null?'—':new Intl.NumberFormat('ko-KR',{maximumFractionDigits:1}).format(Number(v)/1e8)+'억원';
@@ -189,8 +194,9 @@
   async function fetchState(){
     if(preview){for(const p of ['full','pattern']){const b=$(prefix(p)+'Scan');if(b)b.disabled=true;const s=$(prefix(p)+'Status');if(s)s.textContent='체험판에서는 실제 검색을 실행하지 않습니다.';}return;}
     if(busy||Date.now()<retryAt)return;busy=true;
+    const deadline=statusDeadline();
     try{
-      const r=await fetch('/api/recommendations/status?profile=all',{headers:headers(),cache:'no-store'});
+      const r=await fetch('/api/recommendations/status?profile=all',{headers:headers(),cache:'no-store',signal:deadline.signal});
       if(!r.ok){
         if(r.status===429){
           const seconds=Number(r.headers?.get('Retry-After'));
@@ -211,11 +217,12 @@
       jobs.full={};jobs.pattern={};
       window.NOVAHome?.scanState('full',null);window.NOVAHome?.scanState('pattern',null);
       setSearchState('unavailable',{message:'검색 상태 확인 실패 · 작업 중단 여부 미확인 · 자동 재연결'});
-      status(e.message,true);
+      if(e.name==='AbortError')retryAt=Math.max(retryAt,Date.now()+POLL_MS);
+      status(e.name==='AbortError'?'상태 조회 시간 초과 · 검색 중단 여부 미확인 · 자동 재연결':e.message,true);
       for(const p of ['full','pattern']){const pre=prefix(p);$(pre+'Scan').disabled=true;$(pre+'Cancel').disabled=true;}
       if($('patternStatus'))$('patternStatus').textContent='검색 상태 확인 실패 · 작업 중단 여부 미확인 · 자동 재연결';
       startPoll();
-    }finally{busy=false;}
+    }finally{deadline.close();busy=false;}
   }
   async function scan(p='full'){
     if(preview||submitting||$(prefix(p)+'Scan')?.disabled)return;
