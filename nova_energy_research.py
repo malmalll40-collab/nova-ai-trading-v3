@@ -1,5 +1,7 @@
 """Read-only fixed historical selection dates. No live signal or provider call."""
 import hashlib
+import json
+import math
 import re
 
 CUTOFF='20261127'
@@ -33,6 +35,34 @@ def checked_pro_rows(rows,base):
         raise ValueError('PRO_REPORT_CHECKSUM')
     return [{'day':d,'symbol':s} for d,s in reversed(rows)]
 
+def checked_ai_v3(row,pro_rows):
+    if not row:raise ValueError('AI_V3_NOT_READY')
+    body,sha=row
+    if hashlib.sha256(body.encode()).hexdigest()!=sha:raise ValueError('AI_V3_DIGEST')
+    p=json.loads(body)
+    if p['kind']!='HISTORICAL_RECONSTRUCTION' or p['version']!='V3-20261202' or p['cutoff']!='20261127' or p['evaluated_sessions']!=402 or p['orders_enabled'] is not False or p['independent_holdout'] is not False or p['strategy_adoption']!='HOLD':raise ValueError('AI_V3_IDENTITY')
+    rows=p['rows'];keys={(r['day'],r['symbol']) for r in pro_rows}
+    if len(rows)!=48 or len({r['day'] for r in rows})!=48 or any(set(r)!={'day','symbol','mode'} or (r['day'],r['symbol']) not in keys or not '20250331'<=r['day']<='20261120' or r['mode'] not in ('BASELINE_FALLBACK','LEARNED_FILTER') for r in rows):raise ValueError('AI_V3_SUBSET')
+    metrics={}
+    for k,n,clean,risk in [('pro_first_up',56,31,9),('pro_first_up_nested',48,28,7)]:
+        m=p['metrics'][k]
+        if (m['mature'],m['clean'],m['adverse_conservative'],m['known'])!=(n,clean,risk,n):raise ValueError('AI_V3_METRICS')
+        metrics[k]={'signals':n,'clean':clean,'risk':risk,'mean_net_pct':m['known_mean_net_pct'],'slot_pct':m['slot_mean_unknown_minus100_pct']}
+        if any(not isinstance(v,(int,float)) or not math.isfinite(v) for v in metrics[k].values()):raise ValueError('AI_V3_NUMERIC')
+    return {'ai_v3_status':'READY','ai_v3_rows':sorted(rows,key=lambda r:r['day'],reverse=True),'ai_v3_metrics':metrics,
+            'ai_v3_version':p['version'],'ai_v3_sha256':sha}
+
+def checked_shadow(row):
+    if not row:return {'ai_shadow_status':'NOT_RECORDED'}
+    body,h,created=row
+    if hashlib.sha256(body.encode()).hexdigest()!=h:raise ValueError('AI_SHADOW_DIGEST')
+    p=json.loads(body)
+    if p['kind']!='UNANCHORED_SHADOW_OBSERVATION' or p['version']!='V3-SHADOW-20261202' or p['orders_enabled'] is not False or p['prospective_receipt'] is not False or p['strategy_adoption']!='HOLD':raise ValueError('AI_SHADOW_IDENTITY')
+    if not re.fullmatch(r'202612[0-9]{2}',p['day']) or p['mode'] not in ('LEARNED_FILTER','BASELINE_FALLBACK'):raise ValueError('AI_SHADOW_DAY')
+    return {'ai_shadow_status':'RECORDED','ai_shadow_day':p['day'],'ai_shadow_created_at':created.isoformat(),
+            'ai_shadow_mode':p['mode'],'ai_shadow_base_count':len(p['base']),'ai_shadow_chosen_count':len(p['chosen']),
+            'ai_shadow_training_rows':p['train_rows'],'ai_shadow_tracking':p['tracking']}
+
 def report_in_transaction(cur,conn):
     cur.execute('SELECT day,symbol FROM public.nova_energy_research_20261127 ORDER BY day,symbol LIMIT 179')
     result=checked_report(cur.fetchall())
@@ -44,6 +74,20 @@ def report_in_transaction(cur,conn):
             result['pro_status']='READY'
     except Exception:
         result.update(pro_status='UNAVAILABLE',pro_rows=[])
+    result.update(ai_v3_status='UNAVAILABLE',ai_v3_rows=[],ai_shadow_status='UNAVAILABLE')
+    if result['pro_status']=='READY':
+        try:
+            with conn.transaction():
+                cur.execute("SELECT body,sha256 FROM nova_ai_pro_v3.history WHERE id='V3-20261202'")
+                result.update(checked_ai_v3(cur.fetchone(),result['pro_rows']))
+        except Exception:
+            pass
+    try:
+        with conn.transaction():
+            cur.execute("SELECT body,sha256,created_at FROM nova_ai_pro_v3.shadow ORDER BY created_at DESC,id DESC LIMIT 1")
+            result.update(checked_shadow(cur.fetchone()))
+    except Exception:
+        pass
     return result
 
 def read_report(dsn):
@@ -60,7 +104,8 @@ def window_signals(cur,symbol,dates):
     def matching(rows):
         return sorted(r['day'] for r in rows if r['symbol']==symbol and r['day'] in days)
     return dict(status='READY',pro_status=result['pro_status'],energy=matching(result['rows']),
-                pro=matching(result['pro_rows']),research_only=True,price_verified=False)
+                pro=matching(result['pro_rows']),ai_v3_status=result.get('ai_v3_status','UNAVAILABLE'),
+                ai_v3=[{'day':r['day'],'mode':r['mode']} for r in result.get('ai_v3_rows',[]) if r['symbol']==symbol and r['day'] in days],research_only=True,price_verified=False)
 
 def safe_kis_category(exc):
     # No exception text, headers, URL, credentials, or upstream response body in output.
