@@ -167,3 +167,18 @@ console.log('Archive replay, auto ATR and fixed date markers passed');
   assert.ok(sw.includes(guard),'Preserve network-only API guard');
   assert.ok(sw.indexOf(guard)<sw.indexOf("if(e.request.mode==='navigate')"),'API guard must precede shell caching');
 }
+
+// AI PRO is a strict PRO subset, and fallback is not an ML approval.
+{
+ const {validateAI,aiMode}=require('../static/energy_research.js');
+ const base=Array.from({length:48},(_,i)=>({day:new Date(Date.UTC(2025,3,1+i)).toISOString().slice(0,10).replace(/-/g,''),symbol:'005930.KS'}));
+ const v={ai_v3_status:'READY',ai_v3_version:'V3-20261202',ai_v3_rows:base.map((x,i)=>({...x,mode:i===0?'BASELINE_FALLBACK':'LEARNED_FILTER'}))};
+ assert.equal(validateAI(v,base).length,48);
+ assert.equal(aiMode(v.ai_v3_rows,'005930.KS','2025-04-01',false,false),'BASELINE_FALLBACK');
+ assert.equal(aiMode(v.ai_v3_rows,'005930.KS','2025-04-01',true,false),null);
+ assert.throws(()=>validateAI({...v,ai_v3_rows:[...v.ai_v3_rows.slice(0,47),{...v.ai_v3_rows[0]}]},base));
+ const s=api.validateWindowSignals({...verified,ai_v3_status:'READY',ai_v3:[{day:'20261007',mode:'LEARNED_FILTER'}]},['2026-10-07']);
+ assert.equal(s.ai_v3_status,'READY');
+ const bad=api.validateWindowSignals({...verified,ai_v3_status:'READY',ai_v3:[{day:'20261008',mode:'LEARNED_FILTER'}]},['2026-10-07']);
+ assert.equal(bad.ai_v3_status,'UNAVAILABLE');assert.equal(bad.pro.length,1);
+}

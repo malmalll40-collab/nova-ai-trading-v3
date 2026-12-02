@@ -346,7 +346,9 @@
    if(!s||s.status!=='READY'||s.research_only!==true||s.price_verified!==false||!['READY','UNAVAILABLE'].includes(s.pro_status)||!Array.isArray(s.energy)||!Array.isArray(s.pro))return null;
    const keys=new Set(dates.map(d=>d.replace(/-/g,'')));
    if(s.energy.some(d=>!keys.has(d))||new Set(s.energy).size!==s.energy.length||s.pro.some(d=>!s.energy.includes(d))||new Set(s.pro).size!==s.pro.length||(s.pro_status==='UNAVAILABLE'&&s.pro.length))return null;
-   return s;
+   const ai=s.ai_v3;
+   const ok=s.ai_v3_status==='READY'&&Array.isArray(ai)&&new Set(ai.map(r=>r?.day)).size===ai.length&&ai.every(r=>r&&s.pro.includes(r.day)&&['LEARNED_FILTER','BASELINE_FALLBACK'].includes(r.mode));
+   return {...s,ai_v3_status:ok?'READY':'UNAVAILABLE',ai_v3:ok?ai:[]};
  }
  function validateReplay(r,chart){
    if(!r||r.status!=='READY'||r.research_only!==true||r.method!=='KRX_CONTIGUOUS_FIXED_RULES_V1'||!Array.isArray(r.observations)||r.observation_count!==r.observations.length)return null;
@@ -540,14 +542,15 @@
    const symbol=historical?.symbol||base.symbol;
    const selected=s?s.energy.includes(day):window.NOVAEnergyHistory?.match?.(symbol,x.dates[i],x.partial?.[i],x.display_only?.[i])===true;
    const pro=selected&&(s?.pro_status==='READY'?s.pro.includes(day):window.NOVAEnergyHistory?.matchPro?.(symbol,x.dates[i],x.partial?.[i],x.display_only?.[i])===true);
-   return {setup:matchedResearch(x,i)?.energy_setup?.qualified===true,selected,pro};
+   const ai=pro?(s?.ai_v3_status==='READY'?s.ai_v3.find(r=>r.day===day)?.mode:window.NOVAEnergyHistory?.aiMode?.(symbol,x.dates[i],x.partial?.[i],x.display_only?.[i])):null;
+   return {setup:matchedResearch(x,i)?.energy_setup?.qualified===true,selected,pro,ai};
  }
  function render(){
    const canvas=byId('candleCanvas');if(!canvas||!current||!valid(current)||canvas.clientWidth<60)return;
    const device=Math.min(window.devicePixelRatio||1,2.5),width=canvas.clientWidth,height=canvas.clientHeight||315;
    canvas.width=Math.round(width*device);canvas.height=Math.round(height*device);
    const ctx=canvas.getContext('2d');ctx.setTransform(device,0,0,device,0,0);ctx.clearRect(0,0,width,height);
-   const {x,start,end,cnt}=range(),left=10,right=64,top=18,bottom=27,volHeight=52,sep=historical?42:11;
+   const {x,start,end,cnt}=range(),left=10,right=64,top=18,bottom=27,volHeight=52,sep=historical?54:11;
    const cw=width-left-right,pBottom=height-bottom-volHeight-sep,pHeight=pBottom-top;
    if(cw<=20||pHeight<=30||cnt===0)return;
    const ma=[...(x.ema20||[]).slice(start,end),...(x.ema50||[]).slice(start,end)].filter(v=>Number.isFinite(v));
@@ -610,7 +613,7 @@
      const xx=bx(i),yy=clamp(y(x.low[i])+22,top+7,pBottom-7);
      ctx.beginPath();ctx.moveTo(xx,yy-4);ctx.lineTo(xx+4,yy);ctx.lineTo(xx,yy+4);ctx.lineTo(xx-4,yy);ctx.closePath();ctx.fillStyle='#d9a2ff';ctx.fill();ctx.strokeStyle='#061b27';ctx.lineWidth=1;ctx.stroke();
    }
-   let energySetups=0,energyDates=0,proDates=0;
+   let energySetups=0,energyDates=0,proDates=0,aiDates=0;
    for(let i=start;i<end;i++){
      const e=energyAt(x,i),xx=bx(i);
      if(e.setup){
@@ -622,11 +625,14 @@
        energyDates++;
        // Date strip above plot: never represents a price level.
        if(e.pro)proDates++;
+       if(e.ai)aiDates++;
        if(historical){
          const ey=pBottom+18;
          ctx.strokeStyle='#ffc36e';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(xx,ey-4);ctx.lineTo(xx-4,ey+3);ctx.lineTo(xx+4,ey+3);ctx.closePath();ctx.stroke();
          if(e.pro){const py=pBottom+30;ctx.strokeStyle='#ff738c';ctx.beginPath();for(let j=0;j<10;j++){const a=-Math.PI/2+j*Math.PI/5,r=j%2?2:4.8;const px=xx+Math.cos(a)*r,qy=py+Math.sin(a)*r;if(j===0)ctx.moveTo(px,qy);else ctx.lineTo(px,qy);}ctx.closePath();ctx.stroke();}
+         if(e.ai){ctx.fillStyle='#ffe28a';ctx.strokeStyle='#ffe28a';ctx.lineWidth=1.3;ctx.beginPath();ctx.arc(xx,pBottom+40,3,0,Math.PI*2);if(e.ai==='LEARNED_FILTER')ctx.fill();else ctx.stroke();}
        }else{
+         if(e.ai){ctx.strokeStyle='#ffe28a';ctx.fillStyle='#ffe28a';ctx.beginPath();ctx.arc(xx,top-15,2.5,0,Math.PI*2);if(e.ai==='LEARNED_FILTER')ctx.fill();else ctx.stroke();}
          ctx.fillStyle=e.pro?'#ff738c':'#ffc36e';ctx.fillRect(xx-3,top-12,6,7);
          ctx.beginPath();ctx.moveTo(xx,top+1);ctx.lineTo(xx-4,top-5);ctx.lineTo(xx+4,top-5);ctx.closePath();ctx.fill();
        }
@@ -640,7 +646,7 @@
      }
    }
    const energyStatus=byId('energyChartStatus');
-   if(energyStatus)energyStatus.textContent=!byId('energyChartOverlay')?.checked?'상승에너지 표시 꺼짐':'▲ 종목별 조건 '+energySetups+'건(시장 순위 미검증) · '+(historical?'하단 신호 띠 ':'상단 날짜 띠 ')+energyDates+'건'+((historical?.signals||window.NOVAEnergyHistory?.loaded?.())?'(과거 선정일·가격 미대조)':'(조회 실패 또는 미조회 · 신호 없음 아님)')+' · 분홍 PRO '+proDates+'건'+((historical?.signals?.pro_status==='READY'||window.NOVAEnergyHistory?.proLoaded?.())?'':'(조회 실패 또는 미조회)')+' · 완료 일봉 전용';
+   if(energyStatus)energyStatus.textContent=!byId('energyChartOverlay')?.checked?'상승에너지 표시 꺼짐':'▲ 종목별 조건 '+energySetups+'건(시장 순위 미검증) · '+(historical?'하단 신호 띠 ':'상단 날짜 띠 ')+energyDates+'건'+((historical?.signals||window.NOVAEnergyHistory?.loaded?.())?'(과거 선정일·가격 미대조)':'(조회 실패 또는 미조회 · 신호 없음 아님)')+' · 분홍 PRO '+proDates+'건'+((historical?.signals?.pro_status==='READY'||window.NOVAEnergyHistory?.proLoaded?.())?'':'(조회 실패 또는 미조회)')+' · 금색 AI PRO '+aiDates+'건'+((historical?.signals?.ai_v3_status==='READY'||window.NOVAEnergyHistory?.aiLoaded?.())?'':'(미확인)')+' · 완료 일봉 전용';
    const legacyStatus=byId('candleChartSignalStatus');
    if(legacyStatus){
      const s=signalChartSummary(x,start,end);
@@ -681,7 +687,7 @@
    byId('candleDetails').textContent=`${periodStamp(x.dates[endIndex],true)}${incomplete} · 시 ${fmt(x.open[endIndex])} / 고 ${fmt(x.high[endIndex])} / 저 ${fmt(x.low[endIndex])} / 종 ${fmt(x.close[endIndex])} · 거래량 ${fmt(x.volume[endIndex])}${indicators}${signalNote}${atrResearchAt(x,endIndex)?' · 저변동성 선검사 연구 후보 (실전 미반영)':atrResearchAt(x,endIndex,true)?' · KRX 저변동성 연구 날짜 (가격 미대조·실전 미반영)':''}`;
    const energy=energyAt(x,endIndex);
    if(historical&&!historical.signals&&!window.NOVAEnergyHistory?.loaded?.())byId('candleDetails').textContent+=' · 연구 신호 조회 미확인';
-   if(energy.setup||energy.selected)byId('candleDetails').textContent+=(energy.setup?' · 상승에너지 종목별 연구 조건 충족(순위 미검증)':'')+(energy.selected?' · Neon 과거 선정일(가격 미대조)':'')+(energy.pro?' · PRO 과거 연구(실전 미반영)':'');
+   if(energy.setup||energy.selected)byId('candleDetails').textContent+=(energy.setup?' · 상승에너지 종목별 연구 조건 충족(순위 미검증)':'')+(energy.selected?' · Neon 과거 선정일(가격 미대조)':'')+(energy.pro?' · PRO 과거 연구(실전 미반영)':'')+(energy.ai?' · AI PRO v3 과거 '+(energy.ai==='LEARNED_FILTER'?'ML 필터 통과':'기존 전략 유지')+'(실전 미반영)':'');
    showResearch(x.display_only?.[endIndex]?null:chartDate(x.dates[endIndex]));
  }
  function setCurrent(data){
