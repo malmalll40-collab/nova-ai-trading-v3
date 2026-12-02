@@ -182,3 +182,9 @@ console.log('Archive replay, auto ATR and fixed date markers passed');
  const bad=api.validateWindowSignals({...verified,ai_v3_status:'READY',ai_v3:[{day:'20261008',mode:'LEARNED_FILTER'}]},['2026-10-07']);
  assert.equal(bad.ai_v3_status,'UNAVAILABLE');assert.equal(bad.pro.length,1);
 }
+
+{
+ const {symbolRecords,signalTarget}=require('../static/energy_research.js');
+ const sample=[{day:'20250529',symbol:'000660.KS',mode:'BASELINE_FALLBACK'},{day:'20250526',symbol:'000660.KS',mode:'BASELINE_FALLBACK'},{day:'20250602',symbol:'005930.KS',mode:'LEARNED_FILTER'}];
+ const r=symbolRecords(sample,'000660.KS');assert.equal(r.length,2);assert.equal(signalTarget(r,'20261202','previous'),'20250529');assert.equal(signalTarget(r,'20250526','next'),'20250529');assert.equal(signalTarget(r,'20250526','previous'),null);assert.equal(signalTarget(r,'20250529','latest'),'20250529');assert.equal(symbolRecords(null,'000660.KS'),null);assert.deepEqual(symbolRecords(sample,'000001.KS'),[]);assert.equal(signalTarget([], '20261202','latest'),null);
+}
