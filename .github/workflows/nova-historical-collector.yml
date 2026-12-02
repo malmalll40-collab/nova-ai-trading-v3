@@ -5,11 +5,11 @@ on:
     paths: ['.github/workflows/nova-historical-collector.yml', 'research_energy_pro/collection_window.py', 'integration_checks/collection_window_postgres.py']
   schedule:
     - cron: '15 11 * * 1-5'
-    - cron: '15 21 * * 1-5'
+    - cron: '15 23 * * 1-5'
   workflow_dispatch:
     inputs:
       mode:
-        description: 'verify = DB read-only; collect = 20:00–08:00 KST, reviewed session only'
+        description: 'verify = DB read-only; collect = 20:00–19:59 next day KST, reviewed session only'
         type: choice
         options: [verify, collect]
         default: verify

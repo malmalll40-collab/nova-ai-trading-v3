@@ -1,4 +1,4 @@
-"""Manual historical collection, 20:00–08:00 KST. No signal or order path."""
+"""Historical collection, 20:00 session day through 19:59 next calendar day. No signal or order path."""
 import os
 import json
 import argparse
@@ -18,12 +18,19 @@ def session(now, days):
     now=now.astimezone(KST)
     if now.hour>=20:
         day=now.date()
-    elif now.hour<8:
-        day=now.date()-timedelta(days=1)
     else:
-        return None
+        day=now.date()-timedelta(days=1)
     iso=day.isoformat()
     return iso if iso in days and iso> "2026-11-25" else None
+
+def scheduled_slot(now,schedule):
+    now=now.astimezone(KST)
+    # Legacy delayed pre-publication schedules are intentionally rejected.
+    if schedule=="15 11 * * 1-5":
+        return now.weekday()<5 and (now.hour,now.minute)>=(20,15)
+    if schedule=="15 23 * * 1-5":
+        return 1<=now.weekday()<=5 and (8,15)<=(now.hour,now.minute)<(20,0)
+    return False
 
 def retry_number(rows,now):
     if [r[0] for r in rows]!=list(range(1,len(rows)+1)) or len(rows)>=MAX_ATTEMPTS:
@@ -108,7 +115,7 @@ def execute(env):
     now=datetime.now(KST)
     schedule=env.get("NOVA_COLLECTION_SCHEDULE","")
     # Reject a delayed scheduled job that crosses into the other time slot.
-    if schedule and not ((schedule=="15 11 * * 1-5" and 20<=now.hour<24) or (schedule=="15 21 * * 1-5" and 6<=now.hour<8)):
+    if schedule and not scheduled_slot(now,schedule):
         return dict(status="SCHEDULE_SLOT_EXPIRED")
     day=session(now,days)
     if day is None:
@@ -134,9 +141,9 @@ def self_test():
     days=["2026-12-01","2026-12-02","2026-12-04","2026-12-07"]
     cases=[
         (1,19,59,None),(1,20,0,"2026-12-01"),(1,23,59,"2026-12-01"),
-        (2,0,0,"2026-12-01"),(2,7,59,"2026-12-01"),(2,8,0,None),
+        (2,0,0,"2026-12-01"),(2,7,59,"2026-12-01"),(2,8,0,"2026-12-01"),(2,19,59,"2026-12-01"),
         (2,20,0,"2026-12-02"),(4,20,0,"2026-12-04"),
-        (5,7,59,"2026-12-04"),(5,20,0,None),(7,7,0,None),(7,20,0,"2026-12-07")]
+        (5,7,59,"2026-12-04"),(5,19,59,"2026-12-04"),(5,20,0,None),(7,7,0,None),(7,20,0,"2026-12-07")]
     for d,h,m,want in cases:
         assert session(datetime(2026,12,d,h,m,tzinfo=KST),days)==want
     assert session(datetime(2026,12,1,11,tzinfo=timezone.utc),days)=="2026-12-01"
@@ -149,8 +156,13 @@ def self_test():
         ([(1,"COMMITTED",old)],None), ([(1,"PUBLICATION_PENDING",old),(2,"PUBLICATION_PENDING",old)],None),
         ([(2,"PUBLICATION_PENDING",old)],None), ([(1,"PUBLICATION_PENDING",None)],None)]:
         assert retry_number(rows,now)==want
+    assert scheduled_slot(datetime(2026,12,2,18,7,tzinfo=KST),"15 23 * * 1-5")
+    assert not scheduled_slot(datetime(2026,12,2,18,7,tzinfo=KST),"15 21 * * 1-5")
+    assert not scheduled_slot(datetime(2026,12,2,20,0,tzinfo=KST),"15 23 * * 1-5")
+    assert not scheduled_slot(datetime(2026,12,2,8,14,tzinfo=KST),"15 23 * * 1-5")
+    assert not scheduled_slot(datetime(2026,12,6,9,0,tzinfo=KST),"15 23 * * 1-5")
     assert execute({})["status"]=="DISABLED"
-    print("23 synthetic time-window, retry and activation cases passed; no remote IO")
+    print("Synthetic time-window, delayed schedule, retry and activation cases passed; no remote IO")
 
 if __name__=="__main__":
     main()

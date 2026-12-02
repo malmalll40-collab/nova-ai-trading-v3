@@ -51,7 +51,7 @@ def main():
         return run(lambda:psycopg.connect(ROLE),day,DAYS,"synthetic",fn,verify,PublicationPending,Jsonb,clock_reader=lambda c:now)
     day=DAYS[0]
     evening=datetime(2026,12,1,20,tzinfo=KST)
-    morning=datetime(2026,12,2,6,tzinfo=KST)
+    morning=datetime(2026,12,2,18,7,tzinfo=KST)
     assert go(day,evening-timedelta(seconds=1),ready)["status"]=="WINDOW_EXPIRED"
     assert go(day,evening,pending)["status"]=="PUBLICATION_PENDING"
     with psycopg.connect(ADMIN) as c:
@@ -70,6 +70,6 @@ def main():
     assert go(DAYS[1],datetime(2026,12,3,6,tzinfo=KST),ready)["status"]=="RETRY_BLOCKED"
     assert go(DAYS[2],datetime(2026,12,3,20,tzinfo=KST),ready)["status"]=="LEGACY_CLAIM_REQUIRES_REVIEW"
     assert calls==["pending","ready","uncertain"]
-    print("LOCAL_POSTGRES_WINDOW_OK: evening, midnight continuity, durable retry, readback, fail closed")
+    print("LOCAL_POSTGRES_WINDOW_OK: evening, delayed next-day historical retry, durable retry, readback, fail closed")
 if __name__=="__main__":
     main()
