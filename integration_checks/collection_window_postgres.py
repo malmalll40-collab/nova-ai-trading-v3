@@ -47,8 +47,8 @@ def main():
     def ready(day,key):
         calls.append("ready")
         return collect(day,key,request=provider)
-    def go(day,now,fn):
-        return run(lambda:psycopg.connect(ROLE),day,DAYS,"synthetic",fn,verify,PublicationPending,Jsonb,clock_reader=lambda c:now)
+    def go(day,now,fn,first_only=False):
+        return run(lambda:psycopg.connect(ROLE),day,DAYS,"synthetic",fn,verify,PublicationPending,Jsonb,clock_reader=lambda c:now,first_only=first_only)
     day=DAYS[0]
     evening=datetime(2026,12,1,20,tzinfo=KST)
     morning=datetime(2026,12,2,18,7,tzinfo=KST)
@@ -66,7 +66,9 @@ def main():
         assert c.execute("SELECT claimed_at FROM nova_volume_stage.collection_attempt WHERE day=%s",(day,)).fetchone()[0]==claim
         assert c.execute("SELECT attempt_no,state FROM nova_volume_stage.window_attempt WHERE day=%s ORDER BY attempt_no",(day,)).fetchall()==[(1,"PUBLICATION_PENDING"),(2,"COMMITTED")]
         c.execute("INSERT INTO nova_volume_stage.collection_attempt(day) VALUES(%s)",(DAYS[2],))
-    assert go(DAYS[1],datetime(2026,12,2,20,tzinfo=KST),uncertain)["status"]=="UNCERTAIN"
+    assert go(DAYS[1],datetime(2026,12,2,20,15,tzinfo=KST),uncertain,first_only=True)["status"]=="UNCERTAIN"
+    assert go(DAYS[1],datetime(2026,12,2,23,0,tzinfo=KST),ready,first_only=True)["status"]=="FIRST_ATTEMPT_ALREADY_RECORDED"
+    assert go(DAYS[1],datetime(2026,12,3,0,0,tzinfo=KST),ready,first_only=True)["status"]=="WINDOW_EXPIRED"
     assert go(DAYS[1],datetime(2026,12,3,6,tzinfo=KST),ready)["status"]=="RETRY_BLOCKED"
     assert go(DAYS[2],datetime(2026,12,3,20,tzinfo=KST),ready)["status"]=="LEGACY_CLAIM_REQUIRES_REVIEW"
     assert calls==["pending","ready","uncertain"]
