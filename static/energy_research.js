@@ -39,9 +39,10 @@ if(typeof document==='undefined')return;
 const $=id=>document.getElementById(id), status=$('energyHistoryStatus'), table=$('energyHistoryRows'), code=$('energyHistoryCode'), button=$('energyHistoryLoad');
 let rows=null,proRows=null,aiRows=null,pending=null;
 function showAI(r){
- const status=$('aiProResearchStatus'),summary=$('aiProResearchMetrics'),shadow=$('aiProShadowStatus');
+ const status=$('aiProResearchStatus'),summary=$('aiProResearchMetrics'),shadow=$('aiProShadowStatus'),rec=$('aiProRecommendStatus');
  if(status)status.textContent=aiRows?'AI PRO v3 과거 선정일 48건 확인 · ML 적용과 기존 전략 유지 구분':'AI PRO v3 기록 미확인 · 기존 PRO 유지';
  if(summary){const m=r.ai_v3_metrics?.pro_first_up_nested,b=r.ai_v3_metrics?.pro_first_up;summary.textContent=aiRows&&m&&b?'동일 402거래일: 기존 '+b.signals+'건 / '+(100*b.clean/b.signals).toFixed(2)+'% → v3 '+m.signals+'건 / '+(100*m.clean/m.signals).toFixed(2)+'% · 확인 평균 '+Number(m.mean_net_pct).toFixed(2)+'% · 위험 '+(100*m.risk/m.signals).toFixed(2)+'%':'성과 기록 미확인';}
+ if(rec)rec.textContent=r.ai_shadow_status==='RECORDED'?'AI PRO 연구일 '+r.ai_shadow_day+' · 후보 '+r.ai_shadow_chosen_count+'/'+r.ai_shadow_base_count+'건 · '+(r.ai_shadow_mode==='LEARNED_FILTER'?'ML 필터':'기존 전략 유지')+' · 추천 순위 미반영':'신규 학습 결과 미확인 · 기존 추천 유지';
  if(shadow){const t=r.ai_shadow_tracking;shadow.textContent=r.ai_shadow_status==='RECORDED'?'최근 연구 기준일 '+r.ai_shadow_day+' · '+(r.ai_shadow_mode==='LEARNED_FILTER'?'ML 필터':'기존 전략 유지')+' · 후보 '+r.ai_shadow_chosen_count+'/'+r.ai_shadow_base_count+'건 · 학습 '+r.ai_shadow_training_rows+'건 · 이전 기록 '+(t?.recorded_sessions??0)+'일 / 성과 확정 '+(t?.mature_sessions??0)+'일 · 미래 독립검증 아님':'신규 자료 학습 기록 '+(r.ai_shadow_status==='NOT_RECORDED'?'아직 없음':'미확인');}
 }
 function headers(){const h={};try{const t=sessionStorage.getItem('nova3-token');if(t)h.Authorization='Bearer '+t;}catch{}return h;}
@@ -70,6 +71,7 @@ async function load(force=false){
  })();return pending;
 }
 window.NOVAEnergyHistory={load,loaded:()=>rows!==null,proLoaded:()=>proRows!==null,aiLoaded:()=>aiRows!==null,aiMode:(...args)=>aiMode(aiRows,...args),matchPro:(symbol,stamp,partial,displayOnly)=>matches(proRows,symbol,stamp,partial,displayOnly),match:(symbol,stamp,partial,displayOnly)=>matches(rows,symbol,stamp,partial,displayOnly),count:symbol=>rows?rows.filter(r=>r.symbol===symbol).length:null};
+$('aiProRecommendLoad')?.addEventListener('click',()=>void load(true));
 button?.addEventListener('click',()=>void load(true));code?.addEventListener('input',show);
 document.getElementById('energyChartOverlay')?.addEventListener('change',()=>window.NOVACandles?.render());
 })();
