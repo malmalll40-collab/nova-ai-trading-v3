@@ -3,6 +3,9 @@ on:
   pull_request:
     branches: [main]
     paths: ['.github/workflows/nova-historical-collector.yml', 'research_energy_pro/collection_window.py', 'integration_checks/collection_window_postgres.py']
+  push:
+    branches: [main]
+    paths: ['.github/workflows/nova-historical-collector.yml']
   schedule:
     - cron: '15 11 * * 1-5'
     - cron: '15 23 * * 1-5'
@@ -67,7 +70,7 @@ jobs:
       - run: python3 -m venv .nova-venv && .nova-venv/bin/python -m pip install 'psycopg[binary]>=3,<4'
       - run: PYTHONPATH=.:pinned-collector .nova-venv/bin/python integration_checks/collection_window_postgres.py
   runtime:
-    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.event_name == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: nova-collection
@@ -124,12 +127,13 @@ jobs:
               raise SystemExit(1) from None
           PY
       - name: Collect only authorized completed session
-        if: github.event_name == 'schedule' || inputs.mode == 'collect'
+        if: github.event_name == 'schedule' || inputs.mode == 'collect' || github.event_name == 'push'
         env:
           NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
           NOVA_KRX_AUTH_KEY: ${{ secrets.NOVA_KRX_AUTH_KEY }}
           NOVA_VOLUME_COLLECTION_ENABLED: ${{ vars.NOVA_VOLUME_COLLECTION_ENABLED }}
           NOVA_COLLECTION_SCHEDULE: ${{ github.event.schedule }}
+          NOVA_COLLECTION_ONE_OFF_DAY: ${{ github.event_name == 'push' && '2026-12-02' || '' }}
           # Expected sessions inferred from KRX published rules and year-end notice.
           # Not a full independently authenticated calendar; historical staging only.
           NOVA_VOLUME_SESSION_DATES: '["2026-11-30","2026-12-01","2026-12-02","2026-12-03","2026-12-04","2026-12-07","2026-12-08","2026-12-09","2026-12-10","2026-12-11","2026-12-14","2026-12-15","2026-12-16","2026-12-17","2026-12-18","2026-12-21","2026-12-22","2026-12-23","2026-12-24","2026-12-28","2026-12-29","2026-12-30"]'

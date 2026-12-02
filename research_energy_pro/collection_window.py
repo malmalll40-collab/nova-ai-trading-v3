@@ -7,6 +7,11 @@ from datetime import date, datetime, timedelta, timezone
 KST = timezone(timedelta(hours=9))
 COOLDOWN = timedelta(hours=2)
 MAX_ATTEMPTS = 2
+ONE_OFF_DAY = "2026-12-02"
+
+def one_off_allowed(now,day):
+    now=now.astimezone(KST)
+    return day==ONE_OFF_DAY and now.date().isoformat()==day and (now.hour,now.minute)>=(20,15)
 
 def session(now, days):
     if now.tzinfo is None:
@@ -39,7 +44,7 @@ def retry_number(rows,now):
         return None
     return len(rows)+1
 
-def run(db,day,days,key,collect,verify,pending_type,Jsonb,clock_reader=None):
+def run(db,day,days,key,collect,verify,pending_type,Jsonb,clock_reader=None,first_only=False):
     def check(c):
         if c.execute("SELECT current_database(),current_user").fetchone()!=("nova_research","nova_volume_collector"):
             raise ValueError("restricted identity required")
@@ -48,12 +53,14 @@ def run(db,day,days,key,collect,verify,pending_type,Jsonb,clock_reader=None):
         check(c)
         c.execute("SELECT pg_advisory_xact_lock(hashtext(%s))",("nova-volume-window:"+day,))
         now=c.execute("SELECT clock_timestamp()").fetchone()[0] if clock_reader is None else clock_reader(c)
-        if session(now,days)!=day:
+        if session(now,days)!=day or (first_only and not one_off_allowed(now,day)):
             return dict(status="WINDOW_EXPIRED")
         old=c.execute("SELECT digest FROM nova_volume_stage.snapshot WHERE day=%s",(day,)).fetchone()
         if old:
             return dict(status="EXISTING_SNAPSHOT_READBACK_OK",**verify(c,day,old[0]))
         rows=c.execute("SELECT attempt_no,state,finished_at FROM nova_volume_stage.window_attempt WHERE day=%s ORDER BY attempt_no",(day,)).fetchall()
+        if first_only and rows:
+            return dict(status="FIRST_ATTEMPT_ALREADY_RECORDED")
         n=retry_number(rows,now)
         if n is None:
             return dict(status="RETRY_BLOCKED")
@@ -120,6 +127,9 @@ def execute(env):
     day=session(now,days)
     if day is None:
         return dict(status="OUTSIDE_WINDOW_OR_SESSION")
+    explicit=env.get("NOVA_COLLECTION_ONE_OFF_DAY","")
+    if explicit and (schedule or explicit!=day or not one_off_allowed(now,explicit)):
+        return dict(status="ONE_OFF_WINDOW_EXPIRED")
     key=env.get("NOVA_KRX_AUTH_KEY")
     dsn=env.get("NOVA_VOLUME_RESEARCH_DSN")
     if not key or not dsn:
@@ -134,7 +144,7 @@ def execute(env):
         or not p.get("host","").endswith(".neon.tech") or "," in p.get("host","")
         or p.get("hostaddr") or p.get("sslmode") not in ("require","verify-ca","verify-full")):
         raise ValueError("restricted TLS DSN required")
-    result=run(lambda:connect(dsn,connect_timeout=10),day,days,key,collect,verify,PublicationPending,Jsonb)
+    result=run(lambda:connect(dsn,connect_timeout=10),day,days,key,collect,verify,PublicationPending,Jsonb,first_only=bool(explicit))
     return dict(day=day,**result)
 
 def self_test():
@@ -161,6 +171,10 @@ def self_test():
     assert not scheduled_slot(datetime(2026,12,2,20,0,tzinfo=KST),"15 23 * * 1-5")
     assert not scheduled_slot(datetime(2026,12,2,8,14,tzinfo=KST),"15 23 * * 1-5")
     assert not scheduled_slot(datetime(2026,12,6,9,0,tzinfo=KST),"15 23 * * 1-5")
+    assert one_off_allowed(datetime(2026,12,2,20,15,tzinfo=KST),ONE_OFF_DAY)
+    assert not one_off_allowed(datetime(2026,12,2,20,14,tzinfo=KST),ONE_OFF_DAY)
+    assert not one_off_allowed(datetime(2026,12,3,0,0,tzinfo=KST),ONE_OFF_DAY)
+    assert not one_off_allowed(datetime(2026,12,3,20,15,tzinfo=KST),"2026-12-03")
     assert execute({})["status"]=="DISABLED"
     print("Synthetic time-window, delayed schedule, retry and activation cases passed; no remote IO")
 
