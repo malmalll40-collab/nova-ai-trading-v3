@@ -1,6 +1,6 @@
 """One-off, late historical input recovery for 2026-12-01, never a signal.
 Requires separate durable claim and exact original failed-window evidence.
-No scheduled call, no draft writes, no protocol activation.
+No recurring scheduled call, no draft writes, no protocol activation.
 """
 import os,json,argparse
 from datetime import datetime,timedelta
@@ -12,7 +12,8 @@ ORIGINAL_CLAIM=datetime.fromisoformat("2026-12-01T11:21:20.403213+00:00")
 EXPECTED=[(1,"PUBLICATION_PENDING",datetime.fromisoformat("2026-12-01T11:21:22.379967+00:00")),
           (2,"PUBLICATION_PENDING",datetime.fromisoformat("2026-12-01T13:29:13.288956+00:00"))]
 START=datetime(2026,12,2,8,5,tzinfo=KST)
-END=datetime(2026,12,2,18,0,tzinfo=KST)
+# Explicitly requested Dec 2 evening historical recovery; no formal deadline change.
+END=datetime(2026,12,3,0,0,tzinfo=KST)
 
 def dispatch_preflight(now,reviewed_run,repo,ref):
     if repo!="malmalll40-collab/nova-ai-trading-v3" or ref!="refs/heads/main":
@@ -78,6 +79,8 @@ def execute(env):
 
 def self_test():
     assert eligible(START,ORIGINAL_CLAIM,EXPECTED,False)
+    assert eligible(datetime(2026,12,2,18,34,tzinfo=KST),ORIGINAL_CLAIM,EXPECTED,False)
+    assert not eligible(datetime(2026,12,3,0,0,tzinfo=KST),ORIGINAL_CLAIM,EXPECTED,False)
     for now in (START-timedelta(seconds=1),END):
         assert not eligible(now,ORIGINAL_CLAIM,EXPECTED,False)
     assert not eligible(START,ORIGINAL_CLAIM,EXPECTED,True)
