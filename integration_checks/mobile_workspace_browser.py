@@ -3,7 +3,7 @@ import json
 import os
 import sys
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from playwright.sync_api import sync_playwright, expect
 
@@ -111,6 +111,12 @@ def research_and_settings(page):
 
 
 def demo_chart(page, output):
+    chart_requests = []
+    def record_chart(request):
+        endpoint = urlparse(request.url)
+        if endpoint.path.startswith('/api/chart/'):
+            chart_requests.append((endpoint.path, parse_qs(endpoint.query)))
+    page.on('request', record_chart)
     open_view(page, 'home')
     page.locator('[data-focus-symbol]').first.click()
     expect(page.locator('#symbolInput')).to_be_focused()
@@ -119,6 +125,18 @@ def demo_chart(page, output):
     page.locator('#saveSettings').click()
     expect(page.locator('#demoWarning')).to_be_visible(timeout=35000)
     expect(page.locator('#candleCanvas')).to_be_visible()
+    expect(page.locator('#candleProvider')).to_be_disabled()
+    expect(page.locator('#candleProvider')).to_have_value('analysis')
+    expect(page.locator('#candleLiveStatus')).to_contain_text('가상 시세')
+    for period, label in [('1d','일봉'),('1w','주봉'),('1mo','월봉'),('1y','연봉'),('analysis','분석봉'),('1d','일봉')]:
+        page.locator('#candleTimeframe').select_option(period)
+        expect(page.locator('#chartEnd')).to_contain_text(label,timeout=15000)
+        expect(page.locator('#candleDetails')).to_contain_text('거래량')
+    requested_periods = {query['timeframe'][0] for path,query in chart_requests
+                         if path == '/api/chart/history' and query.get('source') == ['demo']}
+    assert requested_periods == {'1d','1w','1mo','1y'}, chart_requests
+    assert all(path not in ('/api/chart/live', '/api/chart/analysis-live')
+               and query.get('source') != ['kis'] for path,query in chart_requests), chart_requests
     page.locator('#showHistoricalDate').click()
     expect(page.locator('#historicalDateTitle')).to_be_focused()
     for selector in ('#candleDateGo','#candleDateAsOf','#candleDateLatest'):
@@ -128,8 +146,8 @@ def demo_chart(page, output):
     page.locator('#chartExpand').click()
     expect(page.locator('#chartExpand')).to_have_attribute('aria-expanded', 'false')
     if output:
-        page.locator('#chartPanel').scroll_into_view_if_needed()
-        page.evaluate("document.querySelector('#chartPanel').scrollIntoView()")
+        heading = page.locator('#chartPanel .section-title-row').first
+        heading.evaluate("node => node.scrollIntoView({block:'start', behavior:'instant'})")
         page.screenshot(path=str(output/'local-demo-chart.png'))
     open_view(page,'backtest')
     expect(page.locator('#directionAccuracy')).to_be_visible()
@@ -143,15 +161,20 @@ def main():
     output = Path(sys.argv[2]) if len(sys.argv) > 2 else None
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=os.getenv('NOVA_TEST_CHROMIUM'))
-        page = browser.new_page(locale='ko-KR', timezone_id='Asia/Seoul', has_touch=True,
-                                service_workers='block', reduced_motion='reduce')
+        mobile = dict(locale='ko-KR', timezone_id='Asia/Seoul', has_touch=True,
+                      viewport={'width':384,'height':832}, service_workers='block', reduced_motion='reduce')
         errors = []
+        demo = browser.new_page(**mobile)
+        demo.on('pageerror', lambda exc: errors.append(str(exc)))
+        demo.goto(url, wait_until='domcontentloaded')
+        demo_chart(demo, output)
+        demo.close()
+        page = browser.new_page(**mobile)
         page.on('pageerror', lambda exc: errors.append(str(exc)))
         page.goto(url, wait_until='domcontentloaded')
         responsive_routes(page)
         independent_searches(page)
         research_and_settings(page)
-        demo_chart(page, output)
         assert not errors, errors
         browser.close()
     print(json.dumps({'route_viewports':54,'independent_profiles':2,'report_picker':'all reports',
