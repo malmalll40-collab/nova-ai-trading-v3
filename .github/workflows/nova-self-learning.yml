@@ -1,0 +1,55 @@
+name: NOVA self-learning research (read only)
+on:
+  pull_request:
+    branches: [main]
+    paths: ['research_energy_pro/self_learning.py', '.github/workflows/nova-self-learning.yml']
+  push:
+    branches: [main]
+    paths: ['.github/workflows/nova-self-learning.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nova-self-learning-${{ github.event_name == 'pull_request' && github.run_id || 'runtime' }}
+  cancel-in-progress: false
+jobs:
+  synthetic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: python -m pip install 'numpy==2.3.5' 'pandas==2.2.3' 'psycopg[binary]>=3,<4' 'scikit-learn==1.7.2' 'lightgbm==4.6.0' 'xgboost==3.0.5'
+      - run: python -m research_energy_pro.self_learning --self-test
+  historical:
+    needs: synthetic
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: nova-collection
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: python -m pip install 'numpy==2.3.5' 'pandas==2.2.3' 'psycopg[binary]>=3,<4' 'scikit-learn==1.7.2' 'lightgbm==4.6.0' 'xgboost==3.0.5'
+      - name: Read-only verified archive and expanding-window research
+        env:
+          NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
+          OMP_NUM_THREADS: '1'
+          OPENBLAS_NUM_THREADS: '1'
+          MKL_NUM_THREADS: '1'
+        run: python -m research_energy_pro.self_learning
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: self-learning-research-report-${{ github.run_id }}
+          path: self-learning-report.json
+          if-no-files-found: error
+          retention-days: 90
