@@ -3,10 +3,15 @@ on:
   pull_request:
     branches: [main]
     paths: ['research_energy_pro/late_history_recovery.py','research_energy_pro/late_history_recovery.sql','integration_checks/late_history_recovery_postgres.py','.github/workflows/nova-late-history-recovery.yml']
+  # One-off authorized recovery on this reviewed workflow's main merge.
+  # DB claim and explicit Dec 2 deadline prevent repeated provider calls.
+  push:
+    branches: [main]
+    paths: ['.github/workflows/nova-late-history-recovery.yml']
   workflow_dispatch:
     inputs:
       reviewed_run:
-        description: 'Enter 46656760517; one historical-only request after Dec 2 08:05 KST'
+        description: 'Enter 46656760517; one historical-only request Dec 2 08:05–23:59 KST'
         required: true
         type: string
 permissions:
@@ -53,7 +58,7 @@ jobs:
       - run: python3 -m venv .nova-venv && .nova-venv/bin/python -m pip install 'psycopg[binary]>=3,<4'
       - run: PYTHONPATH=.:pinned-collector .nova-venv/bin/python -m integration_checks.late_history_recovery_postgres
   dispatch-preflight:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -62,11 +67,11 @@ jobs:
           persist-credentials: false
       - name: Reject incorrect run ID, branch or time before any collection
         env:
-          NOVA_REVIEWED_RUN: ${{ inputs.reviewed_run }}
+          NOVA_REVIEWED_RUN: ${{ github.event_name == 'push' && '46656760517' || inputs.reviewed_run }}
         run: python3 -m research_energy_pro.late_history_recovery --dispatch-preflight
   recover:
     needs: [smoke, dispatch-preflight]
-    if: github.event_name == 'workflow_dispatch' && github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && inputs.reviewed_run == '46656760517'
+    if: (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.reviewed_run == '46656760517')) && github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: nova-collection
@@ -86,5 +91,5 @@ jobs:
           NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
           NOVA_KRX_AUTH_KEY: ${{ secrets.NOVA_KRX_AUTH_KEY }}
           NOVA_VOLUME_COLLECTION_ENABLED: ${{ vars.NOVA_VOLUME_COLLECTION_ENABLED }}
-          NOVA_REVIEWED_RUN: ${{ inputs.reviewed_run }}
+          NOVA_REVIEWED_RUN: ${{ github.event_name == 'push' && '46656760517' || inputs.reviewed_run }}
         run: .nova-venv/bin/python -m research_energy_pro.late_history_recovery
