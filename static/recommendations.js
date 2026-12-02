@@ -21,10 +21,10 @@
     const icon=$('recommendScanIcon'),count=$('recommendScanCount'),bar=$('recommendProgressTrack'),fill=$('recommendProgressFill'),button=$('recommendScan');
     if(!panel||!label||!detail||!icon||!count||!bar||!fill||!button)return;
     const running=kind==='running',finished=kind==='complete';
-    const phase=running?(progress?.phase==='deep'?'deep':'provider'):'none';
+    const phase=running?(progress?.phase==='deep'?'deep':progress?.phase==='sync'?'sync':'provider'):'none';
     const done=Math.max(0,Number(progress?.done)||0),total=Number(progress?.total)||0;
     const hasRealProgress=running&&phase==='deep'&&total>0;
-    panel.dataset.state=kind;panel.dataset.phase=hasRealProgress?'deep':running?'provider':'none';
+    panel.dataset.state=kind;panel.dataset.phase=running?phase:'none';
     const names={idle:'검색 대기',running:'검색 진행 중',complete:'검색 완료',failed:'검색 실패',interrupted:'이전 검색 완료 미확인',unavailable:'검색 상태 확인 불가'};
     label.textContent=names[kind]||names.idle;
     icon.textContent=running?'↻':finished?'✓':kind==='failed'||kind==='interrupted'||kind==='unavailable'?'!':'○';
@@ -40,7 +40,7 @@
     }
     button.disabled=running||kind==='unavailable';
     button.setAttribute('aria-busy',String(running));
-    button.textContent=running?(hasRealProgress?`↻ 심층 분석 중 · ${Math.min(done,total)}/${total}`:'↻ 시장자료 검색 중…'):'⌕ 전체 시장 검색 시작';
+    button.textContent=running?(hasRealProgress?`↻ 심층 분석 중 · ${Math.min(done,total)}/${total}`:phase==='sync'?'↻ 연구자료 최신화 중…':'↻ 시장자료 검색 중…'):'⌕ 전체 시장 검색 시작';
   }
   function cell(title,value){const card=document.createElement('div');card.className='recommend-stat';const l=document.createElement('span');l.textContent=title;const v=document.createElement('strong');v.textContent=String(value);card.append(l,v);return card;}
   function render(res){
@@ -168,6 +168,11 @@
 
   const prefix=p=>p==='full'?'recommend':'pattern';
   const options=p=>({market:$(prefix(p)+'Market')?.value||'all',source:$(prefix(p)+'Source')?.value||'auto',depth:Number($(prefix(p)+'Depth')?.value||48),profile:p});
+  function syncMessage(info){
+    if(!info||info.status==='DISABLED')return '';
+    const labels={EXISTING_SNAPSHOT_READBACK_OK:'연구자료 최신화 확인',HISTORICAL_STAGE_COMMIT_READBACK_OK:'연구자료 신규 수집·저장 검증 완료',PUBLICATION_PENDING:'KRX 연구자료 미공개',RETRY_BLOCKED:'기존 수집 진행 또는 재시도 제한',LEGACY_CLAIM_REQUIRES_REVIEW:'기존 수집 이력 확인 필요',NOT_CONFIGURED:'연구자료 연결 설정 필요',CONFIGURATION_REJECTED:'연구자료 연결 검증 실패',CALENDAR_UNVERIFIED:'연구자료 거래일 확인 필요',OUTSIDE_COLLECTION_WINDOW:'연구자료 수집 가능 시간 외',WINDOW_EXPIRED:'연구자료 수집 시간 종료',BLOCKED_OR_UNCERTAIN:'연구자료 확인 미완료',UNCERTAIN:'연구자료 수집 확인 필요'};
+    return ' · '+(labels[info.status]||'연구자료 상태 미확인')+(info.day?' '+info.day:'')+(info.latest_day&&info.latest_day!==info.day?' (최근 저장 '+info.latest_day+')':'')+' · 추천 기준일은 별도';
+  }
   function applyState(p,d){
     const lost=reconcile(p,d);
     jobs[p]=d;
@@ -175,7 +180,7 @@
     const pre=prefix(p), active=activeStates.includes(d.status), other=d.active_profile&&d.active_profile!==p;
     const o=options(p),ready=o.source==='fsc'?d.fsc_configured:o.source==='krx'?d.krx_configured:d.fsc_configured||d.krx_configured;
     const elapsed=Number.isFinite(d.result?.elapsed_seconds)?' · '+d.result.elapsed_seconds+'초':'';
-    const msg=({queued:'독립 검색 대기 · 앞선 검색 완료 후 자동 시작',cancelling:'취소 처리 중',cancelled:'검색 취소 완료 · 미완료 결과 제외',finalizing:'최종 결과 저장 중',failed:d.error?.message||'검색 실패',complete:'검색 완료'+elapsed,idle:'검색 대기'})[d.status]||d.progress?.message||'검색 중';
+    const msg=({queued:'독립 검색 대기 · 앞선 검색 완료 후 자동 시작',cancelling:'취소 처리 중',cancelled:'검색 취소 완료 · 미완료 결과 제외',finalizing:'최종 결과 저장 중',failed:d.error?.message||'검색 실패',complete:'검색 완료'+elapsed+syncMessage(d.result?.research_sync),idle:'검색 대기'})[d.status]||d.progress?.message||'검색 중';
     const wait=(lost?' · 이전 검색의 완료 여부 미확인(서버 재시작 또는 작업 변경). 필요하면 다시 검색하세요.':'')+(other&&!active?' · 다른 검색 실행 중에도 독립 요청 가능':'');
     if(p==='full'){setSearchState(active?'running':d.status==='complete'?'complete':d.status==='failed'?'failed':'idle',{message:msg+wait,progress:d.progress,interrupted:lost});status(msg+wait,lost);}
     else if($('patternStatus'))$('patternStatus').textContent=(active&&d.status==='running'?'검색 진행 중 · '+msg:msg)+wait;
