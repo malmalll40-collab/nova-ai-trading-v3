@@ -138,7 +138,7 @@ def walk(pool,labels,days,selected,ctx,markets,*,fit=fits,start=START,step=STEP)
                 formal_receipt=False,orders_enabled=False,strategy_adoption="HOLD",
                 note="Expanding training, strict fifth-close embargo, fixed models and thresholds, no live selection. Feature importance is model-specific not causal. Same two-slot opportunity denominator, not portfolio return.")
 
-def run(dsn):
+def run(dsn,private_trace=None):
     from research_energy_pro.historical_replay import load,top_pools,selections,PARITY,LANES
     raw,ix,days=load(dsn)
     top,eligible=top_pools(raw,ix,days)
@@ -154,7 +154,7 @@ def run(dsn):
     from research_energy_pro.hybrid_learning import compare as hybrid_compare
     hybrid=hybrid_compare(pool,labels,eval_days,selected,ctx,markets,features=FEATURES,fit=fits,ready=training_ready,start=START,step=STEP,horizon=H)
     from research_energy_pro.nested_learning import run as nested_run, explain
-    nested=nested_run(pool,labels,eval_days,selected,ctx,markets,features=FEATURES,fit=fits,ready=training_ready,start=START,step=STEP,horizon=H,explain_fn=lambda t,q:explain(t,q,FEATURES,model))
+    nested=nested_run(pool,labels,eval_days,selected,ctx,markets,features=FEATURES,fit=fits,ready=training_ready,start=START,step=STEP,horizon=H,explain_fn=lambda t,q:explain(t,q,FEATURES,model),private_trace=private_trace)
     return dict(report,parity=actual,archive_cutoff=days[-1],data_scope="REVIEWED_FIXED_ARCHIVE",hybrid_veto=hybrid,nested_v3=nested)
 
 def self_test():
@@ -185,10 +185,15 @@ def self_test():
     print("SELF_LEARNING_SYNTHETIC_OK; real model fits, strict embargo, no adoption")
 
 def main():
-    a=argparse.ArgumentParser();a.add_argument("--self-test",action="store_true");a.add_argument("--output",default="self-learning-report.json");args=a.parse_args()
+    a=argparse.ArgumentParser();a.add_argument("--self-test",action="store_true");a.add_argument("--publish-private-history",action="store_true");a.add_argument("--output",default="self-learning-report.json");args=a.parse_args()
     if args.self_test:self_test();return
     try:
-        r=run(os.environ["NOVA_VOLUME_RESEARCH_DSN"])
+        dsn=os.environ["NOVA_VOLUME_RESEARCH_DSN"]
+        trace=[] if args.publish_private_history else None
+        r=run(dsn,trace)
+        if args.publish_private_history:
+            from research_energy_pro.parallel_registry import publish_history
+            publish_history(dsn,r,trace)
         body=json.dumps(r,sort_keys=True,allow_nan=False)
         Path(args.output).write_text(body,encoding="utf-8")
         print(json.dumps(dict(r,report_sha256=hashlib.sha256(body.encode()).hexdigest()),allow_nan=False))
