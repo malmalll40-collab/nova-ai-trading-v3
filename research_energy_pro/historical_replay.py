@@ -12,6 +12,7 @@ from research_energy_pro.adaptive import replay,score,LANES,H,FEE
 from research_energy_pro.tiered_policy import analyze as tiered_analysis
 from research_energy_pro.robustness import report as robustness_report
 from research_energy_pro.rank_regime_report import report as rank_regime_report
+from research_energy_pro.filter_policy_report import report as filter_policy_report
 
 CUTOFF="20261127"
 PARITY=dict(raw_rows=2001160,sessions=731,eligible=1015062,top300=176100,atr=493,energy=178,pro=90,exploratory_pair=53,missing_pro_features=0)
@@ -108,7 +109,7 @@ def run(dsn):
     report=summarize(s,eval_days,bars,ctx)
     wanted={(d,c) for d in eval_days for lane in LANES for c in s[d][lane]}
     market_map={(r.BAS_DD,r.ISU_CD):r.market for r in raw[raw.ISU_CD.isin({c for _,c in wanted})][["BAS_DD","ISU_CD","market"]].itertuples(index=False) if (r.BAS_DD,r.ISU_CD) in wanted}
-    return dict(status="HISTORICAL_REPLAY_ONLY",parity=actual,robustness=robustness_report(s,eval_days,bars,ctx),rank_regime=rank_regime_report(s,eval_days,bars,ctx,market_map),**report)
+    return dict(status="HISTORICAL_REPLAY_ONLY",parity=actual,robustness=robustness_report(s,eval_days,bars,ctx),rank_regime=rank_regime_report(s,eval_days,bars,ctx,market_map),filter_factorial=filter_policy_report(s,eval_days,bars,ctx,market_map),**report)
 
 def self_test():
     from datetime import timedelta

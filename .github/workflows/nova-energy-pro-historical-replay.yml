@@ -4,6 +4,9 @@ on:
     branches: [main]
     paths: ['research_energy_pro/**', '.github/workflows/nova-energy-pro-historical-replay.yml']
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/nova-energy-pro-historical-replay.yml']
 permissions:
   contents: read
 concurrency:
@@ -25,8 +28,9 @@ jobs:
       - run: python -m research_energy_pro.historical_replay --self-test
       - run: python -m research_energy_pro.tiered_policy
       - run: python -m research_energy_pro.robustness
+      - run: python -m research_energy_pro.filter_policy_report
   replay:
-    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     environment: nova-collection
@@ -42,6 +46,7 @@ jobs:
       - run: python -m research_energy_pro.historical_replay --self-test
       - run: python -m research_energy_pro.tiered_policy
       - run: python -m research_energy_pro.robustness
+      - run: python -m research_energy_pro.filter_policy_report
       - name: Reconstruct frozen signals and compare historical hybrid outcomes
         env:
           NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
