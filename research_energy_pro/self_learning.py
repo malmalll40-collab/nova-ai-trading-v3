@@ -151,7 +151,9 @@ def run(dsn):
     ctx={d:contexts(ix,days,d) for d in eval_days}
     pool,labels,markets=prepare(raw,top[top.day.isin(eval_days)],days,selected,ctx)
     report=walk(pool,labels,eval_days,selected,ctx,markets)
-    return dict(report,parity=actual,archive_cutoff=days[-1],data_scope="REVIEWED_FIXED_ARCHIVE")
+    from research_energy_pro.hybrid_learning import compare as hybrid_compare
+    hybrid=hybrid_compare(pool,labels,eval_days,selected,ctx,markets,features=FEATURES,fit=fits,ready=training_ready,start=START,step=STEP,horizon=H)
+    return dict(report,parity=actual,archive_cutoff=days[-1],data_scope="REVIEWED_FIXED_ARCHIVE",hybrid_veto=hybrid)
 
 def self_test():
     ds=[(date(2025,1,1)+timedelta(days=i)).strftime("%Y%m%d") for i in range(26)]
