@@ -188,3 +188,13 @@ console.log('Archive replay, auto ATR and fixed date markers passed');
  const sample=[{day:'20250529',symbol:'000660.KS',mode:'BASELINE_FALLBACK'},{day:'20250526',symbol:'000660.KS',mode:'BASELINE_FALLBACK'},{day:'20250602',symbol:'005930.KS',mode:'LEARNED_FILTER'}];
  const r=symbolRecords(sample,'000660.KS');assert.equal(r.length,2);assert.equal(signalTarget(r,'20261202','previous'),'20250529');assert.equal(signalTarget(r,'20250526','next'),'20250529');assert.equal(signalTarget(r,'20250526','previous'),null);assert.equal(signalTarget(r,'20250529','latest'),'20250529');assert.equal(symbolRecords(null,'000660.KS'),null);assert.deepEqual(symbolRecords(sample,'000001.KS'),[]);assert.equal(signalTarget([], '20261202','latest'),null);
 }
+
+// Frequently used historical date controls must not be inside a collapsed details element.
+{
+ const html=require('node:fs').readFileSync('static/index.html','utf8');
+ const section=html.match(/<section class="chart-date-fold"[^>]*>([\s\S]*?)<\/section>/);
+ assert.ok(section,'Always-visible date section missing');
+ for(const id of ['candleDateJump','candleDateSpan','candleDateGo','candleDateAsOf','candleDateLatest'])assert.ok(section[1].includes('id="'+id+'"'),id);
+ assert.ok(!section[1].includes('<details'));
+ assert.ok(html.includes('id="signalExploreKind"'));
+}
