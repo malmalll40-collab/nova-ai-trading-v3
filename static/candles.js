@@ -201,8 +201,15 @@
      if(needsRetry&&serial===id&&(!liveController))scheduleLive(id);
    }
  }
+ function chartHistorySource(data,displayProvider){
+   if(data.is_demo)return 'demo';
+   return displayProvider==='kis'?'kis':data.source;
+ }
  function startLive(id){
    if(historical||datePending)return;
+   if(base?.is_demo){
+     liveStatus('가상 시세 · 실시간 연결 없음');return;
+   }
    if(!base||(timeframe==='analysis'?base.source!=='kis':provider!=='kis'&&base.source!=='kis')||window.NOVA_PREVIEW_DATA){
      liveStatus('기존 과거봉 표시 · KIS 연결을 선택하면 장중 20초 REST 갱신');return;
    }
@@ -749,10 +756,12 @@
      liveStatus('분석 완료봉 + KIS 차트 전용 추가 봉 · AI 판단은 변경하지 않음');
      setCurrent({...base,chart:Object.fromEntries(Object.entries(base.chart).map(([k,v])=>[k,Array.isArray(v)?v.slice():v])),chart_timeframe:'analysis'});
      startLive(id);
-     setStatus(`${base.mode==='스윙'?'일봉':base.mode+'봉'} · 분석 완료봉 + 차트 전용 추가 봉(금색 점선) · 실제 판단은 기존 완료봉만 사용${base.daily_integrity?.session_reconstructed?' · 최신 정규장 일봉 재구성 / 이전 봉 세션 미검증':''}${base.daily_integrity?.signal_hold?' · 최신 봉 제외: '+base.daily_integrity.reason:''}`,base.daily_integrity?.signal_hold?'error':undefined);
+     const unit=base.mode==='스윙'?'일봉':base.mode+'봉';
+     if(base.is_demo){setStatus(unit+' · 가상 분석 완료봉');return;}
+     setStatus(`${unit} · 분석 완료봉 + 차트 전용 추가 봉(금색 점선) · 실제 판단은 기존 완료봉만 사용${base.daily_integrity?.session_reconstructed?' · 최신 정규장 일봉 재구성 / 이전 봉 세션 미검증':''}${base.daily_integrity?.signal_hold?' · 최신 봉 제외: '+base.daily_integrity.reason:''}`,base.daily_integrity?.signal_hold?'error':undefined);
      return;
    }
-   const actualSource=provider==='kis'?'kis':base.source;
+   const actualSource=chartHistorySource(base,provider);
    const key=`${actualSource}/${base.symbol}/${timeframe}`;
    let data;
    if(window.NOVA_PREVIEW_DATA){data=window.NOVA_PREVIEW_LONG_CHARTS?.[timeframe];
@@ -796,6 +805,11 @@
    setStatus(`${timeframeLabel[timeframe]} ${data.chart.dates.length}개 표시 / 전체 ${data.count??data.chart.dates.length}개 · ${timeframe==='1d'?'분석용 완료봉':'기간 자료 날짜'} ${String(data.last_completed_daily||'').slice(0,10)||'미확인'}${data.partial_last?' · 차트 전용 미완성 봉 포함':''}${data.display_current_daily?.status==='PROVISIONAL'?' · KIS 원본 당일 봉(정규장 확정 전)'+(data.display_current_daily.calendar_verified===false?' · 거래일 달력 미확인':''):''} · 신호 계산과 분리${data.daily_integrity?.session_reconstructed?' · 최신 정규장 일봉 재구성 / 이전 봉 세션 미검증':''}${data.daily_integrity?.signal_hold?' · '+(data.daily_integrity.rejected_date||'최신')+' 분석용 봉 제외: '+(data.daily_integrity.reason||'검증 보류'):''}`,data.daily_integrity?.signal_hold?'error':undefined);
  }
  function draw(data){install();if(historical||datePending)leaveDateMode();byId('chartViewport')?.classList.remove('chart-expanded');const exp=byId('chartExpand');if(exp){exp.textContent='차트 크게 보기';exp.setAttribute('aria-expanded','false');}base=valid(data)?data:null;
+   const providerSelect=byId('candleProvider');
+   if(providerSelect){
+     providerSelect.disabled=base?.is_demo===true;
+     providerSelect.value=providerSelect.disabled?'analysis':provider;
+   }
    if(!base){stopLive();if(request)request.abort();serial++;blank('분석 시세가 없어서 차트를 표시하지 않습니다.');setStatus('차트 자료 없음','error');return;}
    selectPeriod(false,true);
    if(base.is_demo===false)void window.NOVAEnergyHistory?.load?.();

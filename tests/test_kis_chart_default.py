@@ -28,12 +28,13 @@ def test_browser_persistent_settings_migrate_once_and_respect_manual_choice(save
       let source=fs.readFileSync(filename,'utf8');
       const original='window.NOVACandles={draw,render,valid,selectPeriod};';
       if(!source.includes(original))throw Error('chart state test hook missing');
-      source=source.replace(original,'window.chartInit={provider,timeframe};'+original);
+      source=source.replace(original,'window.chartInit={provider,timeframe};window.chartSources=[chartHistorySource({source:"kis",is_demo:false},provider),chartHistorySource({source:"demo",is_demo:true},provider)];'+original);
       vm.runInNewContext(source,{window,localStorage});
-      process.stdout.write(JSON.stringify({initial:window.chartInit,stored:Object.fromEntries(b)}));
+      process.stdout.write(JSON.stringify({initial:window.chartInit,sources:window.chartSources,stored:Object.fromEntries(b)}));
     '''
     result=subprocess.run(['node','-e',script,json.dumps(saved),str(ASSETS/'candles.js')],capture_output=True,text=True,check=True)
     data=json.loads(result.stdout)
+    assert data['sources']==['kis','demo']
     assert data['initial']=={'provider':expected_provider,'timeframe':expected_timeframe}
     if not saved.get('nova45-kis-chart-default-v1'):
         assert data['stored']['nova45-kis-chart-default-v1']=='1'
@@ -46,7 +47,7 @@ def test_initial_kis_view_is_decoupled_from_trading_analysis():
     html=(ASSETS/'index.html').read_text(encoding='utf-8')
     assert "let provider='kis';" in js
     assert "let timeframe='1d';" in js
-    assert "const actualSource=provider==='kis'?'kis':base.source;" in js
+    assert "const actualSource=chartHistorySource(base,provider);" in js
     assert 'value="kis" selected' in html
     assert 'source:config.source' in app  # analysis mode retains separate setting
     assert 'onViewChange(view)' in app  # quote refreshed on successful manual login
