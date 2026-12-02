@@ -1,0 +1,37 @@
+name: NOVA mobile workspace
+on:
+  pull_request:
+    branches: [main]
+    paths: ['static/**', 'integration_checks/mobile_workspace_browser.py', '.github/workflows/nova-mobile-workspace.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install test dependencies
+        run: |
+          python -m pip install -r requirements.txt pytest beautifulsoup4 httpx playwright
+          python -m playwright install --with-deps chromium
+      - name: Run regression suites
+        run: |
+          python -m pytest -q
+          node --test tests/*.js tests/*.cjs
+      - name: Exercise the mobile workspace in Chromium
+        run: |
+          python -m uvicorn server:app --host 127.0.0.1 --port 8765 > "$RUNNER_TEMP/nova-web.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" || true' EXIT
+          curl --fail --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:8765/healthz --output /dev/null
+          python integration_checks/mobile_workspace_browser.py
