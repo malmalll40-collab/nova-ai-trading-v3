@@ -52,6 +52,7 @@ from chart_display import display_daily
 from trend_context import summarize_higher_trends
 from market_scanner import run_market_scan, MarketScanError, diagnose_connection, completed_dates, diagnostic_dates, diagnose_bounded
 from scan_freshness import assess_scan_sessions
+from scan_smart_sync import prepare as prepare_scan_sync, cache_allowed as scan_sync_cache_allowed
 from public_market_data import FSCStockClient
 from recommendation_backtest import run_screen_history
 from investor_flow import stock_code, get_flows, get_quote, get_intraday
@@ -1811,6 +1812,8 @@ def _scan_worker(market: str, job_id: str, provider: str, api_key: str, depth: i
             if state.get('job_id')==job_id:
                 state['progress']=p
     try:
+        sync=prepare_scan_sync(checkpoint,progress)
+        progress({'phase':'provider','done':0,'total':None,'message':'공식 추천 기준일 및 시장자료 확인 중'})
         client = FSCStockClient(api_key) if provider == 'fsc' else None
         result=run_market_scan(market=market,api_key=api_key,client=client,
                      analyze=lambda sym:_payload(sym,'스윙','kis',15),
@@ -1819,6 +1822,7 @@ def _scan_worker(market: str, job_id: str, provider: str, api_key: str, depth: i
                      pattern_only=profile=='pattern',check_cancel=checkpoint)
         checkpoint()
         result['scan_profile']=profile
+        result['research_sync']=sync
         result['elapsed_seconds']=round(time.monotonic()-started,2)
         # Store the first actually observed ranked market candidates, without
         # changing existing recommendation decisions or screen response timing.
@@ -2645,7 +2649,7 @@ def recommendations_run(request: Request, body: dict):
                                 headers={'Cache-Control':'no-store'})
         if (current=='complete' and state.get('market')==market and state.get('source')==provider and
             state.get('depth')==depth and state.get('scan_profile','full')==profile and
-            state.get('completed_monotonic') and
+            state.get('completed_monotonic') and scan_sync_cache_allowed(state.get('result')) and
             time.monotonic()-state['completed_monotonic']<20*60):
             return JSONResponse(dict(_scan_snapshot(profile),notice='20분 이내 완료한 검색 결과를 재사용합니다.'),
                                 headers={'Cache-Control':'no-store'})

@@ -44,11 +44,12 @@ def retry_number(rows,now):
         return None
     return len(rows)+1
 
-def run(db,day,days,key,collect,verify,pending_type,Jsonb,clock_reader=None,first_only=False):
+def run(db,day,days,key,collect,verify,pending_type,Jsonb,clock_reader=None,first_only=False,interactive=False):
     def check(c):
         if c.execute("SELECT current_database(),current_user").fetchone()!=("nova_research","nova_volume_collector"):
             raise ValueError("restricted identity required")
-        c.execute("SET LOCAL statement_timeout='60s'")
+        c.execute("SET LOCAL statement_timeout='15s'" if interactive else "SET LOCAL statement_timeout='60s'")
+        if interactive:c.execute("SET LOCAL lock_timeout='2s'")
     with db() as c:
         check(c)
         c.execute("SELECT pg_advisory_xact_lock(hashtext(%s))",("nova-volume-window:"+day,))
