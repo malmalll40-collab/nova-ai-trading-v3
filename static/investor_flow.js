@@ -9,7 +9,7 @@
   const auth=()=>{try{const key=sessionStorage.getItem('nova3-token');return key?{Authorization:'Bearer '+key}:{};}catch{return {};}};
   let selected='', quoteTimer=null, bars=[], quote=null, loadId=0;
   let quotePending=null, intradayPending=null, flowPending=null, cooldownUntil=0, kisUnavailable=false;
-  const flowsVisible=()=>window.NOVAConnect?.currentView()==='recommendations'&&!document.hidden;
+  const flowsVisible=()=>window.NOVAConnect?.currentView()==='recommendations'&&(window.NOVAWorkspace?.flowVisible()??true)&&!document.hidden;
   const analyzeVisible=()=>window.NOVAConnect?.currentView()==='analyze'&&!document.hidden;
   const codeOf=s=>{const m=/^(\d{6})(?:\.(?:KS|KQ))?$/i.exec(String(s||'').trim());return m?m[1]:'';};
   function setStatus(msg,warning=false){const e=$('v45Status');if(e){e.textContent=msg;e.classList.toggle('warn',warning);}}
@@ -174,10 +174,11 @@
     },20000);
   }
   function openSymbol(symbol){const code=codeOf(symbol);if(!code)return;
+    window.NOVAWorkspace?.selectScan('popularPanel',{openPopular:false,refreshFlow:false});
     $('v45Symbol').value=code;loadFlows(code);$('v45Symbol').scrollIntoView({behavior:'smooth',block:'center'});
   }
   function onViewChange(view){stopTimer();if(preview||document.hidden)return;
-    if(view==='recommendations'){
+    if(view==='recommendations'&&flowsVisible()){
       if(selected){loadQuote(selected,'recommendations');loadIntraday(selected);beginTimer();}
     }else if(view==='analyze'){
       const code=codeOf($('symbolInput')?.value);

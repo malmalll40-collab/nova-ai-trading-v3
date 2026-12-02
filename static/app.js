@@ -92,7 +92,13 @@ function setConnection(label,active=false,fail=false){
   badge.lastChild.textContent=label;
 }
 function storeConfig(){if(!PREVIEW)safeStore.set('nova3-config',config);}
-function displayMode(){document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===config.mode));}
+function displayMode(){
+  document.querySelectorAll('[data-mode]').forEach(button=>{
+    const selected=button.dataset.mode===config.mode;
+    button.classList.toggle('active',selected);
+    button.setAttribute('aria-pressed',String(selected));
+  });
+}
 function selectView(next){
   if(!['home','analyze','recommendations','backtest','research','finance','watchlist','news','guide'].includes(next))return;
   view=next;
@@ -108,10 +114,11 @@ function selectView(next){
   document.body.classList.toggle('news-open',next==='news');
   document.body.classList.toggle('recommendations-open',next==='recommendations');
   ['home','analyze','recommendations','backtest','research','finance','watchlist','news','guide'].forEach(x=>{
-    const p=$('view-'+x);p.hidden=x!==next;
-    document.querySelector(`[data-view="${x}"]`).classList.toggle('active',x===next);
+    const p=$('view-'+x);if(p)p.hidden=x!==next;
+    document.querySelector(`[data-view="${x}"]`)?.classList.toggle('active',x===next);
   });
   window.NOVAV5?.onViewChange(next);
+  window.NOVAWorkspace?.onViewChange(next,Boolean(latest));
   if(next==='home')renderHome();
   if(next==='watchlist')renderWatchlist();
   if(next==='news')window.NOVANews?.load();
@@ -122,7 +129,7 @@ function selectView(next){
   window.NOVAMonitor?.onViewChange(next);
   if(next==='finance')loadFinance();
   if((next==='backtest'||next==='research')&&latest){renderBacktest(latest);window.NOVAJournal?.render();}
-  if(next==='home'||next==='guide'||next==='recommendations'||next==='research')window.scrollTo({top:0,behavior:'instant'});
+  window.scrollTo({top:0,behavior:'instant'});
 }
 function recentStockRows(){
   const rows=safeStore.get('nova-v6-recent-symbols',[]);
@@ -157,10 +164,11 @@ async function refreshHomeMarket(){
   finally{b.disabled=false;}
 }
 window.NOVAHome={scanState:(profile,d)=>{
-  const id=profile==='full'?'v6HomeFull':'v6HomePattern',label=profile==='full'?'전체 시장':'신호패턴';
+  const id=profile==='full'?'v6HomeFull':'v6HomePattern';
+  window.NOVAWorkspace?.reportScan(profile,d);
   const state={idle:'대기',queued:'검색 대기',running:'진행 중',cancelling:'취소 중',finalizing:'결과 정리 중',cancelled:'취소',failed:'실패',complete:'완료'}[d?.status]||'확인 불가';
   const date=String(d?.result?.data_date||'');
-  setText(id,label+' · '+state+(date?' · 기준일 '+date:'')+' · 마지막 확인 '+new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'}));
+  setText(id,state+(date?' · 기준일 '+date:'')+' · 마지막 확인 '+new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'}));
 }};
 function isTicker(s){return /^\d{6}\.(KS|KQ)$/.test(s.toUpperCase());}
 function searchUI(items=[],notice=''){
@@ -185,7 +193,31 @@ function chooseStock(item,run=false){
   safeStore.set('nova3-symbol',item.symbol);
   searchUI();
   if(config.source==='demo'&&!PREVIEW){config.source='kis';$('sourceSelect').value='kis';storeConfig();}
-  if(run){selectView('analyze');analyze({jumpToChart:true});}
+  if(run)submitSelectedStock();
+}
+async function submitStockForm(){
+  if(view==='finance'||view==='news'){
+    const requestedView=view;
+    const field=$('symbolInput'), raw=field.value.trim();
+    if(!raw){field.focus();return;}
+    try{
+      const symbol=await resolveInput(raw);
+      if(view!==requestedView)return;
+      field.value=symbol;searchUI();
+    }catch(err){if(view===requestedView && $('searchSuggestions').hidden)searchUI([],err.message);return;}
+  }
+  safeStore.set('nova3-symbol',$('symbolInput').value.trim());
+  submitSelectedStock();
+}
+function submitSelectedStock(){
+  if(view==='finance'||view==='news'){
+    window.NOVAWorkspace?.onViewChange(view,Boolean(latest));
+    if(view==='finance')loadFinance();
+    else window.NOVANews?.load();
+    window.scrollTo({top:0,behavior:'instant'});
+    return;
+  }
+  selectView('analyze');analyze({jumpToChart:true});
 }
 async function lookupNames(query,signal){
   if(PREVIEW)return {results:[],warning:'체험판에서는 서버 종목명 검색을 사용할 수 없습니다.'};
@@ -253,6 +285,7 @@ async function checkAuthStatus(){
     const r=await fetch('/api/auth/status',{cache:'no-store',credentials:'same-origin'});
     if(!r.ok)throw new Error('접속 확인 실패');
     const d=await r.json();authReady=d.authenticated;
+    window.NOVAWorkspace?.needsLogin(d.token_required===true&&!d.authenticated);
     setText('authState',!d.token_required?'서버 접근 토큰 필요 없음':d.authenticated?'✓ 로그인 유지 중 · 토큰 재입력 불필요':'로그아웃 상태 · 서버 접근 토큰을 한 번 입력하세요.');
   }catch{setText('authState','서버에 연결할 수 없어 인증 상태를 확인하지 못했습니다.');}
 }
@@ -271,7 +304,16 @@ async function saveLoginAndSettings(){
     }
     config.source=$('sourceSelect').value;config.cost=Number($('costInput').value);config.auto=$('autoRefresh').checked;
     if(PREVIEW){config.source='demo';config.cost=15;config.auto=false;$('sourceSelect').value='demo';}
-    storeConfig();scheduleRefresh();$('settingsDialog').close();window.NOVAFlow?.onViewChange(view);analyze();
+    if(config.source==='demo')$('symbolInput').value='DEMO';
+    else if($('symbolInput').value==='DEMO'){
+      const saved=safeStore.get('nova3-symbol','005930.KS');
+      $('symbolInput').value=typeof saved==='string'&&isTicker(saved)?saved:'005930.KS';
+    }
+    storeConfig();scheduleRefresh();$('settingsDialog').close();
+    checkAuthStatus();
+    if(view==='recommendations')window.NOVAScanner?.load();
+    window.NOVAFlow?.onViewChange(view);
+    if(view==='analyze')analyze();
   }catch(err){setText('authState',err.message);showMessage(err.message,'error');}
   finally{btn.disabled=false;}
 }
@@ -279,6 +321,8 @@ async function logoutDevice(){
   if(PREVIEW)return;
   try{await fetch('/api/auth/logout',{method:'POST',credentials:'same-origin',cache:'no-store'});}catch{}
   safeSession.remove('nova3-token');$('tokenInput').value='';authReady=false;
+  checkAuthStatus();
+  if(view==='recommendations')window.NOVAScanner?.load();
   setText('authState','로그아웃 완료 · 다음 분석 전에 토큰을 입력하세요.');
   showMessage('이 기기에서 로그아웃했습니다.','');
 }
@@ -391,6 +435,7 @@ function renderBacktest(d){
 }
 function renderWatchlist(){
   const el=$('watchList');el.innerHTML='';
+  if($('watchFindStock'))$('watchFindStock').hidden=watchlist.length>0;
   if(!watchlist.length){el.innerHTML='<div class="watch-empty">아직 저장한 종목이 없습니다.<br>분석 화면에서 ☆ 관심 버튼을 눌러 추가하세요.</div>';return;}
   watchlist.forEach(symbol=>{
     const row=document.createElement('div');row.className='watch-item';
@@ -590,6 +635,7 @@ function renderQualityBacktest(d){
 }
 function render(d){
   latest=d;
+  window.NOVAWorkspace?.syncDataState(view,true);
   document.body.classList.remove('research-no-stock');
   $('results').hidden=['home','guide','news','recommendations'].includes(view);
   updateStockIdentity(d.is_demo?'DEMO':d.symbol);
@@ -700,12 +746,15 @@ async function analyze({jumpToChart=false}={}){
     render(data);
     // Only intentional stock lookups jump to the chart. Silent refresh never moves the page.
     if(jumpToChart){
-      requestAnimationFrame(()=>requestAnimationFrame(()=>$('chartPanel')?.scrollIntoView({behavior:'smooth',block:'start'})));
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        if(view==='analyze')$('chartPanel')?.scrollIntoView({behavior:'smooth',block:'start'});
+      }));
     }
     return data;
   }catch(err){
     if(pending!==ctrl||(ctrl.signal.aborted&&!timedOut))return;
     latest=null;
+    globalThis.NOVAWorkspace?.syncDataState(view,false);
     renderDecisionEvidence(null);
     if($('fusionPanel'))renderFusion(null);
     document.body.classList.toggle('research-no-stock',view==='research');
@@ -856,12 +905,14 @@ function init(){
   $('tokenInput').value=safeSession.get('nova3-token');
   checkAuthStatus();
   displayMode();
-  $('searchForm').addEventListener('submit',e=>{e.preventDefault();safeStore.set('nova3-symbol',$('symbolInput').value.trim());selectView('analyze');analyze({jumpToChart:true});});
+  $('searchForm').addEventListener('submit',e=>{
+    e.preventDefault();
+    submitStockForm();
+  });
   document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{config.mode=b.dataset.mode;storeConfig();displayMode();analyze();});
   document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>selectView(b.dataset.view));
   $('v6MarketRefresh')?.addEventListener('click',refreshHomeMarket);
-  document.querySelectorAll('[data-v6-recommend-target]').forEach(b=>b.addEventListener('click',()=>{const e=$(b.dataset.v6RecommendTarget);if(!e)return;if(e.tagName==='DETAILS')e.open=true;e.scrollIntoView({behavior:'smooth',block:'start'});}));
-  document.querySelectorAll('[data-research-target]').forEach(b=>b.onclick=()=>{if(view!=='research')selectView('research');$(b.dataset.researchTarget)?.scrollIntoView({behavior:'smooth',block:'start'});});
+  document.querySelectorAll('[data-research-target]').forEach(b=>b.onclick=()=>{if(view!=='research')selectView('research');window.NOVAWorkspace?.selectReport(b.dataset.researchTarget);$(b.dataset.researchTarget)?.scrollIntoView({behavior:'smooth',block:'start'});});
   document.querySelectorAll('[data-scroll-target]').forEach(b=>b.addEventListener('click',()=>{
     if(view!=='analyze')selectView('analyze');
     const target=$(b.dataset.scrollTarget);
@@ -875,10 +926,12 @@ function init(){
     if(['backtest','finance'].includes(target)&&!latest){
       selectView('analyze');showMessage('먼저 종목을 분석한 뒤 이 메뉴를 확인해 주세요.');
     }else selectView(target);
+    if(b.hasAttribute('data-focus-symbol'))window.NOVAWorkspace?.focusSymbol();
+    if(b.hasAttribute('data-open-results'))window.NOVAWorkspace?.selectScan('v6FullResults');
     window.scrollTo({top:0,behavior:'smooth'});
   });
   document.querySelectorAll('[data-guide-action="settings"]').forEach(b=>b.onclick=()=>$('settingsDialog').showModal());
-  document.querySelectorAll('[data-symbol]').forEach(b=>b.onclick=()=>{if(PREVIEW){showMessage('가상 데이터 미리보기에서는 실제 종목을 조회할 수 없습니다.','error');return;}$('symbolInput').value=b.dataset.symbol;selectedStock={name:b.textContent.trim(),symbol:b.dataset.symbol};rememberStockName(b.dataset.symbol,selectedStock.name);safeStore.set('nova3-selected-stock',selectedStock);safeStore.set('nova3-symbol',b.dataset.symbol);searchUI();if(config.source==='demo'){config.source='kis';$('sourceSelect').value='kis';}storeConfig();selectView('analyze');analyze({jumpToChart:true});});
+  document.querySelectorAll('[data-symbol]').forEach(b=>b.onclick=()=>{if(PREVIEW){showMessage('가상 데이터 미리보기에서는 실제 종목을 조회할 수 없습니다.','error');return;}$('symbolInput').value=b.dataset.symbol;selectedStock={name:b.textContent.trim(),symbol:b.dataset.symbol};rememberStockName(b.dataset.symbol,selectedStock.name);safeStore.set('nova3-selected-stock',selectedStock);safeStore.set('nova3-symbol',b.dataset.symbol);searchUI();if(config.source==='demo'){config.source='kis';$('sourceSelect').value='kis';}storeConfig();submitSelectedStock();});
   $('watchButton').onclick=()=>{
     if(!latest)return;
     if(latest.is_demo){showMessage('가상 데이터는 관심종목으로 등록할 수 없습니다.');return;}
@@ -907,6 +960,7 @@ function init(){
       try{await pendingInstall.prompt();await pendingInstall.userChoice;}catch{}
       pendingInstall=null;
     }else{
+      selectView('analyze');
       $('installGuide').open=true;
       $('installGuide').scrollIntoView({behavior:'smooth',block:'center'});
       showMessage('앱 내부 브라우저에서는 설치가 제한될 수 있습니다. 설치 안내에서 주소를 복사해 외부 Chrome/삼성 인터넷으로 접속하세요.');

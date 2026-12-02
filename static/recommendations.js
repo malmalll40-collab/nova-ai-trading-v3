@@ -208,9 +208,11 @@
           retryAt=Date.now()+1000*(Number.isFinite(seconds)&&seconds>0?Math.max(8,seconds):60);
           throw Error('상태 조회 제한 · 검색 중단 여부 미확인, 자동 재연결');
         }
+        if(r.status===401){const error=new Error('로그인 필요 · 연결 설정에서 서버 접근 토큰을 입력하세요.');error.name='LoginRequired';throw error;}
         throw Error('검색 상태 확인 실패');
       }
       const data=await r.json();
+      window.NOVAWorkspace?.needsLogin(false);
       if(!data.profiles?.full||!data.profiles?.pattern)throw Error('검색 상태 응답 확인 실패');
       const states=Object.entries(data.profiles).filter(([p])=>p==='full'||p==='pattern');
       retryAt=0;
@@ -221,12 +223,15 @@
       $('recommendResults').replaceChildren();$('patternResults')?.replaceChildren();
       jobs.full={};jobs.pattern={};
       window.NOVAHome?.scanState('full',null);window.NOVAHome?.scanState('pattern',null);
-      setSearchState('unavailable',{message:'검색 상태 확인 실패 · 작업 중단 여부 미확인 · 자동 재연결'});
+      const loginRequired=e.name==='LoginRequired';
+      if(loginRequired)window.NOVAWorkspace?.needsLogin(true);
+      const explanation=loginRequired?e.message:'검색 상태 확인 실패 · 작업 중단 여부 미확인 · 자동 재연결';
+      setSearchState('unavailable',{message:explanation});
       if(e.name==='AbortError')retryAt=Math.max(retryAt,Date.now()+POLL_MS);
       status(e.name==='AbortError'?'상태 조회 시간 초과 · 검색 중단 여부 미확인 · 자동 재연결':e.message,true);
       for(const p of ['full','pattern']){const pre=prefix(p);$(pre+'Scan').disabled=true;$(pre+'Cancel').disabled=true;}
-      if($('patternStatus'))$('patternStatus').textContent='검색 상태 확인 실패 · 작업 중단 여부 미확인 · 자동 재연결';
-      startPoll();
+      if($('patternStatus'))$('patternStatus').textContent=explanation;
+      if(loginRequired)stopPoll();else startPoll();
     }finally{deadline.close();busy=false;}
   }
   async function scan(p='full'){
