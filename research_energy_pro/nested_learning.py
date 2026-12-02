@@ -80,7 +80,7 @@ def explain(train,q,features,model_factory):
         result[target]={k:float(a) for k,a in zip(features,np.abs(v).mean(axis=0))}
     return dict(status="INNER_SHAP_AGGREGATE_ONLY",rows=len(z),mean_absolute_shap=result)
 
-def run(pool,labels,days,selected,ctx,markets,*,features,fit,ready,start,step,horizon,explain_fn=None):
+def run(pool,labels,days,selected,ctx,markets,*,features,fit,ready,start,step,horizon,explain_fn=None,private_trace=None):
     if days!=sorted(set(days)) or pool.duplicated(["day","code"]).any() or not set(pool.day)<=set(days):raise ValueError("calendar")
     daily={};folds=[]
     for i in range(start,len(days)-horizon,step):
@@ -112,6 +112,13 @@ def run(pool,labels,days,selected,ctx,markets,*,features,fit,ready,start,step,ho
         for d in outer:
             base=base_codes(d,selected,ctx,markets)
             daily[d]={}
+            if private_trace is not None:
+                for code in base["pro_first_up"]:
+                    if passes(outer_scores,d,code,policy["pro_first_up"]):
+                        market=markets[d,code]
+                        if market not in ("KOSPI","KOSDAQ"):raise ValueError("market")
+                        private_trace.append(dict(day=d,symbol=code+(".KS" if market=="KOSPI" else ".KQ"),
+                            mode="BASELINE_FALLBACK" if policy["pro_first_up"] is None else "LEARNED_FILTER"))
             for k in BASES:
                 daily[d][k]=[labels[d,c] for c in base[k]]
                 daily[d][k+"_nested"]=[labels[d,c] for c in base[k] if passes(outer_scores,d,c,policy[k])]
