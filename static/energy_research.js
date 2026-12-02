@@ -34,7 +34,19 @@ function matches(rows,symbol,stamp,partial,displayOnly){
  const day=String(stamp||'').slice(0,10).replace(/-/g,'');
  return rows.some(r=>r.symbol===symbol&&r.day===day);
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={validateReport,validatePro,matches,validateAI,aiMode};
+// null = source unavailable; [] = verified no records for this symbol.
+function symbolRecords(records,symbol){
+ if(!Array.isArray(records)||!/^\d{6}\.K[SQ]$/.test(symbol||''))return null;
+ return records.filter(r=>r.symbol===symbol).map(r=>({day:r.day,mode:r.mode||null})).sort((a,b)=>a.day.localeCompare(b.day));
+}
+function signalTarget(records,anchor,direction){
+ if(!Array.isArray(records)||!records.length)return null;
+ if(direction==='latest')return records.at(-1).day;
+ if(direction==='previous')return records.filter(r=>r.day<anchor).at(-1)?.day||null;
+ if(direction==='next')return records.find(r=>r.day>anchor)?.day||null;
+ return null;
+}
+if(typeof module!=='undefined'&&module.exports)module.exports={validateReport,validatePro,matches,validateAI,aiMode,symbolRecords,signalTarget};
 if(typeof document==='undefined')return;
 const $=id=>document.getElementById(id), status=$('energyHistoryStatus'), table=$('energyHistoryRows'), code=$('energyHistoryCode'), button=$('energyHistoryLoad');
 let rows=null,proRows=null,aiRows=null,pending=null;
@@ -50,12 +62,12 @@ function show(){
  if(!table)return;table.replaceChildren();if(!rows)return;
  const q=(code?.value||'').trim().toUpperCase();
  const selected=rows.filter(r=>!q||r.symbol.includes(q));
- const summary=document.createElement('p');summary.textContent='검색 '+selected.length+'건 / 전체 '+rows.length+'건 · PRO '+(proRows?proRows.filter(r=>!q||r.symbol.includes(q)).length+'건':'미조회')+' · 최신 연구일 2026-10-07';table.append(summary);
+ const summary=document.createElement('p');summary.textContent='검색 '+selected.length+'건 / 전체 '+rows.length+'건 · PRO '+(proRows?proRows.filter(r=>!q||r.symbol.includes(q)).length+'건':'미조회')+' · 최신 연구일 '+(rows[0]?.day||'미확인');table.append(summary);
  for(const r of selected.slice(0,40)){const p=document.createElement('p');p.textContent=r.day.slice(0,4)+'-'+r.day.slice(4,6)+'-'+r.day.slice(6,8)+' · '+r.symbol+' · 상승에너지 과거 선정일'+(matches(proRows,r.symbol,r.day,false,false)?' · PRO ★':'')+(aiMode(aiRows,r.symbol,r.day,false,false)==='LEARNED_FILTER'?' · AI PRO ★':aiMode(aiRows,r.symbol,r.day,false,false)==='BASELINE_FALLBACK'?' · AI PRO ☆ 기존 유지':'');const jump=document.createElement('button');jump.type='button';jump.className='secondary-button';jump.textContent='차트 이동';jump.addEventListener('click',()=>{document.querySelector('[data-view="analyze"]')?.click();void window.NOVACandles?.jumpDate?.(r.day.slice(0,4)+'-'+r.day.slice(4,6)+'-'+r.day.slice(6,8),r.symbol);});p.append(' ',jump);table.append(p);}
  if(selected.length>40){const p=document.createElement('p');p.textContent='최근 40건 표시 · 종목코드를 입력하면 해당 종목의 기록을 조회할 수 있습니다.';table.append(p);}
 }
 async function load(force=false){
- if(rows&&!force)return true;if(pending)return pending;
+ if(rows&&proRows&&aiRows&&!force)return true;if(pending)return pending;
  if(button)button.disabled=true;if(status)status.textContent='Neon 연구 기록 조회 중';
  const ctrl=new AbortController();const timer=setTimeout(()=>ctrl.abort(),8000);
  pending=(async()=>{
@@ -70,7 +82,7 @@ async function load(force=false){
   }finally{clearTimeout(timer);if(button)button.disabled=false;pending=null;}
  })();return pending;
 }
-window.NOVAEnergyHistory={load,loaded:()=>rows!==null,proLoaded:()=>proRows!==null,aiLoaded:()=>aiRows!==null,aiMode:(...args)=>aiMode(aiRows,...args),matchPro:(symbol,stamp,partial,displayOnly)=>matches(proRows,symbol,stamp,partial,displayOnly),match:(symbol,stamp,partial,displayOnly)=>matches(rows,symbol,stamp,partial,displayOnly),count:symbol=>rows?rows.filter(r=>r.symbol===symbol).length:null};
+window.NOVAEnergyHistory={load,loaded:()=>rows!==null,proLoaded:()=>proRows!==null,aiLoaded:()=>aiRows!==null,aiMode:(...args)=>aiMode(aiRows,...args),matchPro:(symbol,stamp,partial,displayOnly)=>matches(proRows,symbol,stamp,partial,displayOnly),match:(symbol,stamp,partial,displayOnly)=>matches(rows,symbol,stamp,partial,displayOnly),count:symbol=>rows?rows.filter(r=>r.symbol===symbol).length:null,records:(kind,symbol)=>symbolRecords(({energy:rows,pro:proRows,ai:aiRows})[kind],symbol),signalTarget};
 $('aiProRecommendLoad')?.addEventListener('click',()=>void load(true));
 button?.addEventListener('click',()=>void load(true));code?.addEventListener('input',show);
 document.getElementById('energyChartOverlay')?.addEventListener('change',()=>window.NOVACandles?.render());
