@@ -21,7 +21,8 @@ KST=ZoneInfo('Asia/Seoul')
 BASE=date(2026,11,25)
 BASE_COUNTS={'KOSPI':935,'KOSDAQ':1837}
 NS='nova_krx_daily_v1'
-MAX_DAYS=3
+RUN_BUDGET_SECONDS=420
+RUN_LOCK=601576111
 GUARD=256*1024*1024
 HEADROOM=16*1024*1024
 MAX_RAW=64*1024*1024
@@ -51,6 +52,15 @@ def slot(now):
     now=now.astimezone(KST)
     if now.time()<walltime(19):return None
     return now.date().isoformat()+('-late' if now.time()>=walltime(22) else '-early')
+
+def resume_slot(stamp, previous, identity):
+    # Fresh authenticated identity may continue only a clean, finished partial.
+    # Never retry an ambiguous dispatch or provider failure within the same slot.
+    if previous is None:return stamp
+    state,summary=previous
+    if state=='PARTIAL' and isinstance(summary,dict) and summary.get('error') is None and summary.get('missing_days'):
+        return stamp+'-resume-'+identity
+    return None
 
 def encode(payloads):
     raw=c.canonical({s:json.loads(b) for s,b in payloads.items()})
@@ -115,14 +125,20 @@ def run(dsn,key,identity,now,admit):
     days=expected_days(now.astimezone(KST).date())
     with tx(dsn) as cur:
         setup(cur)
+        cur.execute('SELECT pg_advisory_xact_lock(%s)',(RUN_LOCK,))
+        cur.execute(f"SELECT status,summary FROM {NS}.run WHERE slot=%s OR slot LIKE %s ORDER BY started_at DESC LIMIT 1",(stamp,stamp+'-resume-%'))
+        stamp=resume_slot(stamp,cur.fetchone(),identity)
+        if stamp is None:return {'state':'ALREADY_ATTEMPTED','orders_enabled':False}
         cur.execute(f"INSERT INTO {NS}.run(slot,identity,status) VALUES (%s,%s,'RUNNING') ON CONFLICT DO NOTHING",(stamp,identity))
         if cur.rowcount!=1:return {'state':'ALREADY_ATTEMPTED','orders_enabled':False}
-    added=[];error=None
+    added=[];error=None;deadline=time.monotonic()+RUN_BUDGET_SECONDS
     try:
         with tx(dsn) as cur:before,saved=status(cur,days)
         if before['unexpected_days']:raise ValueError('CALENDAR_CONFLICT')
         with requests.Session() as session:
-            for day in before['missing_days'][:MAX_DAYS]:
+            for day in before['missing_days']:
+                # No fixed session cap. Yield cleanly before the HTTP deadline.
+                if time.monotonic()>=deadline:break
                 if not admit():raise ValueError('ADMISSION_BLOCKED')
                 with tx(dsn) as cur:budget(cur,2*1024*1024)
                 prior=max((d for d in saved if d<day),default=None)
@@ -160,6 +176,7 @@ def run(dsn,key,identity,now,admit):
     return report
 
 @router.post('/scheduled')
+@router.post('/scheduled-v2')
 def scheduled(request:Request):
     from . import daily_oidc
     from forward_shadow.scheduler import admitted
