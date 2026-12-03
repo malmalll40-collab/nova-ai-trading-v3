@@ -1826,7 +1826,7 @@ def _scan_worker(market: str, job_id: str, provider: str, api_key: str, depth: i
                      analyze=lambda sym:_payload(sym,'스윙','kis',15),
                      analyze_asof=lambda sym,date:_payload(sym,'스윙','kis',15,asof_date=date,scan_profile=profile),
                      progress=progress,depth=depth,auxiliary_flow=_cached_research_flow if profile=='full' else None,
-                     pattern_only=profile=='pattern',check_cancel=checkpoint)
+                     pattern_only=profile=='pattern',check_cancel=checkpoint,current_guard=True)
         checkpoint()
         result['scan_profile']=profile
         result['research_sync']=sync
