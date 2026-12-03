@@ -3,15 +3,14 @@ on:
   pull_request:
     paths:
       - 'forward_shadow/daily_*.py'
+      - 'krx_publication.py'
       - 'forward_shadow/collector.py'
       - 'tests/test_daily_krx_archive.py'
       - '.github/workflows/daily-krx-archive.yml'
       - 'server.py'
-  push:
-    branches: [main]
-    paths: ['.github/workflows/daily-krx-archive.yml']
   schedule:
-    - cron: '10 10,13 * * *'
+    - cron: '30 23 * * 0-4'
+    - cron: '30 2 * * 1-5'
   workflow_dispatch:
 permissions:
   contents: read
@@ -44,7 +43,6 @@ jobs:
         run: |
           set -euo pipefail
           endpoint='https://nova-ai-trading-v3-mobile.onrender.com/api/research/daily-archive/scheduled-v3'
-          # A main-branch workflow change triggers catch-up after the new server is live.
           # The versioned POST-only route returns 405 to GET, unlike the old deployment.
           ready=false
           for attempt in $(seq 1 30); do
@@ -60,5 +58,5 @@ jobs:
           echo "::add-mask::$token"
           curl --silent --show-error --fail-with-body --max-time 600 \
             -X POST -H "Authorization: Bearer $token" "$endpoint" -o /tmp/nova-daily.json
-          jq '{state,latest_day,added_days,missing_days,added_stock_rows,error,provider_failure,orders_enabled}' /tmp/nova-daily.json
+          jq '{state,latest_day,added_days,missing_days,not_yet_published_days,added_stock_rows,error,provider_failure,orders_enabled}' /tmp/nova-daily.json
           jq -e '.state == "COMPLETE" or .state == "PARTIAL" or .state == "ALREADY_ATTEMPTED" or .state == "OUTSIDE_WINDOW"' /tmp/nova-daily.json >/dev/null
