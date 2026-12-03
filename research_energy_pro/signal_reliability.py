@@ -14,6 +14,11 @@ FEE=60
 GROUPS=("atr_only","energy_only","pro")
 MIN_SIGNALS=30
 MIN_DAYS=20
+SHRINK_PRIOR=30
+
+def shrink(group,pooled,n):
+    if not 0<=group<=1 or not 0<=pooled<=1 or n<MIN_SIGNALS:raise ValueError('shrink support')
+    return (n*group+SHRINK_PRIOR*pooled)/(n+SHRINK_PRIOR)
 
 def evidence(rows):
     n=len(rows)
@@ -54,7 +59,7 @@ def trace(days,rows):
     return out
 
 def evaluate(days,rows,tr,period):
-    pred=[];daily={k:[] for k in ("atr","pro","high","high_pro","rated")}
+    pred=[];daily={k:[] for k in ("atr","pro","high","high_pro","rated","pro_rejected")}
     buckets=Counter(); observed={}
     for d in period:
         by={r["code"]:r for _,r in rows[d]}
@@ -65,25 +70,38 @@ def evaluate(days,rows,tr,period):
             buckets[g]+=1
             observed.setdefault(g,[]).append((d,r))
             picks["atr"].append(r)
-            if k=="pro":picks["pro"].append(r)
+            if k=="pro":
+                picks["pro"].append(r)
+                if g!="HIGH":picks["pro_rejected"].append(r)
             if g!="UNRATED":picks["rated"].append(r)
             if g=="HIGH":
                 picks["high"].append(r)
                 if k=="pro":picks["high_pro"].append(r)
             if t["group_probability"] is not None and t["pooled_probability"] is not None:
                 y=int(r["state"]=="KNOWN" and r["clean"])
-                pred.append((t["group_probability"],t["pooled_probability"],y,r["state"]))
+                a,b=t["group_probability"],t["pooled_probability"]
+                pred.append((a,b,y,r["state"],shrink(a,b,t["prior_signals"])))
         for k,v in picks.items():daily[k].append((d,v))
     def calibration(ps):
         n=len(ps)
-        if not n:return dict(n=0,group_brier=None,pooled_brier=None,observed_clean_pct=None,group_mean_pct=None)
-        return dict(n=n,group_brier=sum((a-y)**2 for a,b,y,s in ps)/n,
-            pooled_brier=sum((b-y)**2 for a,b,y,s in ps)/n,
-            observed_clean_pct=100*sum(y for a,b,y,s in ps)/n,group_mean_pct=100*sum(a for a,b,y,s in ps)/n)
-    return dict(sessions=len(period),grades=dict(buckets),
+        if not n:return dict(n=0,group_brier=None,pooled_brier=None,observed_clean_pct=None,group_mean_pct=None,shrink_brier=None,shrink_mean_pct=None)
+        return dict(n=n,group_brier=sum((a-y)**2 for a,b,y,s,c in ps)/n,
+            pooled_brier=sum((b-y)**2 for a,b,y,s,c in ps)/n,
+            shrink_brier=sum((c-y)**2 for a,b,y,s,c in ps)/n,
+            shrink_mean_pct=100*sum(c for a,b,y,s,c in ps)/n,
+            observed_clean_pct=100*sum(y for a,b,y,s,c in ps)/n,group_mean_pct=100*sum(a for a,b,y,s,c in ps)/n)
+    m={k:score(v) for k,v in daily.items()}
+    p,kept,lost=m["pro"],m["high_pro"],m["pro_rejected"]
+    for k in ("selected","clean","adverse_conservative","unknown"):
+        if p[k]!=kept[k]+lost[k]:raise ValueError("PRO filter accounting")
+    audit=dict(retained=kept["selected"],rejected=lost["selected"],
+        clean_lost=lost["clean"],adverse_avoided=lost["adverse_conservative"],
+        clean_retained_pct=100*kept["clean"]/p["clean"] if p["clean"] else None,
+        opportunity_delta_stress_pct=kept["slot_mean_unknown_minus100_pct"]-p["slot_mean_unknown_minus100_pct"] if period else None)
+    return dict(sessions=len(period),grades=dict(buckets),pro_filter_audit=audit,
         matched_conservative_calibration=calibration(pred),
         matched_known_only_calibration=calibration([x for x in pred if x[3]=="KNOWN"]),
-        strategies={k:score(v) for k,v in daily.items()},
+        strategies=m,
         grade_diagnostics={g:score([(d,[r for dd,r in rs if dd==d]) for d in period]) for g,rs in observed.items()})
 
 def run(dsn):
@@ -106,7 +124,7 @@ def run(dsn):
     late=[d for d in ds[:-H] if d>="20260101"]
     return dict(status="SIGNAL_RELIABILITY_RESEARCH_ONLY",cutoff=CUTOFF,parity=parity,
         periods={k:evaluate(ds,rows,tr,v) for k,v in (("all",ds[:-H]),("early_purged",early),("2026_reviewed",late))},
-        thresholds=dict(min_signals=MIN_SIGNALS,min_days=MIN_DAYS,high_lower=.30,high_risk_upper=.50,moderate_mean=.30),
+        thresholds=dict(min_signals=MIN_SIGNALS,min_days=MIN_DAYS,high_lower=.30,high_risk_upper=.50,moderate_mean=.30,shrink_prior=SHRINK_PRIOR),
         horizon=H,fee_bps_per_side=FEE,independent_holdout=False,prospective_receipt=False,orders_enabled=False,live_adoption=False,
         note="Exploratory past-only disjoint-group Laplace estimate of conservative clean event, not a calibrated stock-specific probability. Wilson descriptive; overlapping outcomes not independent. Unknown counted as nonclean and adverse. Brier compared only on common rated observations. Two-slot opportunity average not portfolio return.")
 
@@ -125,6 +143,11 @@ def self_test():
     r=evaluate(ds,rows,t,ds[:-H])
     assert r["matched_conservative_calibration"]["n"]==10
     assert r["strategies"]["high"]["selected"]==10
+    assert r["pro_filter_audit"]["clean_lost"]==35
+    assert r["pro_filter_audit"]["adverse_avoided"]==0
+    assert abs(shrink(.8,.2,30)-.5)<1e-12
+    assert r["matched_conservative_calibration"]["shrink_brier"]==r["matched_conservative_calibration"]["group_brier"]
+    assert evaluate(ds,rows,t,[])["matched_conservative_calibration"]["shrink_brier"] is None
     assert not evidence([(d,dict(state="UNKNOWN")) for d in ds[:30]])["supported"]
     print("RELIABILITY_DISJOINT_EMBARGO_BRIER_SUPPORT_OK")
 
