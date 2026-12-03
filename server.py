@@ -863,49 +863,57 @@ def long_chart(request: Request, symbol: str = '005930.KS', source: str = 'kis',
             phase=('settled' if moment.hour>=18 else 'open' if schedule.get('is_open') else
                    'postclose' if schedule.get('close_kst') and moment.strftime('%H:%M')>=schedule['close_kst'] else 'preopen')
             cache_boundary=(moment.date().isoformat(),phase)
-            cached_bars = _cached(('v551-kis-native-period-df', symbol, timeframe, cache_boundary),
-                                  lambda: {'bars': fetch_kis_native_period(symbol, timeframe)}, ttl=900)
-            bars = cached_bars['bars']
-            integrity = None
-            provisional = None
-            completed_date = None
-            if timeframe == '1d':
-                # Chart-only display must not label a disputed same-day KIS
-                # close as a completed historical candle. Cross-check using
-                # the same guard as the swing signal input.
-                from data_sources import KIS
-                from daily_settlement_guard import verify_latest_kis_daily
-                moment=datetime.now(KST)
-                latest=pd.Timestamp(bars.index[-1]).date()
-                if (moment.date()-latest).days > 10:
-                    # Historical display does not require a new broker token;
-                    # the existing session-freshness gate handles old bars.
-                    api=None
-                else:
-                    key,secret=_kis_creds()
-                    api=KIS(key,secret)
-                completed,integrity=verify_latest_kis_daily(
-                    bars,api=api,code=symbol[:6],symbol=symbol,now=moment)
-                completed_date=(pd.Timestamp(completed.index[-1]).date().isoformat() if not completed.empty else None)
-                bars,provisional=display_daily(bars,completed,moment,schedule=schedule)
-            result = chart_data(bars, timeframe, symbol, source, now=moment)
-            if provisional is not None:
-                result['display_current_daily']=provisional
-                result['last_completed_daily']=completed_date
-                if provisional['status']=='PROVISIONAL':
-                    result['chart']['partial'][-1]=True
-                    result['partial_last']=True
-            if integrity is not None:
-                result['daily_integrity']=integrity
-            result['provider'] = 'KIS 기간별 시세(KRX) · 이전 봉 세션 미검증'
-            if integrity and integrity.get('session_reconstructed'):
-                result['provider'] += ' · 최신 정규장 분봉 재구성'
-            result['polling_supported'] = True
-            result['refresh_seconds'] = 20
-            result['streaming'] = False
-            result['note'] = ('최신 일봉: KIS 정규장 분봉 재구성 · 이전 봉 세션 미검증. ' if integrity and integrity.get('session_reconstructed') else '') + 'KIS REST 기간별 OHLCV(15분 이내 캐시 가능). 장중 현재 봉은 별도 20초 조회로 갱신합니다. 분석·매매신호에는 미반영됩니다.' + (' · 분석용 최신 일봉 검증 보류: '+str(integrity.get('reason')) if integrity and integrity.get('signal_hold') else '')
-            if provisional and provisional['status']=='PROVISIONAL':
-                result['note'] += ' · 당일 KIS 원본 봉은 차트 전용 미확정 OHLCV이며 정규장 확정 종가가 아닙니다.'
+            started=time.monotonic()
+            def build_chart():
+                cached_bars = _cached(('v551-kis-native-period-df', symbol, timeframe, cache_boundary),
+                                      lambda: {'bars': fetch_kis_native_period(symbol, timeframe)}, ttl=900)
+                bars = cached_bars['bars']
+                integrity = None
+                provisional = None
+                completed_date = None
+                if timeframe == '1d':
+                    # Chart-only display must not label a disputed same-day KIS
+                    # close as a completed historical candle. Cross-check using
+                    # the same guard as the swing signal input.
+                    from data_sources import KIS
+                    from daily_settlement_guard import verify_latest_kis_daily
+                    moment=datetime.now(KST)
+                    latest=pd.Timestamp(bars.index[-1]).date()
+                    if (moment.date()-latest).days > 10:
+                        # Historical display does not require a new broker token;
+                        # the existing session-freshness gate handles old bars.
+                        api=None
+                    else:
+                        key,secret=_kis_creds()
+                        api=KIS(key,secret)
+                    completed,integrity=verify_latest_kis_daily(
+                        bars,api=api,code=symbol[:6],symbol=symbol,now=moment)
+                    completed_date=(pd.Timestamp(completed.index[-1]).date().isoformat() if not completed.empty else None)
+                    bars,provisional=display_daily(bars,completed,moment,schedule=schedule)
+                result = chart_data(bars, timeframe, symbol, source, now=moment)
+                if provisional is not None:
+                    result['display_current_daily']=provisional
+                    result['last_completed_daily']=completed_date
+                    if provisional['status']=='PROVISIONAL':
+                        result['chart']['partial'][-1]=True
+                        result['partial_last']=True
+                if integrity is not None:
+                    result['daily_integrity']=integrity
+                result['provider'] = 'KIS 기간별 시세(KRX) · 이전 봉 세션 미검증'
+                if integrity and integrity.get('session_reconstructed'):
+                    result['provider'] += ' · 최신 정규장 분봉 재구성'
+                result['polling_supported'] = True
+                result['refresh_seconds'] = 20
+                result['streaming'] = False
+                result['note'] = ('최신 일봉: KIS 정규장 분봉 재구성 · 이전 봉 세션 미검증. ' if integrity and integrity.get('session_reconstructed') else '') + 'KIS REST 기간별 OHLCV(15분 이내 캐시 가능). 장중 현재 봉은 별도 20초 조회로 갱신합니다. 분석·매매신호에는 미반영됩니다.' + (' · 분석용 최신 일봉 검증 보류: '+str(integrity.get('reason')) if integrity and integrity.get('signal_hold') else '')
+                if provisional and provisional['status']=='PROVISIONAL':
+                    result['note'] += ' · 당일 KIS 원본 봉은 차트 전용 미확정 OHLCV이며 정규장 확정 종가가 아닙니다.'
+                result['chart_verified_at']=datetime.now(KST).isoformat(timespec='seconds')
+                return result
+            # Cache the display payload briefly, not a trading decision. Partition
+            # at session boundaries and retain every integrity warning.
+            result=_cached(('chart-display-v1',symbol,timeframe,cache_boundary),build_chart,ttl=12)
+            KIS_CHART_LOG.info('NOVA_CHART_LATENCY period=%s cached=%s elapsed_ms=%.1f',timeframe,result.get('cached'),(time.monotonic()-started)*1000)
             return JSONResponse(result, headers={'Cache-Control': 'no-store'})
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
@@ -1847,10 +1855,10 @@ def _scan_worker(market: str, job_id: str, provider: str, api_key: str, depth: i
             except Exception:
                 logging.getLogger('nova.autotrack').warning('Market scan evidence persistence failed')
         result['elapsed_seconds']=round(time.monotonic()-started,2)
-        logging.getLogger('uvicorn.error').info('NOVA_SCAN profile=%s depth=%s asof=%s elapsed_seconds=%.2f deep_target=%s deep_succeeded=%s deep_failed=%s strict=%s interest=%s assessment=%s exclusion_codes=%s cache=%s',
+        logging.getLogger('uvicorn.error').info('NOVA_SCAN profile=%s depth=%s asof=%s elapsed_seconds=%.2f deep_target=%s deep_succeeded=%s deep_failed=%s strict=%s interest=%s assessment=%s exclusion_codes=%s cache=%s failures=%s retry_attempts=%s retry_recovered=%s',
             profile,depth,result.get('data_date'),result['elapsed_seconds'],result.get('deep_target'),result.get('deep_succeeded'),
             result.get('deep_failed'),result.get('recommended_count'),result.get('interest_count'),
-            result.get('scan_assessment'),result.get('rejection_codes'),result.get('scan_cache_counts'))
+            result.get('scan_assessment'),result.get('rejection_codes'),result.get('scan_cache_counts'),result.get('deep_failure_categories'),result.get('deep_retry_attempts'),result.get('deep_retry_recovered'))
         with SCAN_LOCK:
             if state.get('job_id')==job_id:
                 state.update(status='complete',result=result,error=None,
