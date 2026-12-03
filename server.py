@@ -877,7 +877,6 @@ def long_chart(request: Request, symbol: str = '005930.KS', source: str = 'kis',
                     # the same guard as the swing signal input.
                     from data_sources import KIS
                     from daily_settlement_guard import verify_latest_kis_daily
-                    moment=datetime.now(KST)
                     latest=pd.Timestamp(bars.index[-1]).date()
                     if (moment.date()-latest).days > 10:
                         # Historical display does not require a new broker token;
@@ -908,12 +907,12 @@ def long_chart(request: Request, symbol: str = '005930.KS', source: str = 'kis',
                 result['note'] = ('최신 일봉: KIS 정규장 분봉 재구성 · 이전 봉 세션 미검증. ' if integrity and integrity.get('session_reconstructed') else '') + 'KIS REST 기간별 OHLCV(15분 이내 캐시 가능). 장중 현재 봉은 별도 20초 조회로 갱신합니다. 분석·매매신호에는 미반영됩니다.' + (' · 분석용 최신 일봉 검증 보류: '+str(integrity.get('reason')) if integrity and integrity.get('signal_hold') else '')
                 if provisional and provisional['status']=='PROVISIONAL':
                     result['note'] += ' · 당일 KIS 원본 봉은 차트 전용 미확정 OHLCV이며 정규장 확정 종가가 아닙니다.'
-                result['chart_verified_at']=datetime.now(KST).isoformat(timespec='seconds')
+                result['chart_processed_at']=datetime.now(KST).isoformat(timespec='seconds')
                 return result
             # Cache the display payload briefly, not a trading decision. Partition
             # at session boundaries and retain every integrity warning.
             result=_cached(('chart-display-v1',symbol,timeframe,cache_boundary),build_chart,ttl=12)
-            KIS_CHART_LOG.info('NOVA_CHART_LATENCY period=%s cached=%s elapsed_ms=%.1f',timeframe,result.get('cached'),(time.monotonic()-started)*1000)
+            logging.getLogger('uvicorn.error').info('NOVA_CHART_LATENCY period=%s cached=%s elapsed_ms=%.1f',timeframe,result.get('cached'),(time.monotonic()-started)*1000)
             return JSONResponse(result, headers={'Cache-Control': 'no-store'})
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
