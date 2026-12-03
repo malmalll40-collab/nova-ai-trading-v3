@@ -298,6 +298,7 @@ async function checkAuthStatus(){
     setAuthBadge(!d.token_required?'public':d.authenticated?'authenticated':'required',!d.token_required?'인증 불필요':d.authenticated?'로그인 완료':'로그인 필요');
     window.NOVAWorkspace?.needsLogin(d.token_required===true&&!d.authenticated);
     setText('authState',!d.token_required?'서버 접근 토큰 필요 없음':d.authenticated?'✓ 로그인 유지 중 · 토큰 재입력 불필요':'로그아웃 상태 · 서버 접근 토큰을 한 번 입력하세요.');
+    window.NOVAOnboarding?.accept(d);
     return d;
   }catch{if(generation===authCheckGeneration){authReady=false;setAuthBadge('unknown','로그인 확인 불가');setText('authState','서버에 연결할 수 없어 인증 상태를 확인하지 못했습니다.');}return null;}
 }
@@ -1014,6 +1015,7 @@ function init(){
   });
 }
 window.NOVAConnect={
+  openGuide:()=>selectView('guide'),
   stockName:getStockName,
   analyzedSymbol:()=>latest?.symbol,
   refreshVerified:async(symbol)=>{
