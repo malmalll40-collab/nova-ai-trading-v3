@@ -80,11 +80,11 @@ def summarize(entries):
         return dict(m,signal_days=n,unique_symbols=len({c for _,c,_ in a}),
             sample_floor_met=m["mature"]>=30 and n>=20 and m["unknown_pct"]<=5)
     out={k:describe(a) for k,a in by.items()}
-    baseline=describe(entries)
+    baseline=describe([(d,c,o) for d,c,k,o in entries])
     for k in ("selected","known","unknown","clean","adverse_conservative"):
         if sum(x[k] for x in out.values())!=baseline[k]:raise ValueError("partition parity")
     return dict(baseline=baseline,groups=out,complete=baseline["selected"]-out["incomplete"]["selected"],
-        all_three=describe([e for e in entries if e[2] not in ("two_votes_only","incomplete")]),
+        all_three=describe([(d,c,o) for d,c,k,o in entries if k not in ("two_votes_only","incomplete")]),
         decision_changed=False)
 
 def run(dsn):
@@ -119,6 +119,10 @@ def self_test():
     z=summarize([("20260102","000001","range_first",o),("20260103","000002","incomplete",dict(state="UNKNOWN"))])
     assert z["baseline"]["selected"]==2 and z["complete"]==1 and z["all_three"]["selected"]==1
     assert not z["groups"]["range_first"]["sample_floor_met"]
+    assert z["baseline"]["known"]==1 and z["baseline"]["unknown"]==1
+    assert z["all_three"]["known"]==1 and z["all_three"]["unknown"]==0
+    assert summarize([])["baseline"]["selected"]==0
+    assert sum(v["selected"] for v in z["groups"].values())==2
     print("PRO_SEQUENCE_ONSET_CENSORING_AND_PARTITION_OK")
 
 if __name__=="__main__":
