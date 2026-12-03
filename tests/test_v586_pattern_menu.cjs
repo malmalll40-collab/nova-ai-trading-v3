@@ -208,3 +208,70 @@ test('timeout or network loss keeps rapid polling until status reconnects',async
   assert.equal(h.el('recommendCancel').disabled,false);
   assert.ok(h.requests.every(x=>x.url.includes('/status')));
 });
+
+test('both loading panels preserve independent confirmed progress during outage',async()=>{
+  const h=harness();
+  h.setResponse('full',{status:'running',fsc_configured:true,job_id:'0123456789abcdef',progress:{phase:'deep',done:11,total:48}});
+  h.setResponse('pattern',{status:'queued',fsc_configured:true,job_id:'abcdef0123456789',progress:{phase:'provider'}});
+  await h.window.NOVAScanner.load();
+  assert.equal(h.el('recommendScanCount').textContent,'11 / 48');
+  assert.equal(h.el('patternScanState').dataset.state,'running');
+  h.setNetworkFailure(true);await h.window.NOVAScanner.load();
+  assert.equal(h.el('recommendScanState').dataset.state,'reconnecting');
+  assert.equal(h.el('patternScanState').dataset.state,'reconnecting');
+  assert.equal(h.el('recommendScanCount').textContent,'11 / 48');
+  assert.equal(h.el('recommendProgressFill').style.width,'23%');
+  assert.equal(h.el('patternScan').disabled,true);
+  h.setResponse('full',{status:'running',fsc_configured:true,job_id:'0123456789abcdef',progress:{phase:'deep',done:12,total:48}});
+  h.setNetworkFailure(false);await h.window.NOVAScanner.load();
+  assert.equal(h.el('recommendScanCount').textContent,'12 / 48');
+  assert.equal(h.el('recommendScanState').dataset.state,'running');
+  assert.equal(h.el('patternScanState').dataset.state,'running');
+  assert.ok(h.requests.every(x=>x.url.includes('/status')));
+});
+test('pattern loading starts immediately and displays real progress',async()=>{
+  const h=harness();
+  h.setResponse('pattern',{status:'running',fsc_configured:true,job_id:'abcdef0123456789',progress:{phase:'deep',done:8,total:24}});
+  const task=h.el('patternScan').onclick();
+  assert.equal(h.el('patternScanState').dataset.state,'starting');
+  await task;
+  assert.equal(h.el('patternScanState').dataset.state,'running');
+  assert.equal(h.el('patternScanCount').textContent,'8 / 24');
+  assert.equal(h.el('patternProgressFill').style.width,'33%');
+});
+
+test('completed stale scans never auto-resubmit even when the latest date becomes available',async()=>{
+  const h=harness();
+  const guard={state:'STALE',allow_current_buy:false,refresh_due:true,basis_day:'20261202',latest_completed_day:'20261203',expected_by_source:{krx:'20261203',fsc:'20261202'}};
+  for(const [profile,id] of [['full','0123456789abcdef'],['pattern','abcdef0123456789']]){
+    h.setResponse(profile,{status:'complete',job_id:id,source:'krx',auto_source:'krx',krx_configured:true,fsc_configured:true,depth:48,market:'all',freshness_guard:guard,result:{data_date:'20261202',freshness_hold:true,freshness_guard:guard}});
+  }
+  await h.window.NOVAScanner.load();
+  assert.equal(h.el('recommendScanState').dataset.state,'complete');
+  assert.equal(h.el('patternScanState').dataset.state,'complete');
+  assert.ok(h.el('recommendStatus').textContent.includes('검색 버튼으로 직접'));
+  h.advance(60000);h.tick();await new Promise(r=>setImmediate(r));
+  await h.window.NOVAScanner.load();
+  assert.ok(h.requests.every(x=>x.url.includes('/status')));
+  assert.equal(h.el('recommendScan').disabled,false);
+  assert.equal(h.el('patternScan').disabled,false);
+  h.setResponse('pattern',{status:'running',job_id:'abcdef0123456789',krx_configured:true});
+  await h.el('patternScan').onclick();
+  assert.equal(h.requests.filter(x=>x.url==='/api/recommendations/run').length,1);
+});
+test('provider changes, failed searches, reconnect and page return cannot start new scans',async()=>{
+  const h=harness();
+  const guard={state:'STALE',refresh_due:true,latest_completed_day:'20261203',expected_by_source:{krx:'20261203',fsc:'20261202'}};
+  for(const [p,id] of [['full','0123456789abcdef'],['pattern','abcdef0123456789']]){
+    h.setResponse(p,{status:'failed',job_id:id,source:'fsc',auto_source:'krx',krx_configured:true,fsc_configured:true,depth:48,market:'all',freshness_guard:guard,error:{message:'fixture'}});
+  }
+  await h.window.NOVAScanner.load();
+  h.setNetworkFailure(true);await h.window.NOVAScanner.load();
+  h.setNetworkFailure(false);await h.window.NOVAScanner.load();
+  h.window.NOVAScanner.onViewChange('home');
+  h.window.NOVAScanner.onViewChange('recommendations');
+  await new Promise(r=>setImmediate(r));
+  assert.ok(h.requests.every(x=>x.url.includes('/status')));
+  assert.equal(h.el('recommendScan').disabled,false);
+  assert.equal(h.el('patternScan').disabled,false);
+});

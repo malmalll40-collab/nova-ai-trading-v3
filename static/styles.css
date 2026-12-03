@@ -548,3 +548,10 @@
 
 /* Frequently used historical chart controls stay visible. */
 .chart-date-fold{border:1px solid #30505e;border-radius:10px;padding:9px 10px;background:#0c202b}.chart-date-title{margin:0;font-size:13px;color:#d4e9ed}.chart-date-fold .candle-date-controls{margin:6px 0}.chart-date-fold .candle-date-actions button{min-height:40px}.chart-date-fold .note{margin:5px 0 0;color:#c1d7df;font-size:11px;line-height:1.5}
+
+/* Both scan panels use the same independent progress and reconnect treatment. */
+.recommend-scan-state[data-state="starting"] .recommend-scan-icon,.recommend-scan-state[data-state="reconnecting"] .recommend-scan-icon{color:#fcd34d;border-color:#eab308;border-top-color:transparent;animation:nova-scan-spin 1s linear infinite}
+.recommend-scan-state[data-state="reconnecting"],.recommend-scan-state[data-state="starting"]{border-color:#a87934;background:#29271e}
+.recommend-scan-state[data-state="reconnecting"] .recommend-scan-copy small,.recommend-scan-state[data-state="starting"] .recommend-scan-copy small{color:#f5deb0}
+.recommend-scan-state[data-state="running"][data-phase="sync"] .recommend-progress-fill,.recommend-scan-state[data-state="starting"] .recommend-progress-fill,.recommend-scan-state[data-state="reconnecting"][data-phase="provider"] .recommend-progress-fill,.recommend-scan-state[data-state="reconnecting"][data-phase="sync"] .recommend-progress-fill{width:36%!important;animation:nova-scan-unknown 1.65s ease-in-out infinite}
+.recommend-scan-state[data-state="reconnecting"][data-phase="deep"] .recommend-progress-fill{background:#eab308}

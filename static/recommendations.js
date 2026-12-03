@@ -3,9 +3,8 @@
 (()=>{
   const $ = id=>document.getElementById(id);
   const preview=Boolean(window.NOVA_PREVIEW_DATA);
-  let timer=null, busy=false, submitting=false, retryAt=0,lastPoll=0,reconnecting=false;
-  const autoAttempt={full:null,pattern:null};
-  const POLL_MS=8000, STATUS_TIMEOUT_MS=15000;
+  let timer=null, busy=false, submitting=false, retryAt=0,lastPoll=0,reconnecting=false,revision=0,pollAgain=false,mutating=false;
+  const POLL_MS=8000, STATUS_TIMEOUT_MS=25000;
   function statusDeadline(){
     const controller=new AbortController();
     const timeout=setTimeout(()=>controller.abort(),STATUS_TIMEOUT_MS);
@@ -16,17 +15,18 @@
   const money=v=>v==null?'—':new Intl.NumberFormat('ko-KR',{maximumFractionDigits:1}).format(Number(v)/1e8)+'억원';
   const headers=()=>{const h={};try{const t=sessionStorage.getItem('nova3-token');if(t)h.Authorization='Bearer '+t;}catch{}return h;};
   const status=(message,warn=false)=>{const p=$('recommendStatus');if(p){p.textContent=message;p.classList.toggle('warn',warn);}};
-  function setSearchState(kind,{message='',progress=null,interrupted=false}={}){
+  function setSearchState(kind,{message='',progress=null,interrupted=false,profile='full'}={}){
+    const pre=profile==='pattern'?'pattern':'recommend';
     if(kind==='idle'&&interrupted)kind='interrupted';
-    const panel=$('recommendScanState'),label=$('recommendScanLabel'),detail=$('recommendScanDetail');
-    const icon=$('recommendScanIcon'),count=$('recommendScanCount'),bar=$('recommendProgressTrack'),fill=$('recommendProgressFill'),button=$('recommendScan');
+    const panel=$(pre+'ScanState'),label=$(pre+'ScanLabel'),detail=$(pre+'ScanDetail');
+    const icon=$(pre+'ScanIcon'),count=$(pre+'ScanCount'),bar=$(pre+'ProgressTrack'),fill=$(pre+'ProgressFill'),button=$(pre+'Scan');
     if(!panel||!label||!detail||!icon||!count||!bar||!fill||!button)return;
-    const running=kind==='running',finished=kind==='complete';
-    const phase=running?(progress?.phase==='deep'?'deep':progress?.phase==='sync'?'sync':'provider'):'none';
+    const running=kind==='running'||kind==='reconnecting'||kind==='starting',finished=kind==='complete';
+    const phase=running?(progress?.phase==='deep'?'deep':progress?.phase==='sync'?'sync':kind==='starting'?'starting':'provider'):'none';
     const done=Math.max(0,Number(progress?.done)||0),total=Number(progress?.total)||0;
     const hasRealProgress=running&&phase==='deep'&&total>0;
     panel.dataset.state=kind;panel.dataset.phase=running?phase:'none';
-    const names={idle:'검색 대기',running:'검색 진행 중',complete:'검색 완료',failed:'검색 실패',interrupted:'이전 검색 완료 미확인',unavailable:'검색 상태 확인 불가'};
+    const names={idle:'검색 대기',running:'검색 진행 중',starting:'검색 요청 중',reconnecting:'연결 재확인 중',cancelled:'검색 취소 완료',complete:'검색 완료',failed:'검색 실패',interrupted:'이전 검색 완료 미확인',unavailable:'검색 상태 확인 불가'};
     label.textContent=names[kind]||names.idle;
     icon.textContent=running?'↻':finished?'✓':kind==='failed'||kind==='interrupted'||kind==='unavailable'?'!':'○';
     detail.textContent=message||(running?'시세 및 분석 자료를 확인하고 있습니다.':finished?'최종 결과가 아래에 표시됩니다.':'검색 버튼을 누르면 진행 상황이 표시됩니다.');
@@ -41,7 +41,7 @@
     }
     button.disabled=running||kind==='unavailable';
     button.setAttribute('aria-busy',String(running));
-    button.textContent=running?(hasRealProgress?`↻ 심층 분석 중 · ${Math.min(done,total)}/${total}`:phase==='sync'?'↻ 연구자료 최신화 중…':'↻ 시장자료 검색 중…'):'⌕ 전체 시장 검색 시작';
+    button.textContent=kind==='reconnecting'?'↻ 연결 재확인 중…':kind==='starting'?'↻ 검색 요청 중…':running?(hasRealProgress?`↻ 심층 분석 중 · ${Math.min(done,total)}/${total}`:phase==='sync'?'↻ 연구자료 최신화 중…':'↻ 시장자료 검색 중…'):profile==='pattern'?'⌕ 신호패턴 종목 검색':'⌕ 전체 시장 검색 시작';
   }
   function cell(title,value){const card=document.createElement('div');card.className='recommend-stat';const l=document.createElement('span');l.textContent=title;const v=document.createElement('strong');v.textContent=String(value);card.append(l,v);return card;}
   const dateLabel=v=>/^\d{8}$/.test(String(v||''))?v.slice(0,4)+'.'+v.slice(4,6)+'.'+v.slice(6):'미확인';
@@ -83,7 +83,7 @@
       target.replaceChildren();
       if(res.scan_profile!=='pattern')nums.hidden=true;
       const warning=document.createElement('p');warning.className='recommend-empty';
-      warning.textContent=freshnessText(res.freshness_guard,res.research_freshness)+' · 신규 매수 보류. 아래는 이전 거래일 기준 참고 결과이며 현재 매수 추천이 아닙니다. 최신 자료 확보 후 다시 계산합니다.';
+      warning.textContent=freshnessText(res.freshness_guard,res.research_freshness)+' · 신규 매수 보류. 아래는 이전 거래일 기준 참고 결과이며 현재 매수 추천이 아닙니다. 최신 자료 확보 후 검색 버튼을 눌러 다시 계산할 수 있습니다.';
       target.append(warning);renderHistorical(target,res);return;
     }
     if(res.scan_profile==='pattern'){
@@ -224,8 +224,10 @@
     const elapsed=Number.isFinite(d.result?.elapsed_seconds)?' · '+d.result.elapsed_seconds+'초':'';
     const msg=({queued:'독립 검색 대기 · 앞선 검색 완료 후 자동 시작',cancelling:'취소 처리 중',cancelled:'검색 취소 완료 · 미완료 결과 제외',finalizing:'최종 결과 저장 중',failed:d.error?.message||'검색 실패',complete:'검색 완료'+elapsed+syncMessage(d.result?.research_sync),idle:'검색 대기'})[d.status]||d.progress?.message||'검색 중';
     const fresh=freshnessText(d.freshness_guard,d.research_freshness);
-    const wait=(fresh?' · '+fresh:'')+(lost?' · 이전 검색의 완료 여부 미확인(서버 재시작 또는 작업 변경). 필요하면 다시 검색하세요.':'')+(other&&!active?' · 다른 검색 실행 중에도 독립 요청 가능':'');
-    if(p==='full'){setSearchState(active?'running':d.status==='complete'?'complete':d.status==='failed'?'failed':'idle',{message:msg+wait,progress:d.progress,interrupted:lost});status(msg+wait,lost);}
+    const manualRefresh=d.status==='complete'&&d.freshness_guard?.refresh_due?' · 최신 자료 확인은 검색 버튼으로 직접 실행하세요.':'';
+    const wait=manualRefresh+(fresh?' · '+fresh:'')+(lost?' · 이전 검색의 완료 여부 미확인(서버 재시작 또는 작업 변경). 필요하면 다시 검색하세요.':'')+(other&&!active?' · 다른 검색 실행 중에도 독립 요청 가능':'');
+    setSearchState(active?'running':d.status==='complete'?'complete':d.status==='failed'?'failed':d.status==='cancelled'?'cancelled':'idle',{profile:p,message:msg+wait,progress:d.progress,interrupted:lost});
+    if(p==='full'){status(msg+wait,lost);}
     else if($('patternStatus'))$('patternStatus').textContent=(active&&d.status==='running'?'검색 진행 중 · '+msg:msg)+wait;
     const button=$(pre+'Scan');if(button)button.disabled=Boolean(submitting||active||!ready);
     const cancel=$(pre+'Cancel');if(cancel)cancel.disabled=!['queued','running'].includes(d.status)||!d.job_id;
@@ -239,30 +241,16 @@
       if(d.status==='complete'&&!matches)$(pre+'Status').textContent='이전 검색 조건과 다릅니다. 새 검색을 실행하세요.'+wait;
     }
   }
-  function nextRefresh(p,d){
-    if(!viewOpen()||!['complete','failed'].includes(d.status)||!d.job_id)return null;
-    const o=options(p), f=d.freshness_guard||{}, archive=d.research_freshness||{};
-    if(o.market!==d.market||o.depth!==d.depth)return null;
-    const source=o.source==='auto'?d.auto_source:o.source;
-    if(!source||source==='krx'&&!d.krx_configured||source==='fsc'&&!d.fsc_configured)return null;
-    if(o.source!=='auto'&&source!==d.source)return null;
-    const target=f.latest_completed_day;
-    if(!target||f.expected_by_source?.[source]!==target)return null;
-    const changed=source!==d.source||Boolean(f.refresh_due)||(d.status==='failed'&&archive.latest_day===target);
-    if(!changed)return null;
-    // One refresh per target/source/settings/archive revision per browser tab.
-    const key=[target,source,o.market,o.depth,archive.latest_day||'unknown'].join(':');
-    try{if(sessionStorage.getItem('nova-scan-refresh-'+p)===key)return null;}catch{}
-    if(autoAttempt[p]===key)return null;
-    return key;
-  }
   async function fetchState(){
     if(preview){for(const p of ['full','pattern']){const b=$(prefix(p)+'Scan');if(b)b.disabled=true;const s=$(prefix(p)+'Status');if(s)s.textContent='체험판에서는 실제 검색을 실행하지 않습니다.';}return;}
-    if(busy||Date.now()<retryAt)return;busy=true;
+    if(Date.now()<retryAt)return;
+    if(mutating){pollAgain=true;return;}
+    if(busy)return;
+    busy=true;const requestRevision=revision;
     const deadline=statusDeadline();lastPoll=Date.now();
-    let refresh=null;
     try{
       const r=await fetch('/api/recommendations/status?profile=all',{headers:headers(),cache:'no-store',signal:deadline.signal});
+      if(requestRevision!==revision||mutating){pollAgain=true;return;}
       if(!r.ok){
         if(r.status===429){
           const seconds=Number(r.headers?.get('Retry-After'));
@@ -273,52 +261,59 @@
         throw Error('검색 상태 확인 실패');
       }
       const data=await r.json();
+      if(requestRevision!==revision||mutating){pollAgain=true;return;}
       window.NOVAWorkspace?.needsLogin(false);
       if(!data.profiles?.full||!data.profiles?.pattern)throw Error('검색 상태 응답 확인 실패');
       const states=Object.entries(data.profiles).filter(([p])=>p==='full'||p==='pattern');
       retryAt=0;reconnecting=false;
       states.forEach(([p,d])=>applyState(p,{...d,research_freshness:data.research_freshness}));
       startPoll();
-      if(!submitting&&!states.some(([,d])=>activeStates.includes(d.status))){
-        for(const [p] of states){const key=nextRefresh(p,jobs[p]);if(key){refresh=[p,key];break;}}
-      }
     }catch(e){
+      if(requestRevision!==revision||mutating){pollAgain=true;return;}
       $('recommendNumbers').hidden=true;
       $('recommendResults').replaceChildren();$('patternResults')?.replaceChildren();
-      jobs.full={};jobs.pattern={};
-      window.NOVAHome?.scanState('full',null);window.NOVAHome?.scanState('pattern',null);
+      // Preserve last confirmed job/progress; hide actionable results until revalidated.
+      // A transport error is not a terminal job state.
       const loginRequired=e.name==='LoginRequired';
       if(loginRequired)window.NOVAWorkspace?.needsLogin(true);
       const explanation=loginRequired?e.message:'검색 상태 확인 실패 · 작업 중단 여부 미확인 · 자동 재연결';
-      setSearchState('unavailable',{message:explanation});
+      for(const p of ['full','pattern']){
+        const active=activeStates.includes(jobs[p]?.status)||Boolean(tracked[p]);
+        setSearchState(!loginRequired&&active?'reconnecting':'unavailable',{profile:p,message:explanation,progress:jobs[p]?.progress});
+      }
       if(e.name==='AbortError')retryAt=Math.max(retryAt,Date.now()+POLL_MS);
       status(e.name==='AbortError'?'상태 조회 시간 초과 · 검색 중단 여부 미확인 · 자동 재연결':e.message,true);
       for(const p of ['full','pattern']){const pre=prefix(p);$(pre+'Scan').disabled=true;$(pre+'Cancel').disabled=true;}
       if($('patternStatus'))$('patternStatus').textContent=explanation;
       reconnecting=!loginRequired;
       if(loginRequired)stopPoll();else startPoll();
-    }finally{deadline.close();busy=false;}
-    if(refresh&&viewOpen()&&!submitting){const [p,key]=refresh;autoAttempt[p]=key;try{sessionStorage.setItem('nova-scan-refresh-'+p,key);}catch{};await scan(p);}
+    }finally{deadline.close();busy=false;if(pollAgain&&!mutating){pollAgain=false;void fetchState();}}
   }
   async function scan(p='full'){
-    if(preview||submitting||$(prefix(p)+'Scan')?.disabled)return;
-    submitting=true;
+    if(preview||submitting||mutating||$(prefix(p)+'Scan')?.disabled)return;
+    submitting=true;mutating=true;revision++;
+    setSearchState('starting',{profile:p,message:'검색 요청을 서버에 전달하고 있습니다.'});
+    $(prefix(p)+'Status').textContent='검색 요청 중…';
     for(const q of ['full','pattern'])$(prefix(q)+'Scan').disabled=true;
+    const deadline=statusDeadline();
     try{
-      const r=await fetch('/api/recommendations/run',{method:'POST',headers:{...headers(),'Content-Type':'application/json'},body:JSON.stringify(options(p)),cache:'no-store'});
+      const r=await fetch('/api/recommendations/run',{method:'POST',headers:{...headers(),'Content-Type':'application/json'},body:JSON.stringify(options(p)),cache:'no-store',signal:deadline.signal});
       const d=await r.json();if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:d.detail?.message||'검색 실패');
       clearInterruption(p);remember(p,null);
       applyState(p,d);startPoll();
-    }catch(e){$(prefix(p)+'Status').textContent=e.message;}
-    finally{submitting=false;await fetchState();}
+    }catch(e){$(prefix(p)+'Status').textContent='검색 요청 결과 미확인 · 상태 재확인: '+e.message;reconnecting=true;}
+    finally{deadline.close();submitting=false;mutating=false;revision++;pollAgain=false;if(busy)pollAgain=true;else await fetchState();}
   }
   async function cancel(p){
-    const d=jobs[p];if(!d.job_id||!['queued','running'].includes(d.status))return;
+    const d=jobs[p];if(mutating||!d.job_id||!['queued','running'].includes(d.status))return;
+    mutating=true;revision++;
     $(prefix(p)+'Cancel').disabled=true;
+    const deadline=statusDeadline();
     try{
-      const r=await fetch('/api/recommendations/cancel',{method:'POST',headers:{...headers(),'Content-Type':'application/json'},body:JSON.stringify({profile:p,job_id:d.job_id}),cache:'no-store'});
+      const r=await fetch('/api/recommendations/cancel',{method:'POST',headers:{...headers(),'Content-Type':'application/json'},body:JSON.stringify({profile:p,job_id:d.job_id}),cache:'no-store',signal:deadline.signal});
       const v=await r.json();if(!r.ok)throw Error(v.detail||'취소 실패');applyState(p,v);startPoll();
-    }catch(e){$(prefix(p)+'Status').textContent=e.message;await fetchState();}
+    }catch(e){$(prefix(p)+'Status').textContent=e.message;reconnecting=true;}
+    finally{deadline.close();mutating=false;revision++;pollAgain=false;if(busy)pollAgain=true;else await fetchState();}
   }
   async function diagnose(){
     const btn=$('recommendDiagnose'),out=$('recommendDiagnosis');
@@ -366,7 +361,9 @@
       const btn=$(pre+'Cancel');if(btn)btn.onclick=()=>cancel(p);
       for(const key of ['Source','Depth','Market'])if($(pre+key))$(pre+key).onchange=()=>{if(p==='full'){$('recommendResults')?.replaceChildren();if($('recommendNumbers'))$('recommendNumbers').hidden=true;}else $('patternResults')?.replaceChildren();return fetchState();};
     }
-    document.addEventListener('visibilitychange',()=>{if(document.hidden)stopPoll();else if(viewOpen())fetchState();});
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)stopPoll();else if(viewOpen()){startPoll();fetchState();}});
+    window.addEventListener('online',()=>{if(viewOpen()){startPoll();fetchState();}});
+    window.addEventListener('pageshow',()=>{if(viewOpen()){startPoll();fetchState();}});
   }
   window.NOVAScanner={onViewChange,load:fetchState};
   if(document.readyState==='loading'||!document.readyState)window.addEventListener('DOMContentLoaded',init);else init();

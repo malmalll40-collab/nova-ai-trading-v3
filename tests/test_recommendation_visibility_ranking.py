@@ -118,7 +118,9 @@ def test_ui_search_states_are_screenreader_announced_and_rank_visible():
     css=(server.ASSETS/'styles.css').read_text()
     assert 'id="recommendScanState"' in html and 'aria-live="polite"' in html
     assert 'id="recommendProgressTrack"' in html and 'aria-valuemin="0"' in html
-    assert "setSearchState(active?'running':d.status==='complete'?'complete':d.status==='failed'?'failed':'idle'" in js
+    assert 'id="patternScanState"' in html and 'id="patternProgressTrack"' in html
+    assert "setSearchState(active?'running':d.status==='complete'?'complete':d.status==='failed'?'failed':d.status==='cancelled'?'cancelled':'idle'" in js
+    assert '{profile:p,message:msg+wait,progress:d.progress,interrupted:lost}' in js
     assert 'progress?.done' in js and 'aria-valuenow' in js
     assert 'recommend-rank-number' in js and 'r.rank||i+1' in js
     assert 'recommend-scan-state[data-state="running"]' in css

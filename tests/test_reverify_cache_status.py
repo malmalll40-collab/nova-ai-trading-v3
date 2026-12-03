@@ -22,10 +22,11 @@ def test_network_error_clears_previous_stock_cards():
     assert "$('recommendNumbers').hidden=true" in failure
     assert "$('recommendResults').replaceChildren()" in failure
     assert "$('patternResults')?.replaceChildren()" in failure
-    assert 'jobs.full={};jobs.pattern={};' in failure
+    assert 'jobs.full={};jobs.pattern={};' not in failure
+    assert 'progress:jobs[p]?.progress' in failure
     assert "$(pre+'Scan').disabled=true" in failure
     assert "$(pre+'Cancel').disabled=true" in failure
-    assert "setSearchState('unavailable'" in failure
+    assert "setSearchState(!loginRequired&&active?'reconnecting':'unavailable'" in failure
 
 
 def test_health_reports_cachefix_version_and_sw_has_no_store():
