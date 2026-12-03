@@ -1829,7 +1829,8 @@ def _scan_worker(market: str, job_id: str, provider: str, api_key: str, depth: i
                      analyze=lambda sym:_payload(sym,'스윙','kis',15),
                      analyze_asof=lambda sym,date:_payload(sym,'스윙','kis',15,asof_date=date,scan_profile=profile),
                      progress=progress,depth=depth,auxiliary_flow=_cached_research_flow if profile=='full' else None,
-                     pattern_only=profile=='pattern',check_cancel=checkpoint,current_guard=True)
+                     pattern_only=profile=='pattern',check_cancel=checkpoint,current_guard=True,
+                     parallel_cap=__import__('adaptive_scan').configured_cap())
         checkpoint()
         result['scan_profile']=profile
         result['research_sync']=sync
@@ -1847,10 +1848,10 @@ def _scan_worker(market: str, job_id: str, provider: str, api_key: str, depth: i
             except Exception:
                 logging.getLogger('nova.autotrack').warning('Market scan evidence persistence failed')
         result['elapsed_seconds']=round(time.monotonic()-started,2)
-        logging.getLogger('uvicorn.error').info('NOVA_SCAN profile=%s depth=%s asof=%s elapsed_seconds=%.2f deep_target=%s deep_succeeded=%s deep_failed=%s strict=%s interest=%s assessment=%s exclusion_codes=%s cache=%s',
+        logging.getLogger('uvicorn.error').info('NOVA_SCAN profile=%s depth=%s asof=%s elapsed_seconds=%.2f deep_target=%s deep_succeeded=%s deep_failed=%s strict=%s interest=%s assessment=%s exclusion_codes=%s cache=%s parallel=%s',
             profile,depth,result.get('data_date'),result['elapsed_seconds'],result.get('deep_target'),result.get('deep_succeeded'),
             result.get('deep_failed'),result.get('recommended_count'),result.get('interest_count'),
-            result.get('scan_assessment'),result.get('rejection_codes'),result.get('scan_cache_counts'))
+            result.get('scan_assessment'),result.get('rejection_codes'),result.get('scan_cache_counts'),result.get('parallel_execution'))
         with SCAN_LOCK:
             if state.get('job_id')==job_id:
                 state.update(status='complete',result=result,error=None,
