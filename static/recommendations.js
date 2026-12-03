@@ -75,6 +75,13 @@
       }
     }
   }
+  function appendScanDiagnostics(target,res){
+    if(!target||!res.deep_failure_categories)return;
+    const labels={ASOF_MISMATCH:'기준일 봉 불일치',SETTLEMENT_HOLD:'정규장 봉 검증 보류',INSUFFICIENT_BARS:'완료봉 부족',EMPTY_BARS:'시세 없음',TRANSIENT_NETWORK:'통신 오류',TRANSIENT_HTTP:'공급원 일시 오류',AUTH_DENIED:'인증 실패',INVALID_PAYLOAD:'응답 형식 오류',BROKER_REJECTED:'증권사 요청 거부',OTHER_ANALYSIS_ERROR:'기타 분석 오류'};
+    const p=document.createElement('p');p.className='note';
+    const reasons=Object.entries(res.deep_failure_categories).map(([k,v])=>(labels[k]||'기타')+' '+v+'건').join(' · ');
+    p.textContent='심층 분석 '+(res.deep_succeeded??0)+'/'+(res.deep_target??0)+'개 완료 · 제한 재시도 '+(res.deep_retry_attempts??0)+'건 / 복구 '+(res.deep_retry_recovered??0)+'건'+(reasons?' · 실패 원인: '+reasons:'');target.append(p);
+  }
   function render(res){
     const nums=$('recommendNumbers'), list=$('recommendResults');if(!nums||!list)return;
     if(res.freshness_hold===true||res.freshness_guard?.allow_current_buy===false){
@@ -84,12 +91,13 @@
       if(res.scan_profile!=='pattern')nums.hidden=true;
       const warning=document.createElement('p');warning.className='recommend-empty';
       warning.textContent=freshnessText(res.freshness_guard,res.research_freshness)+' · 신규 매수 보류. 아래는 이전 거래일 기준 참고 결과이며 현재 매수 추천이 아닙니다. 최신 자료 확보 후 검색 버튼을 눌러 다시 계산할 수 있습니다.';
-      target.append(warning);renderHistorical(target,res);return;
+      target.append(warning);appendScanDiagnostics(target,res);renderHistorical(target,res);return;
     }
     if(res.scan_profile==='pattern'){
       const target=$('patternResults');if(!target)return;
       target.replaceChildren();
       if(res.freshness_guard){const meta=document.createElement('p');meta.className='recommend-status';meta.textContent=freshnessText(res.freshness_guard,res.research_freshness);target.append(meta);}
+      appendScanDiagnostics(target,res);
       try{window.NOVAPatternResearch.render(target,res);}catch{target.textContent='신호패턴 화면 표시 실패';}
       return;
     }
@@ -102,7 +110,7 @@
     const pre=document.createElement('div');pre.className='recommend-status';
     const m=(res.markets_scanned||[]).map(x=>x==='kospi'?'코스피':x==='kosdaq'?'코스닥':'국내 시장').join(' + ');
     pre.textContent=freshnessText(res.freshness_guard,res.research_freshness)+'\n'+`${res.data_source||'일별 자료'} · 기준일 ${res.data_date||'미확인'} · ${m}\n${res.coverage_scope||'일별 스냅샷 기반 제한 분석'} · 1차 ${res.screen_passed??0}개 → ${res.deep_target??0}개 심층 검증 · 실패 ${res.deep_failed||0}개. 실시간 추천이 아닙니다.`;
-    list.appendChild(pre);
+    list.appendChild(pre);appendScanDiagnostics(list,res);
     if(res.scan_cache_counts){const p=document.createElement('p');p.className='note';p.textContent=`검증 완료봉 재사용 ${res.scan_cache_counts.HIT??0}개 · 새 조회 ${res.scan_cache_counts.MISS??0}개 · 재사용 제외 ${res.scan_cache_counts.BYPASS??0}개 (최대 5분, 매수 판단 재계산)`;list.append(p);}
     if(res.marketwide && res.rejection_codes){
       const groups=[

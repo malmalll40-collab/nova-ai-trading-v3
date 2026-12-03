@@ -838,12 +838,22 @@
      if(!data){blank('오프라인 데모의 장기 가상자료가 없습니다.');setStatus('가상 장기 봉 자료 없음','error');return;}
    }else{
      const cached=recent.get(key);
+     let showingCached=false;
      if(actualSource!=='kis'&&cached&&Date.now()-cached.time<3*60*1000)data=cached.data;
      else{
-       if(!force)blank(`${timeframeLabel[timeframe]} 과거 일봉을 조회해 합산 중…`);
+       // Same symbol/source/period only, in-memory and short-lived. Pending
+       // charts are display-only until the server confirms fresh data.
+       if(actualSource==='kis'&&cached&&Date.now()-cached.time>=0&&Date.now()-cached.time<180000&&valid(cached.data)){
+         const old=cached.data.chart;
+         const chart=Object.fromEntries(Object.entries(old).map(([k,v])=>[k,Array.isArray(v)?v.slice():v]));
+         chart.display_only=chart.dates.map(()=>true);
+         setCurrent({...base,chart,chart_timeframe:timeframe});
+         showingCached=true;
+         liveStatus('이전 조회 봉 · 최신 확인 중 · '+new Date(cached.time).toLocaleTimeString('ko-KR'),'pending');
+       }else if(!force)blank(`${timeframeLabel[timeframe]} 과거 일봉을 조회해 합산 중…`);
        setStatus(`${timeframeLabel[timeframe]} 조회 중 · 신호는 변경되지 않습니다`,'loading');
        const ctrl=new AbortController();request=ctrl;
-       const timeout=setTimeout(()=>ctrl.abort(),25000);
+       const timeout=setTimeout(()=>ctrl.abort(),38000);
        try{
          const params=new URLSearchParams({symbol:base.symbol,source:actualSource,timeframe});
          const headers=getAuth();
@@ -851,8 +861,13 @@
          if(!response.ok){const j=await response.json().catch(()=>({}));throw new Error(typeof j.detail==='string'?j.detail:`HTTP ${response.status}`);}
          data=await response.json();
          if(!valid(data))throw new Error('봉 배열에 누락되거나 비정상적인 가격이 있습니다.');
-         recent.set(key,{time:Date.now(),data});if(recent.size>20)recent.clear();
+         if(serial!==id||ctrl.signal.aborted)return;
+         recent.delete(key);recent.set(key,{time:Date.now(),data});while(recent.size>20)recent.delete(recent.keys().next().value);
        }catch(err){if(serial!==id)return;
+         if(showingCached){
+           setStatus(`${timeframeLabel[timeframe]} 이전 조회 봉 유지 · 최신 확인 실패`,'error');
+           liveStatus('최신성 미확인 · 이전 조회 '+new Date(cached.time).toLocaleTimeString('ko-KR')+' · 다시 주기를 선택해 조회하세요.','unavailable');return;
+         }
          if(force&&current&&valid(current)){
            liveStatus('마감 봉 재조회 실패 · 마지막 조회 봉 유지 · 확정 여부 미확인','unavailable');
            lastSessionPhase='retry';scheduleLive(id,60000);return;

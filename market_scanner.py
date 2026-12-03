@@ -8,6 +8,8 @@ trend inference, and today's intraday prices are NEVER presented as completed EO
 from __future__ import annotations
 
 import math
+import logging
+import time
 import re
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -396,6 +398,23 @@ def assess_scan_outcome(result:dict)->dict:
             'count_consistent':consistent,'scope':'BOUNDED_DEEP_SCAN','first_rejection_only':True}
 
 
+# Stable allowlisted categories only: no raw broker messages, URLs or credentials.
+def deep_failure_category(exc):
+    msg=str(exc)
+    if msg=='SCAN_ASOF_BAR_MISSING' or msg=='KIS 완료봉과 공식 스냅샷 기준일이 일치하지 않습니다.':
+        return 'ASOF_MISMATCH'
+    if msg=='KIS_DAILY_SETTLEMENT_HOLD':return 'SETTLEMENT_HOLD'
+    if '완료봉' in msg and ('충분하지 않습니다' in msg or '미만' in msg):return 'INSUFFICIENT_BARS'
+    if msg.startswith('KIS에서 캔들 데이터가 없습니다.'):return 'EMPTY_BARS'
+    if msg in ('KIS_UPSTREAM_TIMEOUT','KIS_UPSTREAM_NETWORK'):return 'TRANSIENT_NETWORK'
+    if msg in ('KIS_HTTP_429','KIS_HTTP_500','KIS_HTTP_502','KIS_HTTP_503','KIS_HTTP_504'):return 'TRANSIENT_HTTP'
+    if msg in ('KIS_HTTP_401','KIS_HTTP_403'):return 'AUTH_DENIED'
+    if msg in ('KIS_BAD_JSON','KIS_BAD_PAYLOAD'):return 'INVALID_PAYLOAD'
+    if msg.startswith('KIS 시세 오류 '):return 'BROKER_REJECTED'
+    if isinstance(exc,(requests.Timeout,requests.ConnectionError)):return 'TRANSIENT_NETWORK'
+    return 'OTHER_ANALYSIS_ERROR'
+
+
 def run_market_scan(*, market: str, api_key: str, analyze: Callable[[str],dict],
                     analyze_asof: Callable[[str,str],dict]|None=None,
                     progress: Callable[[dict],None]|None=None, now: datetime|None=None,
@@ -453,7 +472,7 @@ def run_market_scan(*, market: str, api_key: str, analyze: Callable[[str],dict],
         'market':market,'markets_scanned':markets,
         'data_source_id':'fsc' if fsc else 'krx','data_lag':'T+1 영업일 오후 1시 이후' if fsc else '장 마감 이후',
         'total_market_rows':len(whole),'screen_passed':len(selected),'deep_target':len(top),
-        'deep_succeeded':0,'deep_failed':0,'scan_cache_counts':{'HIT':0,'MISS':0,'BYPASS':0},'recommended_count':0,'recommendations':[],
+        'deep_succeeded':0,'deep_failed':0,'deep_failure_categories':{},'deep_retry_attempts':0,'deep_retry_recovered':0,'scan_cache_counts':{'HIT':0,'MISS':0,'BYPASS':0},'recommended_count':0,'recommendations':[],
         'interest_candidates':[],'interest_count':0,'interest_only':False,
         'rejection_summary':{},'coverage_scope':f'1차 통과 종목 중 최대 {depth}개 · 유동성/거래활동 두 경로 심층 분석',
         'rejected':[],'rejection_codes':{},'exclusion_counts':exclusions,'scan_limit':depth,'marketwide':True,
@@ -477,17 +496,31 @@ def run_market_scan(*, market: str, api_key: str, analyze: Callable[[str],dict],
         lane=row['selection_lane'];result['selection_lanes'][lane]=result['selection_lanes'].get(lane,0)+1
     from nova_v584_pattern_scan import candidate as pattern_candidate, finish as pattern_finish
     pattern_rows=[];pattern_exclusions={}
+    retry_budget=3  # at most three extra symbol reads per manually requested scan
     for i,row in enumerate(top):
         checkpoint()
         if progress: progress({'phase':'deep','done':i,'total':len(top),
             'message':f'전체 {len(whole)}종목 중 1차 후보 {len(selected)}종목, 심층 분석 {i}/{len(top)}'})
         try:
-            detail=(analyze_asof(row['symbol'],asof) if analyze_asof else analyze(row['symbol']))
+            def read_detail():
+                return analyze_asof(row['symbol'],asof) if analyze_asof else analyze(row['symbol'])
+            try:
+                detail=read_detail()
+            except Exception as exc:
+                if deep_failure_category(exc) not in ('TRANSIENT_NETWORK','TRANSIENT_HTTP') or retry_budget<=0:
+                    raise
+                retry_budget-=1
+                result['deep_retry_attempts']+=1
+                # The broker transport already retries; only a small additional
+                # whole-symbol recovery budget is permitted, never on data/auth errors.
+                checkpoint();time.sleep(1);checkpoint()
+                detail=read_detail()
+                if isinstance(detail,dict):result['deep_retry_recovered']+=1
+            if not isinstance(detail,dict):raise ValueError('INVALID_ANALYSIS_RESULT')
             if isinstance(detail,dict):
                 detail=dict(detail,scan_expected_asof=evaluation_asof)
                 state=((detail.get('scan_freshness') or {}).get('scan_cache') or {}).get('state')
                 if state in result['scan_cache_counts']:result['scan_cache_counts'][state]+=1
-            result['deep_succeeded']+=1
             # Failures in the research overlay cannot change existing candidates.
             try:
                 p,reason=pattern_candidate(row,detail,asof,evaluation_asof)
@@ -497,6 +530,7 @@ def run_market_scan(*, market: str, api_key: str, analyze: Callable[[str],dict],
                 pattern_exclusions['PATTERN_ERROR']=pattern_exclusions.get('PATTERN_ERROR',0)+1
 
             if pattern_only:
+                result['deep_succeeded']+=1
                 continue
             rec,why=evaluate_candidate(row,detail,asof)
             if rec:
@@ -524,11 +558,20 @@ def run_market_scan(*, market: str, api_key: str, analyze: Callable[[str],dict],
 
                 if interest:
                     result['interest_candidates'].append(interest)
+            result['deep_succeeded']+=1
+        except MarketScanError as exc:
+            if exc.code=='cancelled':raise
+            result['deep_failed']+=1
+            result['deep_failure_categories']['OTHER_ANALYSIS_ERROR']=result['deep_failure_categories'].get('OTHER_ANALYSIS_ERROR',0)+1
+            result['rejected'].append({'symbol':row['symbol'],'name':row['name'],'reason_code':'DEEP_ANALYSIS_ERROR','reason':'심층 분석 실패','failure_category':'OTHER_ANALYSIS_ERROR'})
         except Exception as exc:
             result['deep_failed']+=1
-            code='ASOF_MISMATCH' if str(exc)=='SCAN_ASOF_BAR_MISSING' else 'DEEP_ANALYSIS_ERROR'
+            category=deep_failure_category(exc)
+            result['deep_failure_categories'][category]=result['deep_failure_categories'].get(category,0)+1
+            logging.getLogger('uvicorn.error').info('NOVA_SCAN_FAILURE profile=%s symbol=%s asof=%s category=%s', 'pattern' if pattern_only else 'full', row['symbol'],asof,category)
+            code='ASOF_MISMATCH' if category=='ASOF_MISMATCH' else 'DEEP_ANALYSIS_ERROR'
             result['rejected'].append({'symbol':row['symbol'],'name':row['name'],
-                'reason_code':code,
+                'reason_code':code,'failure_category':category,
                 'reason':'공식 기준일 봉이 없습니다.' if code=='ASOF_MISMATCH' else '심층 시세·재무 조회에 실패했습니다 (인증·공급원·요청 제한 가능).'})
     checkpoint()
     # Rank AFTER every deep candidate was evaluated. A discovery-order list

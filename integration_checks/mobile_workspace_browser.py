@@ -223,12 +223,16 @@ def connected_chart(page, url, sample):
     sample.update(symbol=symbol, source='kis', requested_source='kis', is_demo=False, is_stale=False)
     base_chart = sample['chart']
     period_requests, decisions = [], []
+    fail_history={'value':False}
     def analysis(route):
         decisions.append(route.request.url)
         route.fulfill(json=sample)
     def history(route):
         p = parse_qs(urlparse(route.request.url).query)['timeframe'][0]
         period_requests.append(p)
+        if fail_history['value'] and p=='1w':
+            route.fulfill(status=503,json={'detail':'fixture chart outage'})
+            return
         route.fulfill(json={'chart':base_chart,'symbol':symbol,'chart_timeframe':p})
     def minutes(route):
         query = parse_qs(urlparse(route.request.url).query)
@@ -267,6 +271,13 @@ def connected_chart(page, url, sample):
     page.locator('[data-terminal-period="1d"]').click()
     expect(page.locator('#terminalTicker')).to_contain_text('일봉')
     expect(page.locator('#terminalPrice')).to_contain_text('원')
+    fail_history['value']=True
+    page.locator('[data-terminal-period="1w"]').click()
+    expect(page.locator('#candleStatus')).to_contain_text('이전 조회 봉 유지 · 최신 확인 실패')
+    expect(page.locator('#terminalPrice')).to_contain_text('원')
+    fail_history['value']=False
+    page.locator('[data-terminal-period="1w"]').click()
+    expect(page.locator('#candleStatus')).to_contain_text('신호 계산과 분리')
     assert {'5분','15분','1w','1mo','1d'}.issubset(period_requests)
     assert len(decisions)==1, 'Display period controls must not run a new stock decision'
 

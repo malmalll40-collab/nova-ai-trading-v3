@@ -43,6 +43,10 @@ def test_kis_chart_df_survives_cache_and_all_four_periods(monkeypatch):
             assert len(body['chart']['dates'])==len(body['chart']['close'])
             assert body['streaming'] is False
             assert body['polling_supported'] is True
+            assert body['cached'] is bool(hit)
+            assert body['chart_processed_at']
+            if hit:assert body['chart']==first_chart
+            else:first_chart=body['chart']
     assert sorted(calls)==sorted(frames.keys())   # 15 min cache works
     server.CACHE.clear();server.RATE.clear()
 
