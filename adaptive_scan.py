@@ -27,6 +27,10 @@ def scan_context(checkpoint):
     try:yield
     finally:_LOCAL.checkpoint=previous
 
+def check_scan_cancel():
+    check=getattr(_LOCAL,'checkpoint',None)
+    if check is not None:check()
+
 def before_scan_transport():
     """Only scan worker requests; do not delay unrelated quote requests."""
     global _NEXT_START
@@ -95,11 +99,13 @@ def analyze_ordered(rows,analyze,checkpoint,*,cap=1,on_progress=None,metrics=Non
     with ThreadPoolExecutor(max_workers=cap,thread_name_prefix='nova-scan') as pool:
         while offset<len(rows):
             checkpoint()
+            initial=sample()
+            if initial is not None and initial[3]>=.80:workers=1
             count=min(workers,len(rows)-offset)
             stats['peak_workers']=max(stats['peak_workers'],count)
             stats['batches']+=1
             if on_progress:on_progress(offset,count,None if not offset else round((time.monotonic()-started)/offset*(len(rows)-offset)))
-            before=sample();old_errors=error_count()
+            before=initial;old_errors=error_count()
             batch=rows[offset:offset+count]
             futures=[pool.submit(task,row) for row in batch]
             errors=0
@@ -110,6 +116,9 @@ def analyze_ordered(rows,analyze,checkpoint,*,cap=1,on_progress=None,metrics=Non
                     checkpoint()
                     errors+=int(error is not None)
                     yield offset+j,row,value,error
+                    if on_progress and j+1<count:
+                        done=offset+j+1
+                        on_progress(done,count,round((time.monotonic()-started)/done*(len(rows)-done)))
             finally:
                 for future in futures:future.cancel()
             offset+=count
