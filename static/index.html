@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#0c1420">
+  <meta name="theme-color" content="#101011">
   <meta name="description" content="NOVA Mobile: 단타·스윙 매매신호 및 과거검증. 규칙 기반 개인 연구용 도구.">
   <meta name="color-scheme" content="dark">
   <link rel="manifest" href="/manifest.webmanifest">
@@ -11,6 +11,7 @@
   <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
   <link rel="stylesheet" href="/static/styles.css?v=__NOVA_APP_VERSION__">
   <link rel="stylesheet" href="/static/workspace.css?v=__NOVA_APP_VERSION__">
+  <link rel="stylesheet" href="/static/terminal.css?v=__NOVA_APP_VERSION__">
   <title>NOVA | AI Trading Mobile v__NOVA_APP_VERSION__</title>
 </head>
 <body>
@@ -46,6 +47,7 @@
 <symbol id="ui-ellipsis" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1" />
   <circle cx="19" cy="12" r="1" />
   <circle cx="5" cy="12" r="1" /></symbol>
+<symbol id="ui-calendar" viewBox="0 0 24 24"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></symbol>
 <symbol id="ui-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
   <path d="M3 3v5h5" />
   <path d="M12 7v5l4 2" /></symbol>
@@ -69,8 +71,15 @@
 </defs></svg>
   <div class="page-shell">
     <header class="topbar">
-      <div class="brand"><div class="logo-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M3 23 11 14l6 5 12-14" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M23 5h6v6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div><div class="brand-title">NOVA<span class="brand-dot">.</span></div><div class="brand-sub" title="TRADING LAB · MOBILE V__NOVA_APP_VERSION__">AI TRADING</div></div></div>
-      <div class="top-actions"><span id="connectionBadge" class="status-pill"><i class="status-dot"></i>준비</span><button id="settingsButton" class="icon-button" type="button" aria-label="연결 및 설정" title="설정"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#ui-sliders-horizontal"></use></svg></button></div>
+      <div class="brand"><img class="terminal-mark" src="/static/icons/nova-chart-mark.png" width="30" height="26" alt=""><div><div class="brand-title">NOVA<span class="brand-dot">.</span></div><div class="brand-sub" title="TRADING LAB · MOBILE V__NOVA_APP_VERSION__">AI TRADING</div></div></div>
+      <div class="top-actions"><button type="button" id="terminalSearch" class="icon-button" aria-label="종목 검색" aria-controls="workspaceQuery" aria-expanded="false"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#ui-search"></use></svg></button><span id="connectionBadge" class="status-pill"><i class="status-dot"></i>준비</span><button id="settingsButton" class="icon-button" type="button" aria-label="연결 및 설정" title="설정"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#ui-sliders-horizontal"></use></svg></button><button type="button" class="nav-item icon-button" id="v5MoreNav" aria-expanded="false" aria-controls="v5MoreMenu" aria-label="더보기"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#ui-ellipsis"></use></svg></button></div>
+  <div id="v5MoreMenu" class="v5-more-menu" role="group" aria-label="더보기 메뉴" hidden>
+    <button type="button" class="nav-item" data-view="backtest"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#ui-history"></use></svg><span>과거 검증</span></button>
+    <button type="button" class="nav-item" data-view="research"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#ui-flask-conical"></use></svg><span>AI 연구실</span></button>
+    <button type="button" class="nav-item" data-view="finance"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#ui-landmark"></use></svg><span>재무·공시</span></button>
+    <button type="button" class="nav-item" data-view="news"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#ui-newspaper"></use></svg><span>종목뉴스</span></button>
+    <button type="button" class="nav-item" data-view="guide"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#ui-book-open"></use></svg><span>사용방법</span></button>
+  </div>
     </header>
     <main>
       <section class="headline-area v6-headline" aria-labelledby="headline"><h1 id="headline">종목 분석</h1><p class="intro">완료봉 기준 판단 · 실거래 주문 없음</p></section>
@@ -92,7 +101,7 @@
         <div class="mode-row"><span class="field-caption">분석 시간대</span><div class="segments" role="group" aria-label="분석 시간대"><button class="segment" data-mode="1분" type="button">1분 단타</button><button class="segment" data-mode="5분" type="button">5분 단타</button><button class="segment" data-mode="15분" type="button">15분 단기</button><button class="segment active" data-mode="스윙" type="button">일봉 스윙</button></div></div><p class="mode-note">1·5분은 초단타, 15분은 단기 추세, 일봉은 스윙 분석 · 주봉·월봉은 일봉의 참고 추세만 표시합니다.</p>
       </section>
       <section id="analysisWelcome" class="panel workspace-empty" hidden><h2>차트와 신호 확인</h2><p>종목을 분석하면 가격차트에서 과거 날짜를 선택하고 매수·매도 신호를 확인할 수 있습니다.</p></section>
-      <div id="workspaceInstall"><details id="installGuide" class="install-guide"><summary>홈 화면에 설치가 안 되나요? <span>설치 방법 보기</span></summary><p>ChatGPT 등 앱 내부 브라우저에서는 설치 메뉴가 보이지 않을 수 있습니다. 아래 주소를 복사한 뒤 갤럭시 <b>Chrome 또는 삼성 인터넷을 직접 실행</b>하여 주소창에 붙여넣으세요.</p><p>Chrome: 오른쪽 위 ⋮ → <b>앱 설치 / 홈 화면에 추가</b>　·　삼성 인터넷: 메뉴 ≡ → <b>현재 페이지 추가 / 홈 화면</b></p><div class="install-link-row"><input id="installUrl" aria-label="앱 설치 주소" readonly value="https://nova-ai-trading-v3-mobile.onrender.com"><button type="button" id="copyInstallLink">주소 복사</button></div><p id="installStatus" class="field-help"></p></details></div>
+
       <section id="backtestWelcome" class="panel workspace-empty" hidden><h1>과거 성과 검증</h1><p>먼저 종목을 선택하세요. 분석이 끝나면 거래 표본, 적중률과 누적 수익 곡선을 확인할 수 있습니다.</p><button type="button" class="primary-button" data-guide-target="analyze" data-focus-symbol>종목 찾아 분석</button></section>
       <div class="screen-message" id="message" role="status" aria-live="polite" hidden></div>
       <section id="results" aria-live="polite" hidden>
@@ -100,19 +109,18 @@
         <div id="demoWarning" class="warning-bar" hidden>가상 데이터 체험 중 · 실제 종목 시세나 투자 추천이 아닙니다.</div>
         <div id="staleWarning" class="warning-bar" hidden>시세가 오래되어 신규 매수·매도 추천을 보류했습니다. 아래 정보는 지난 봉 참고용입니다.</div>
         <div id="view-analyze" class="panel-view">
-        <nav class="analysis-jump" aria-label="종목 분석 빠른 이동">
-          <button type="button" data-scroll-target="chartPanel">▥ 차트</button>
-          <button type="button" data-scroll-target="tradeDecisionPanel">◎ 매수 판단</button>
-          <button type="button" data-scroll-target="riskOverviewPanel">↗ 손절·목표</button>
-          <button type="button" data-scroll-target="analysisDetails">☰ 상세 분석</button>
-        </nav>
           <section class="panel chart-panel chart-first" id="chartPanel">
-        <section class="v6-decision-summary" aria-label="완료봉 핵심 판단">
-          <div class="v6-decision-row"><span class="tiny-tag">완료봉 판단</span><strong id="v6SignalLabel">분석 대기</strong><small id="v6SignalDate">—</small></div>
-          <p id="v6SignalReason" class="note">시세 검증 후 판단이 표시됩니다.</p>
-          <div class="v6-decision-metrics"><div><small>기준 종가</small><strong id="v6Reference">—</strong></div><div><small>참고 손절가</small><strong id="v6Stop">—</strong></div><div><small>참고 목표가</small><strong id="v6Target">—</strong></div></div>
-        </section>
-<div class="section-title-row"><div><span class="eyebrow">PRICE CHART · COMPLETE CANDLES</span><h3>가격차트</h3><div id="chartStockIdentity" class="chart-stock-identity" aria-live="polite">—</div></div><label class="sr-only" for="candleMode">차트 형태</label><select id="candleMode" class="mini-select"><option value="candles">캔들</option><option value="line">종가 선</option></select></div><div class="candle-period-bar"><label for="candleTimeframe">차트 봉 주기</label><select id="candleTimeframe" class="mini-select" aria-label="차트 주기를 선택하세요"><option value="analysis">분석 주기</option><option value="1d">일봉</option><option value="1w">주봉</option><option value="1mo">월봉</option><option value="1y">연봉</option></select><label for="candleProvider">시세 연결</label><select id="candleProvider" class="mini-select" aria-label="장기 차트 시세 연결 방식"><option value="kis" selected>KIS 시세 · 장중 20초 REST</option><option value="analysis">기존 공급원</option></select><span id="candleStatus" class="candle-status" role="status" aria-live="polite">분석 완료봉 차트</span></div><p id="candleLiveStatus" class="candle-live-status" role="status" aria-live="polite">KIS 기본 연결 · 장중 약 20초 REST 조회 · 체결 실시간 스트림 아님</p><div class="candle-toolbar"><span><i class="legend-p" style="background:#29d6b3"></i>상승</span><span><i class="legend-p" style="background:#f07888"></i>하락</span><span><i class="legend-p" style="background:#9eb8ff"></i>EMA20</span><span><i class="legend-p" style="background:#e8bc71"></i>EMA50</span><div class="candle-actions"><button type="button" id="candleZoomIn" aria-label="확대">＋</button><button type="button" id="candleZoomOut" aria-label="축소">－</button><button type="button" id="candleReset" aria-label="차트 초기화">↺</button></div></div><div id="chartViewport" class="chart-viewport"><div class="chart-expand-bar"><button class="secondary-button" type="button" id="showHistoricalDate"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#ui-history"></use></svg>과거 날짜 조회</button><button id="chartExpand" type="button" class="secondary-button" aria-expanded="false">차트 크게 보기</button></div><canvas id="candleCanvas" class="candle-canvas" tabindex="0" aria-label="완료봉 시가 고가 저가 종가 캔들 및 거래량 차트. 두 손가락으로 확대 축소하고 밀어서 이동합니다."></canvas></div><section class="chart-date-fold" aria-label="과거 날짜 조회 · 최신 복귀"><h4 id="historicalDateTitle" class="chart-date-title" tabindex="-1">과거 날짜 조회</h4><div class="candle-period-bar candle-date-controls" aria-label="과거 날짜 조회"><label for="candleDateJump">과거 날짜</label><input type="date" id="candleDateJump" min="2023-11-27"><select id="candleDateSpan" class="mini-select" aria-label="전후 거래일 수"><option value="30">전후 30일</option><option value="60" selected>전후 60일</option><option value="120">전후 120일</option></select><div class="candle-date-actions"><button type="button" id="candleDateGo" class="secondary-button">전후 차트 보기</button><button type="button" id="candleDateAsOf" class="secondary-button">이전만 보기</button><button type="button" id="candleDateLatest" class="secondary-button">최신 복귀</button></div></div><p id="candleDateStatus" class="note" role="status" aria-live="polite">전후 차트는 선택일 양쪽을 표시합니다. 이전만 보기는 선택일 이후 봉을 숨깁니다.</p></section><p class="chart-data-note" id="candleLiveDataNote">완료봉 기준 차트(기존) + 장중 현재 봉(KIS 연결 시 20초 REST 갱신) · WebSocket 실시간 체결가 아님</p><div id="v45ChartQuote" class="v45-inline-quote" aria-live="polite">장중 현재가 · 국내 종목만 KIS 연동 · 실시간 스트림 아님</div><div id="candleArchiveQuote" class="v45-inline-quote" hidden></div><p id="candleDetails" class="candle-details" aria-live="polite">차트 데이터 대기 중…</p><section class="chart-signal-explorer" aria-label="가격차트 연구 신호">
+<header class="terminal-instrument">
+          <div class="terminal-name-row"><h1 id="terminalName">차트</h1><span id="terminalSource">데이터 확인 중</span><button id="terminalWatch" type="button" class="icon-button" aria-label="관심종목 추가" aria-pressed="false" hidden><svg class="ui-icon" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="#ui-star"></use></svg></button></div>
+          <p id="terminalTicker" class="terminal-ticker"></p>
+          <div class="terminal-quote"><strong id="terminalPrice">—</strong><span id="terminalChange"></span></div>
+        </header>
+        <div class="terminal-periods" role="group" aria-label="차트 빠른 주기"><button type="button" data-terminal-period="5분" aria-pressed="false">5분</button><button type="button" data-terminal-period="15분" aria-pressed="false">15분</button><button type="button" data-terminal-period="1d" aria-pressed="true">일</button><button type="button" data-terminal-period="1w" aria-pressed="false">주</button><button type="button" data-terminal-period="1mo" aria-pressed="false">월</button></div>
+        <div id="chartViewport" class="chart-viewport"><div class="terminal-expand"><button id="chartExpand" type="button" class="secondary-button" aria-expanded="false">차트 크게 보기</button></div><canvas id="candleCanvas" class="candle-canvas" tabindex="0" aria-label="완료봉 시가 고가 저가 종가 캔들 및 거래량 차트. 두 손가락으로 확대 축소하고 밀어서 이동합니다."></canvas></div><div class="terminal-history" role="group" aria-label="차트 날짜와 신호 탐색"><button class="secondary-button" type="button" aria-expanded="false" aria-controls="terminalDate" id="showHistoricalDate"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#ui-calendar"></use></svg>과거 날짜</button><button type="button" id="signalPrevious" class="secondary-button" disabled><svg class="ui-icon previous" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#ui-chevron-right"></use></svg>이전 신호</button><button type="button" id="signalNext" class="secondary-button" disabled>다음 신호<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#ui-chevron-right"></use></svg></button></div>
+<section id="terminalDate" class="chart-date-fold" hidden aria-label="과거 날짜 조회 · 최신 복귀"><h4 id="historicalDateTitle" class="chart-date-title" tabindex="-1">과거 날짜 조회</h4><div class="candle-period-bar candle-date-controls" aria-label="과거 날짜 조회"><label for="candleDateJump">과거 날짜</label><input type="date" id="candleDateJump" min="2023-11-27"><select id="candleDateSpan" class="mini-select" aria-label="전후 거래일 수"><option value="30">전후 30일</option><option value="60" selected>전후 60일</option><option value="120">전후 120일</option></select><div class="candle-date-actions"><button type="button" id="candleDateGo" class="secondary-button">전후 차트 보기</button><button type="button" id="candleDateAsOf" class="secondary-button">이전만 보기</button><button type="button" id="candleDateLatest" class="secondary-button">최신 복귀</button></div></div><p id="candleDateStatus" class="note" role="status" aria-live="polite">전후 차트는 선택일 양쪽을 표시합니다. 이전만 보기는 선택일 이후 봉을 숨깁니다.</p></section>
+        <p id="terminalNotice" class="terminal-notice" role="status" aria-live="polite"></p>
+        <div id="terminalGuest" class="terminal-guest"><p>가상 종목으로 차트를 둘러보고 있습니다.</p><button type="button" class="text-action" data-guide-action="settings">내 종목 연결</button></div>
+        <details class="terminal-settings" id="terminalSettings"><summary>차트 도구와 표시 설정</summary><div class="section-title-row"><div><span class="eyebrow">PRICE CHART · COMPLETE CANDLES</span><h3>가격차트</h3><div id="chartStockIdentity" class="chart-stock-identity" aria-live="polite">—</div></div><label class="sr-only" for="candleMode">차트 형태</label><select id="candleMode" class="mini-select"><option value="candles">캔들</option><option value="line">종가 선</option></select></div><div class="candle-period-bar"><label for="candleTimeframe">차트 봉 주기</label><select id="candleTimeframe" class="mini-select" aria-label="차트 주기를 선택하세요"><option value="analysis">분석 주기</option><option value="5분">5분봉</option><option value="15분">15분봉</option><option value="1d">일봉</option><option value="1w">주봉</option><option value="1mo">월봉</option><option value="1y">연봉</option></select><label for="candleProvider">시세 연결</label><select id="candleProvider" class="mini-select" aria-label="장기 차트 시세 연결 방식"><option value="kis" selected>KIS 시세 · 장중 20초 REST</option><option value="analysis">기존 공급원</option></select><span id="candleStatus" class="candle-status" role="status" aria-live="polite">분석 완료봉 차트</span></div><p id="candleLiveStatus" class="candle-live-status" role="status" aria-live="polite">KIS 기본 연결 · 장중 약 20초 REST 조회 · 체결 실시간 스트림 아님</p><div class="candle-toolbar"><span><i class="legend-p" style="background:#f26369"></i>상승</span><span><i class="legend-p" style="background:#5d9eec"></i>하락</span><span><i class="legend-p" style="background:#9eb8ff"></i>EMA20</span><span><i class="legend-p" style="background:#e8bc71"></i>EMA50</span><div class="candle-actions"><button type="button" id="candleZoomIn" aria-label="확대">＋</button><button type="button" id="candleZoomOut" aria-label="축소">－</button><button type="button" id="candleReset" aria-label="차트 초기화">↺</button></div></div><p class="chart-data-note" id="candleLiveDataNote">완료봉 기준 차트(기존) + 장중 현재 봉(KIS 연결 시 20초 REST 갱신) · WebSocket 실시간 체결가 아님</p><div id="v45ChartQuote" class="v45-inline-quote" aria-live="polite">장중 현재가 · 국내 종목만 KIS 연동 · 실시간 스트림 아님</div><div id="candleArchiveQuote" class="v45-inline-quote" hidden></div><p id="candleDetails" class="candle-details" aria-live="polite">차트 데이터 대기 중…</p><section class="chart-signal-explorer" aria-label="가격차트 연구 신호">
 <div class="chart-explorer-head"><h4>연구 신호</h4><button type="button" id="signalReload" class="secondary-button">새로 조회</button></div>
 <div class="chart-signal-grid">
 <label class="chart-signal-option"><input type="checkbox" id="aiChartOverlay" checked><span><b style="color:#ffe28a">● / ○ AI PRO v3</b><small id="aiCount">조회 대기</small></span></label>
@@ -123,7 +131,7 @@
 <p class="note" id="energyChartStatus">과거 선정일 · 가격 미대조 · 실전 주문 아님</p>
 <div class="chart-explorer-nav"><label for="signalExploreKind">신호 날짜 탐색</label><select id="signalExploreKind" class="mini-select"><option value="ai">AI PRO v3</option><option value="pro">상승에너지 PRO</option><option value="energy">상승에너지</option></select></div>
 <p id="signalExploreStatus" class="note" role="status">전체 선정 기록 조회 대기</p>
-<div class="candle-date-actions"><button type="button" id="signalPrevious" class="secondary-button" disabled>이전 신호</button><button type="button" id="signalLatest" class="secondary-button" disabled>최근 신호</button><button type="button" id="signalNext" class="secondary-button" disabled>다음 신호</button></div>
+<div class="candle-date-actions"><button type="button" id="signalLatest" class="secondary-button" disabled>최근 신호</button></div>
 <details class="chart-help"><summary>기존 신호 · 참고 가격 · 상세 설정</summary>
 <label class="candle-research-toggle"><input type="checkbox" id="candleChartOverlay" checked> 기존 방향 신호 전체 표시</label>
 <label class="candle-research-toggle"><input type="checkbox" id="legacyBuyOverlay" checked><span class="candle-research-dot buy">●</span>13역할 매수</label>
@@ -134,7 +142,21 @@
 <p id="atrChartStatus" class="note" role="status" aria-live="polite">과거 날짜 조회 시 Neon 저변동성 선정일 자동 표시</p>
 <label for="atrChartFile" class="note">선택 사항: 가격 일치 검증용 연구 파일</label><input type="file" id="atrChartFile" accept=".json,application/json">
 <p class="note">완료 일봉 전용. 금색 ● ML 필터 적용 / ○ 기존 전략 유지. 보라 ◆ 가격 일치 / ◇ 날짜 선정. 날짜 선정은 매수 가격이 아닙니다. 기존 방향 신호는 OHLCV 일치 검증 기준입니다.</p>
-<button type="button" id="candleChartExactSignals" class="secondary-button">과거 신호가 포함된 분석 차트 보기</button><button type="button" class="secondary-button" data-guide-target="research">과거 캔들 신호 연구 열기 ↗</button></details></section><details class="chart-help"><summary>차트 이용 방법 · 데이터 기준 보기</summary><p class="note">분석 주기는 위 단타/스윙 선택으로, 차트의 일·주·월·연봉은 이 메뉴에서 변경합니다. 장기 차트 선택은 매수·매도 신호나 적중률을 변경하지 않습니다. 진행 중인 주·월·연도는 <b>미완성</b>으로 표시합니다. 확대·축소 및 드래그를 지원합니다.</p></details><div class="chart-foot"><span>손절·목표가 선은 현재 분석 기준 참고 가격이며 과거 매매 기록이 아닙니다.</span><span id="chartEnd">—</span></div></section>
+<button type="button" id="candleChartExactSignals" class="secondary-button">과거 신호가 포함된 분석 차트 보기</button><button type="button" class="secondary-button" data-guide-target="research">과거 캔들 신호 연구 열기 ↗</button></details></section><details class="chart-help"><summary>차트 이용 방법 · 데이터 기준 보기</summary><p class="note">분석 주기는 위 단타/스윙 선택으로, 차트의 일·주·월·연봉은 이 메뉴에서 변경합니다. 장기 차트 선택은 매수·매도 신호나 적중률을 변경하지 않습니다. 진행 중인 주·월·연도는 <b>미완성</b>으로 표시합니다. 확대·축소 및 드래그를 지원합니다.</p></details><div class="chart-foot"><span>손절·목표가 선은 현재 분석 기준 참고 가격이며 과거 매매 기록이 아닙니다.</span><span id="chartEnd">—</span></div></details>
+        <section class="v6-decision-summary" aria-label="완료봉 핵심 판단">
+          <div class="v6-decision-row"><span class="tiny-tag">완료봉 판단</span><strong id="v6SignalLabel">분석 대기</strong><small id="v6SignalDate">—</small></div>
+          <p id="v6SignalReason" class="note">시세 검증 후 판단이 표시됩니다.</p>
+          <div class="v6-decision-metrics"><div><small>기준 종가</small><strong id="v6Reference">—</strong></div><div><small>참고 손절가</small><strong id="v6Stop">—</strong></div><div><small>참고 목표가</small><strong id="v6Target">—</strong></div></div>
+        </section>
+
+        <nav class="analysis-jump" aria-label="종목 분석 빠른 이동">
+          <button type="button" data-scroll-target="chartPanel">▥ 차트</button>
+          <button type="button" data-scroll-target="tradeDecisionPanel">◎ 매수 판단</button>
+          <button type="button" data-scroll-target="riskOverviewPanel">↗ 손절·목표</button>
+          <button type="button" data-scroll-target="analysisDetails">☰ 상세 분석</button>
+        </nav>
+
+</section>
         <div class="metadata" id="metaData">—</div>
         <article class="signal-card" id="tradeDecisionPanel">
           <div class="signal-card-head"><span class="signal-overline">13개 역할 기반 · 안정형 추천 <span class="info-dot" title="12개 방향투표 + 1개 위험관리 역할">ⓘ</span></span><span id="signalTimestamp" class="signal-time">—</span></div>
@@ -636,23 +658,18 @@
         </div>
         <p class="guide-disclaimer">NOVA는 개인 연구용 분석 도구이며 실시간 체결·실거래 주문을 지원하지 않습니다. 데이터 지연이나 분석 오류가 생길 수 있고, 매수·매도 표시는 투자 수익을 보장하지 않습니다.</p>
       </section>
+      <div id="workspaceInstall"><details id="installGuide" class="install-guide"><summary>홈 화면에 설치가 안 되나요? <span>설치 방법 보기</span></summary><p>ChatGPT 등 앱 내부 브라우저에서는 설치 메뉴가 보이지 않을 수 있습니다. 아래 주소를 복사한 뒤 갤럭시 <b>Chrome 또는 삼성 인터넷을 직접 실행</b>하여 주소창에 붙여넣으세요.</p><p>Chrome: 오른쪽 위 ⋮ → <b>앱 설치 / 홈 화면에 추가</b>　·　삼성 인터넷: 메뉴 ≡ → <b>현재 페이지 추가 / 홈 화면</b></p><div class="install-link-row"><input id="installUrl" aria-label="앱 설치 주소" readonly value="https://nova-ai-trading-v3-mobile.onrender.com"><button type="button" id="copyInstallLink">주소 복사</button></div><p id="installStatus" class="field-help"></p></details></div>
       <div class="footer-disclaimer">NOVA v__NOVA_APP_VERSION__ · 실거래 주문 없음 · 13개 <b>규칙 기반</b> 역할(독립 AI 13개 아님) · 과거 검증은 미래 수익을 보장하지 않습니다.</div>
     </main>
   </div>
   <nav class="bottom-nav" aria-label="메뉴">
-  <div id="v5MoreMenu" class="v5-more-menu" role="group" aria-label="더보기 메뉴" hidden>
-    <button type="button" class="nav-item" data-view="backtest"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#ui-history"></use></svg><span>과거 검증</span></button>
-    <button type="button" class="nav-item" data-view="research"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#ui-flask-conical"></use></svg><span>AI 연구실</span></button>
-    <button type="button" class="nav-item" data-view="finance"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#ui-landmark"></use></svg><span>재무·공시</span></button>
-    <button type="button" class="nav-item" data-view="news"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#ui-newspaper"></use></svg><span>종목뉴스</span></button>
-    <button type="button" class="nav-item" data-view="guide"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#ui-book-open"></use></svg><span>사용방법</span></button>
-  </div>
-  <div class="bottom-nav-inner v6-five-nav">
+
+  <div class="bottom-nav-inner terminal-nav">
     <button type="button" class="nav-item" data-view="home"><span class="nav-icon"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#ui-house"></use></svg></span><span>홈</span></button>
-    <button type="button" class="nav-item active" data-view="analyze"><span class="nav-icon"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#ui-chart-candlestick"></use></svg></span><span>분석</span></button>
+    <button type="button" class="nav-item active" data-view="analyze"><span class="nav-icon"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#ui-chart-candlestick"></use></svg></span><span>차트</span></button>
     <button type="button" class="nav-item" data-view="recommendations"><span class="nav-icon"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#ui-scan-line"></use></svg></span><span>추천</span></button>
     <button type="button" class="nav-item" data-view="watchlist"><span class="nav-icon"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#ui-star"></use></svg></span><span>관심</span></button>
-    <button type="button" class="nav-item" id="v5MoreNav" aria-expanded="false" aria-controls="v5MoreMenu"><span class="nav-icon"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#ui-ellipsis"></use></svg></span><span>더보기</span></button>
+
   </div>
 </nav>
   <dialog id="settingsDialog" class="settings-dialog"><form method="dialog"><div class="modal-head"><h3>연결 및 분석 설정</h3><button type="submit" class="icon-button" aria-label="닫기">✕</button></div><div class="modal-body"><label class="field-label" for="sourceSelect">시세 공급원</label><select id="sourceSelect" class="field-input"><option value="kis">한국투자증권 KIS REST (서버 키 필요)</option><option value="demo">DEMO · 가상 시계열</option></select><p class="field-help" id="sourceHint">시세 반영이 늦거나 조회에 실패할 수 있습니다.</p><label class="field-label" for="costInput">왕복 거래비용 가정</label><div class="cost-wrap"><input type="range" id="costInput" min="0" max="100" step="5" value="15"><span id="costDisplay">편도 15bp</span></div><label class="field-label" for="tokenInput">서버 접근 토큰 (처음 한 번 입력)</label>
@@ -666,6 +683,7 @@
   <script src="/static/forward_shadow.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/candles.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/v5_dashboard.js?v=__NOVA_APP_VERSION__" defer></script>
+  <script src="/static/terminal.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/workspace.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/app.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/journal.js" defer></script>

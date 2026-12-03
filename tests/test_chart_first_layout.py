@@ -16,8 +16,9 @@ def test_chart_is_first_in_analyze_view_after_search():
     analyze=res.select_one('#view-analyze')
     assert analyze and res.select_one('#chartPanel')
     children=[x for x in analyze.children if getattr(x, 'name', None)]
-    assert children[0].name=='nav' and 'analysis-jump' in children[0].get('class',[])
-    assert children[1].get('id')=='chartPanel'
+    assert children[0].get('id')=='chartPanel'
+    assert children[0].select_one('header.terminal-instrument')
+    assert children[0].select_one('nav.analysis-jump')
     assert analyze.select_one('#chartPanel .v6-decision-summary') is not None
     assert analyze.select_one('#chartPanel') is not None
     assert analyze.select_one('#tradeDecisionPanel') is not None
