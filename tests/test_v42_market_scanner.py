@@ -186,3 +186,52 @@ def test_ui_accessibility_and_no_fake_results():
     assert 'textContent' in j and 'NOVAScanner' in j
     assert '/static/recommendations.js' in sw and 'nova3-shell-v45' in sw
     assert server.app.openapi_url is None
+
+
+@pytest.mark.parametrize('pattern_only',[False,True])
+def test_bounded_transient_recovery_and_failure_categories(monkeypatch,pattern_only):
+    class FakeKRX:
+        def fetch_day(self,date,market):
+            return [{'symbol':f'{i:06}.KS','name':f'종목{i}','market':market,'close':10000.,
+                     'volume':100000,'turnover_krw':20_000_000_000+i*1000000,
+                     'market_cap_krw':500_000_000_000,'change_pct':2.} for i in range(8)]
+    calls={}
+    def analyze(symbol,asof):
+        calls[symbol]=calls.get(symbol,0)+1
+        i=int(symbol[:6])
+        if i==7:raise RuntimeError('SCAN_ASOF_BAR_MISSING')
+        if i==6:raise RuntimeError('KIS_HTTP_401')
+        if i==5:raise RuntimeError('KIS_UPSTREAM_TIMEOUT')
+        if i in (1,2,3,4) and calls[symbol]==1:raise RuntimeError('KIS_HTTP_503')
+        return sufficient_detail()
+    monkeypatch.setattr(ms.time,'sleep',lambda _:None)
+    d=ms.run_market_scan(market='kospi',api_key='fixture',analyze=lambda _:None,
+        analyze_asof=analyze,pattern_only=pattern_only,depth=24,
+        now=datetime(2026,11,10,10,tzinfo=ms.KST),client=FakeKRX())
+    assert d['deep_retry_attempts']==3
+    assert d['deep_succeeded']+d['deep_failed']==d['deep_target']==8
+    assert d['deep_retry_recovered']<=3
+    assert d['deep_failure_categories']['ASOF_MISMATCH']==1
+    assert d['deep_failure_categories']['AUTH_DENIED']==1
+    assert calls['000007.KS']==calls['000006.KS']==1
+    assert max(calls.values())<=2 and sum(calls.values())==11
+    assert sum(d['deep_failure_categories'].values())==d['deep_failed']
+    assert ms.deep_failure_category(RuntimeError('secret URL credentials'))=='OTHER_ANALYSIS_ERROR'
+
+
+def test_retry_cancellation_not_counted_as_symbol_failure(monkeypatch):
+    class FakeKRX:
+        def fetch_day(self,date,market):
+            return [{'symbol':'005930.KS','name':'fixture','market':market,'close':10000.,
+                     'volume':100000,'turnover_krw':20_000_000_000,
+                     'market_cap_krw':500_000_000_000,'change_pct':2.}]
+    cancelled=[False]
+    monkeypatch.setattr(ms.time,'sleep',lambda _:cancelled.__setitem__(0,True))
+    def checkpoint():
+        if cancelled[0]:raise ms.MarketScanError('cancelled','fixture')
+    def analyze(_):
+        raise RuntimeError('KIS_UPSTREAM_TIMEOUT')
+    with pytest.raises(ms.MarketScanError) as exc:
+        ms.run_market_scan(market='kospi',api_key='fixture',analyze=analyze,
+            now=datetime(2026,11,10,10,tzinfo=ms.KST),client=FakeKRX(),check_cancel=checkpoint)
+    assert exc.value.code=='cancelled'
