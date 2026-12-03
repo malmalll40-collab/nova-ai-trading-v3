@@ -8,7 +8,7 @@ from research_v30.volume_daily_stage import collect,verify
 
 ADMIN="postgresql://nova_ci:local_ci_only@127.0.0.1:5432/nova_research"
 ROLE="postgresql://nova_volume_collector:local_test_only@127.0.0.1:5432/nova_research"
-DAYS=["2026-12-01","2026-12-02","2026-12-03"]
+DAYS=["2026-12-01","2026-12-02","2026-12-03","2026-12-04","2026-12-07"]
 def main():
     with psycopg.connect(ADMIN) as c:
         c.execute("CREATE ROLE nova_volume_collector LOGIN PASSWORD 'local_test_only'")
@@ -50,9 +50,13 @@ def main():
     def go(day,now,fn,first_only=False):
         return run(lambda:psycopg.connect(ROLE),day,DAYS,"synthetic",fn,verify,PublicationPending,Jsonb,clock_reader=lambda c:now,first_only=first_only)
     day=DAYS[0]
-    evening=datetime(2026,12,1,20,tzinfo=KST)
-    morning=datetime(2026,12,2,18,7,tzinfo=KST)
+    evening=datetime(2026,12,2,8,15,tzinfo=KST)
+    morning=datetime(2026,12,2,11,15,tzinfo=KST)
     assert go(day,evening-timedelta(seconds=1),ready)["status"]=="WINDOW_EXPIRED"
+    assert go(day,datetime(2026,12,1,22,tzinfo=KST),ready)["status"]=="WINDOW_EXPIRED"
+    with psycopg.connect(ADMIN) as c:
+        assert c.execute("SELECT count(*) FROM nova_volume_stage.collection_attempt").fetchone()[0]==0
+    assert not calls
     assert go(day,evening,pending)["status"]=="PUBLICATION_PENDING"
     with psycopg.connect(ADMIN) as c:
         c.execute("UPDATE nova_volume_stage.window_attempt SET finished_at=%s WHERE day=%s",(evening,day))
@@ -66,12 +70,12 @@ def main():
         assert c.execute("SELECT claimed_at FROM nova_volume_stage.collection_attempt WHERE day=%s",(day,)).fetchone()[0]==claim
         assert c.execute("SELECT attempt_no,state FROM nova_volume_stage.window_attempt WHERE day=%s ORDER BY attempt_no",(day,)).fetchall()==[(1,"PUBLICATION_PENDING"),(2,"COMMITTED")]
         c.execute("INSERT INTO nova_volume_stage.collection_attempt(day) VALUES(%s)",(DAYS[2],))
-    assert go(DAYS[1],datetime(2026,12,2,20,15,tzinfo=KST),uncertain,first_only=True)["status"]=="UNCERTAIN"
-    assert go(DAYS[1],datetime(2026,12,2,23,0,tzinfo=KST),ready,first_only=True)["status"]=="FIRST_ATTEMPT_ALREADY_RECORDED"
+    assert go(DAYS[1],datetime(2026,12,3,8,15,tzinfo=KST),uncertain)["status"]=="UNCERTAIN"
+    assert go(DAYS[1],datetime(2026,12,3,11,15,tzinfo=KST),ready)["status"]=="RETRY_BLOCKED"
     assert go(DAYS[1],datetime(2026,12,3,0,0,tzinfo=KST),ready,first_only=True)["status"]=="WINDOW_EXPIRED"
-    assert go(DAYS[1],datetime(2026,12,3,6,tzinfo=KST),ready)["status"]=="RETRY_BLOCKED"
-    assert go(DAYS[2],datetime(2026,12,3,20,tzinfo=KST),ready)["status"]=="LEGACY_CLAIM_REQUIRES_REVIEW"
+    assert go(DAYS[1],datetime(2026,12,3,6,tzinfo=KST),ready)["status"]=="WINDOW_EXPIRED"
+    assert go(DAYS[2],datetime(2026,12,4,8,15,tzinfo=KST),ready)["status"]=="LEGACY_CLAIM_REQUIRES_REVIEW"
     assert calls==["pending","ready","uncertain"]
-    print("LOCAL_POSTGRES_WINDOW_OK: evening, delayed next-day historical retry, durable retry, readback, fail closed")
+    print("LOCAL_POSTGRES_WINDOW_OK: post-publication, pre-publication no claim, bounded retry, durable retry, readback, fail closed")
 if __name__=="__main__":
     main()
