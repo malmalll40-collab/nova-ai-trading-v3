@@ -24,7 +24,9 @@ jobs:
           npm pack lightweight-charts@5.0.9 --ignore-scripts
           tar -xzf lightweight-charts-5.0.9.tgz
           cp package/dist/lightweight-charts.standalone.production.js experiments/tradingview/
-          cp package/LICENSE package/NOTICE experiments/tradingview/
+          cp package/LICENSE experiments/tradingview/
+          curl --fail --silent --show-error --location --max-time 30 https://raw.githubusercontent.com/tradingview/lightweight-charts/v5.0.9/NOTICE -o experiments/tradingview/NOTICE
+          grep -q 'TradingView' experiments/tradingview/NOTICE
           cp static/chart-example.json experiments/tradingview/
           node --check experiments/tradingview/lab.js
       - run: python -m playwright install --with-deps chromium
