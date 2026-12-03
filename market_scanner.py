@@ -401,7 +401,7 @@ def run_market_scan(*, market: str, api_key: str, analyze: Callable[[str],dict],
                     progress: Callable[[dict],None]|None=None, now: datetime|None=None,
                     client:KRXClient|None=None, depth: int = MAX_DEEP,
                     auxiliary_flow:Callable[[str],dict|None]|None=None, pattern_only:bool=False,
-                    check_cancel:Callable[[],None]|None=None):
+                    check_cancel:Callable[[],None]|None=None, current_guard:bool=False):
     """Run complete KRX universe snapshot and explicit limited deep investigation."""
     if type(pattern_only) is not bool or (pattern_only and analyze_asof is None):
         raise MarketScanError('invalid_profile','신호패턴 검색은 기준일 분석이 필요합니다.')
@@ -418,7 +418,8 @@ def run_market_scan(*, market: str, api_key: str, analyze: Callable[[str],dict],
     last_issue='';calls=0
     dates = client.candidate_dates(moment) if callable(getattr(client, 'candidate_dates', None)) else completed_dates(moment)
     dates=list(dates)[:10]
-    expected_asof=dates[0] if dates else None
+    if not dates:raise MarketScanError('calendar_unverified','거래일 달력을 확인하지 못해 추천을 보류합니다.')
+    expected_asof=dates[0]
     for date in dates:
         try:
             per=[]
@@ -460,6 +461,12 @@ def run_market_scan(*, market: str, api_key: str, analyze: Callable[[str],dict],
         'realtime':False,'method':label + f' 전체 일별 스냅샷 1차(거래대금/시총 활동률 분산) → 최대 {depth}개 후보 NOVA 스윙/재무/과거별도검증 심층 선별',
         'risk_note':'매수 후보는 미래 수익 확률이 아니며 투자 주문을 실행하지 않습니다. 1차 선별을 통과한 전체 종목을 심층 분석한 것은 아닙니다.',
         'persistence':'Render 프로세스 메모리에만 저장; 서버 재시작 시 결과 소멸'}
+    if current_guard:
+        from recommendation_freshness import assess,project
+        if not assess(result,result['data_source_id'],moment)['allow_current_buy']:
+            result.update(deep_target=0,incomplete=True,scan_profile='pattern' if pattern_only else 'full')
+            checkpoint()
+            return project(result,result['data_source_id'],moment)
     for row in top:
         lane=row['selection_lane'];result['selection_lanes'][lane]=result['selection_lanes'].get(lane,0)+1
     from nova_v584_pattern_scan import candidate as pattern_candidate, finish as pattern_finish
