@@ -24,7 +24,7 @@ def clock(now=None):
 
 def auto_source(env=None):
     env=os.environ if env is None else env
-    return 'krx' if env.get('KRX_API_KEY','').strip() else 'fsc'
+    return 'fsc' if not env.get('KRX_API_KEY','').strip() and env.get('FSC_STOCK_API_KEY','').strip() else 'krx'
 
 def targets(now=None):
     try:
