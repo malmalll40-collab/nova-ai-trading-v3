@@ -37,7 +37,7 @@ def test_guide_works_without_analysis_and_sw_increments():
     assert "['home','analyze','recommendations','backtest','research','finance','watchlist','news','guide']" in js
     assert '.guide-open #results' in css
     terminal=(server.ASSETS/'terminal.css').read_text(encoding='utf-8')
-    assert '.terminal-nav' in terminal and 'repeat(4,minmax(0,1fr))' in terminal
+    assert '.terminal-nav' in terminal and 'repeat(6,minmax(0,1fr))' in terminal
     assert 'nova3-shell-v45' in (server.ASSETS/'sw.js').read_text(encoding='utf-8')
 
 

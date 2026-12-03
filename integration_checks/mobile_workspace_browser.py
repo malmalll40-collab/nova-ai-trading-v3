@@ -29,7 +29,7 @@ def responsive_routes(page):
             open_view(page, name)
             expect(page.locator(selector)).to_be_visible()
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), (width, name)
-        assert page.locator('.terminal-nav > button').count() == 4
+        assert page.locator('.terminal-nav > button').count() == 6
         assert page.locator('.terminal-nav > button').evaluate_all(
             '(buttons) => buttons.every(b => b.getBoundingClientRect().height >= 44)'
         )
@@ -77,9 +77,13 @@ def independent_searches(page):
     expect(page.locator('#recommendCancel')).to_be_disabled()
     assert posted == [('run', 'full'), ('run', 'pattern'), ('cancel', 'pattern'), ('cancel', 'full')]
     open_view(page, 'home')
-    page.locator('[data-open-results]').click()
+    page.locator('[data-open-results="fullMarketMenu"]').first.click()
     expect(page.locator('#v6FullResults')).to_be_visible()
+    expect(page.locator('#v6PatternResults')).to_be_hidden()
+    open_view(page, 'home')
+    page.locator('[data-open-results="patternMenu"]').first.click()
     expect(page.locator('#v6PatternResults')).to_be_visible()
+    expect(page.locator('#v6FullResults')).to_be_hidden()
 
 
 def research_and_settings(page):
@@ -129,7 +133,8 @@ def demo_chart(page, output):
     expect(page.locator('#candleProvider')).to_be_disabled()
     expect(page.locator('#candleProvider')).to_have_value('analysis')
     expect(page.locator('#candleLiveStatus')).to_contain_text('가상 시세')
-    page.locator('#terminalSettings > summary').click()
+    expect(page.locator('#terminalSettings')).to_be_visible()
+    expect(page.locator('#candleTimeframe')).to_be_visible()
     for period, label in [('1d','일봉'),('1w','주봉'),('1mo','월봉'),('1y','연봉'),('analysis','분석봉'),('1d','일봉')]:
         page.locator('#candleTimeframe').select_option(period)
         expect(page.locator('#chartEnd')).to_contain_text(label,timeout=15000)
@@ -227,6 +232,8 @@ def connected_chart(page, url):
     expect(page.locator('#terminalTicker')).to_contain_text('005930 · KOSPI')
     expect(page.locator('#terminalName')).to_have_text('삼성전자')
     expect(page.locator('#terminalGuest')).to_be_hidden()
+    expect(page.locator('#authBadge')).to_have_attribute('data-state','authenticated')
+    expect(page.locator('#authBadgeText')).to_have_text('로그인 완료')
     page.locator('#terminalWatch').click()
     expect(page.locator('#terminalWatch')).to_have_attribute('aria-pressed','true')
     for p in ('1w','1mo','5분'):

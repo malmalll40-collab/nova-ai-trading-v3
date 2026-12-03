@@ -6,11 +6,11 @@ import server
 def html():
     return BeautifulSoup(server.index().body.decode(),'html.parser')
 
-def test_four_primary_tabs_and_existing_research_destinations():
+def test_six_primary_tabs_and_existing_research_destinations():
     s=html()
-    assert [b.get('data-view') or b.get('id') for b in s.select('.terminal-nav > button')]==['home','analyze','recommendations','watchlist']
+    assert [b.get('data-view') or b.get('id') for b in s.select('.terminal-nav > button')]==['home','analyze','recommendations','watchlist','finance','news']
     assert s.select_one('header #v5MoreNav')['aria-controls']=='v5MoreMenu'
-    assert {b['data-view'] for b in s.select('#v5MoreMenu button[data-view]')}=={'finance','news','guide','backtest','research'}
+    assert {b['data-view'] for b in s.select('#v5MoreMenu button[data-view]')}=={'guide','backtest','research'}
     for x in ('home','analyze','recommendations','watchlist','finance','news','guide','backtest','research'):
         assert len(s.select('#view-'+x))==1
 
@@ -24,6 +24,12 @@ def test_controls_and_results_are_independently_accessible():
     assert s.select_one('.v6-search-controls #recommendScan')
     assert s.select_one('#v6FullResults #recommendResults')
     assert s.select_one('#v6PatternResults #patternResults')
+    assert s.select_one('[data-v6-recommend-target="fullMarketMenu"]')['aria-controls']=='fullMarketMenu v6FullResults'
+    assert s.select_one('[data-v6-recommend-target="patternMenu"]')['aria-controls']=='patternMenu v6PatternResults'
+    assert not s.select_one('[data-v6-recommend-target="v6FullResults"]')
+    assert s.select_one('#terminalSettings').name=='section'
+    assert s.select_one('#authBadge[data-state="checking"]')
+    assert s.select_one('#guideWorkflowTitle')
     assert s.select_one('#popularPanel #popularLoad')
     assert s.select_one('#v45Load')
 
