@@ -248,7 +248,9 @@
     if(o.source!=='auto'&&source!==d.source)return null;
     const target=f.latest_completed_day;
     if(!target||f.expected_by_source?.[source]!==target)return null;
-    const changed=source!==d.source||Boolean(f.refresh_due)||(d.status==='failed'&&archive.latest_day===target);
+    const previousExpected=d.result?.expected_source_date;
+    const newPublication=Boolean(f.refresh_due)&&(previousExpected!==target||archive.latest_day===target);
+    const changed=source!==d.source||newPublication||(d.status==='failed'&&archive.latest_day===target);
     if(!changed)return null;
     // One refresh per target/source/settings/archive revision per browser tab.
     const key=[target,source,o.market,o.depth,archive.latest_day||'unknown'].join(':');
