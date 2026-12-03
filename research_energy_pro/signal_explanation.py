@@ -67,8 +67,9 @@ def report(days,top,selected,all_rows):
             source[key]=r
     if set(source)!=wanted:raise ValueError("missing feature")
     for d in days:
-        by={r["code"]:r for k,r in all_rows[d] if k=="pro"}
-        if set(by)!=set(selected[d]["pro"]):raise ValueError("PRO membership")
+        pro=[r for k,r in all_rows[d] if k=="pro"]
+        by={r["code"]:r for r in pro}
+        if len(by)!=len(pro) or len(selected[d]["pro"])!=len(by) or set(by)!=set(selected[d]["pro"]):raise ValueError("PRO membership")
         for c in selected[d]["pro"]:
             features[d][c]=source[(d,c)];rows[d][c]=by[c]
     t=trace(days,features,rows)
@@ -102,7 +103,7 @@ def self_test():
         f=dict(day=d,code="000001",core=True,turnover_log=10.,atr_pct=.03,compression=.8,ret5=.01,range_ratio=.5,cmf_value=.2,ret20=.05)
         assert select(d,[f])["pro"]==["000001"]
         fs[d]={"000001":f}
-        rs[d]={"000001":dict(state="KNOWN",net_pct=4.,mae_pct=-1.,mfe_pct=6.,clean=True,adverse=False) if i+H<len(ds) else dict(state="PENDING")}
+        rs[d]={"000001":dict(code="000001",state="KNOWN",net_pct=4.,mae_pct=-1.,mfe_pct=6.,clean=True,adverse=False) if i+H<len(ds) else dict(code="000001",state="PENDING")}
     t=trace(ds,fs,rs)
     assert t[ds[34]]["000001"]["pattern_evidence"]["status"]=="INSUFFICIENT"
     a=t[ds[35]]["000001"]
