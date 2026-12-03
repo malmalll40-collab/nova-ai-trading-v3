@@ -19,7 +19,6 @@ class VerifiedScanCache:
         self.capacity=capacity
         self._lock=Lock()
         self._entries=OrderedDict()
-        self._key_locks=tuple(Lock() for _ in range(64))
 
     @staticmethod
     def _eligible(market,symbol,asof):
@@ -40,11 +39,6 @@ class VerifiedScanCache:
             return False
 
     def fetch(self,symbol,asof,account_scope,loader,*,now=None,clock=time.monotonic):
-        key=(account_scope,symbol,asof)
-        with self._key_locks[hash(key)%len(self._key_locks)]:
-            return self._fetch(symbol,asof,account_scope,loader,now=now,clock=clock)
-
-    def _fetch(self,symbol,asof,account_scope,loader,*,now=None,clock=time.monotonic):
         moment=(now or datetime.now(KST)).astimezone(KST)
         cutoff=datetime.strptime(asof,'%Y%m%d').date()
         # Session boundary partitions: never carry pre-close raw coverage over
@@ -81,4 +75,4 @@ class VerifiedScanCache:
             market.daily_integrity['scan_cache']={'state':'BYPASS','age_seconds':None}
         return market
 
-CACHE=VerifiedScanCache(ttl=900)  # prior-day verified inputs only; same date/phase and account
+CACHE=VerifiedScanCache()

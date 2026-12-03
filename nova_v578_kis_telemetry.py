@@ -59,8 +59,7 @@ class LocalTelemetry:
 
     @contextmanager
     def physical(self,*,retry=False,token=False):
-        from adaptive_scan import scan_transport
-        with scan_transport(lambda:self.snapshot()['recent_provider_errors']),self._shared_slot('foreground') as start:
+        with self._shared_slot('foreground') as start:
             with self._lock:
                 self._physical_active+=1;self._total+=1
                 self._retry_total+=int(retry);self._token_total+=int(token)
