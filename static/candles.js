@@ -47,6 +47,16 @@
        && x.close.every((v,i)=>Number.isFinite(v)&&v>0&&Number.isFinite(x.open[i])&&Number.isFinite(x.high[i])&&Number.isFinite(x.low[i])
                     && Number.isFinite(x.volume[i])&&x.volume[i]>=0&&x.low[i]<=Math.min(v,x.open[i])&&x.high[i]>=Math.max(v,x.open[i]));
  }
+ // First-paint preview from the already downloaded swing analysis only.
+ // Never label it as the authoritative long-history response or allow markers.
+ function initialDailyPreview(data,source,period){
+   if(source!=='kis'||period!=='1d'||data?.source!=='kis'||data.mode!=='스윙'||data.is_demo!==false||data.asof_evaluation_only||!valid(data))return null;
+   const x=data.chart;
+   if(!x.dates.every((d,i)=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}(?:T00:00:00(?:\.0+)?(?:Z|[+-]\d{2}:\d{2})?)?$/.test(d)&&(i===0||d>x.dates[i-1])))return null;
+   const chart=Object.fromEntries(Object.entries(x).map(([k,v])=>[k,Array.isArray(v)?v.slice():v]));
+   chart.display_only=chart.dates.map(()=>true);
+   return chart;
+ }
  function setStatus(str,type=''){
    const el=byId('candleStatus');if(!el)return;
    el.textContent=str;el.className='candle-status '+type;
@@ -846,6 +856,7 @@
    }else{
      const cached=recent.get(key);
      let showingCached=false;
+     let previewLabel='';
      if(actualSource!=='kis'&&cached&&Date.now()-cached.time<3*60*1000)data=cached.data;
      else{
        // Same symbol/source/period only, in-memory and short-lived. Pending
@@ -856,7 +867,13 @@
          chart.display_only=chart.dates.map(()=>true);
          setCurrent({...base,chart,chart_timeframe:timeframe});
          showingCached=true;
-         liveStatus('이전 조회 봉 · 최신 확인 중 · '+new Date(cached.time).toLocaleTimeString('ko-KR'),'pending');
+         previewLabel='이전 조회 '+new Date(cached.time).toLocaleTimeString('ko-KR');
+         liveStatus(previewLabel+' · 최신 확인 중','pending');
+       }else if(!force&&initialDailyPreview(base,actualSource,timeframe)){
+         setCurrent({...base,chart:initialDailyPreview(base,actualSource,timeframe),chart_timeframe:timeframe});
+         showingCached=true;
+         previewLabel='기존 분석봉 미리보기';
+         liveStatus(previewLabel+' · 장기 일봉 조회 중 · 신호 표시 보류','pending');
        }else if(!force)blank(`${timeframeLabel[timeframe]} 과거 일봉을 조회해 합산 중…`);
        setStatus(`${timeframeLabel[timeframe]} 조회 중 · 신호는 변경되지 않습니다`,'loading');
        const ctrl=new AbortController();request=ctrl;
@@ -873,7 +890,7 @@
        }catch(err){if(serial!==id)return;
          if(showingCached){
            setStatus(`${timeframeLabel[timeframe]} 이전 조회 봉 유지 · 최신 확인 실패`,'error');
-           liveStatus('최신성 미확인 · 이전 조회 '+new Date(cached.time).toLocaleTimeString('ko-KR')+' · 다시 주기를 선택해 조회하세요.','unavailable');return;
+           liveStatus('최신성 미확인 · '+previewLabel+' · 다시 주기를 선택해 조회하세요.','unavailable');return;
          }
          if(force&&current&&valid(current)){
            liveStatus('마감 봉 재조회 실패 · 마지막 조회 봉 유지 · 확정 여부 미확인','unavailable');

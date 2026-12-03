@@ -5,7 +5,7 @@ const vm=require('node:vm');
 function harness(){
   const original=fs.readFileSync('static/candles.js','utf8');
   const src=original.replace('window.NOVACandles={draw,render,valid,selectPeriod};',
-    'window.NOVACandles={draw,render,valid,selectPeriod,fixture:(b,c,t,r)=>{base=b;current=c;timeframe=t;researchLookup=new Map(r.map(x=>[x.date,x]));},matchedResearch};');
+    'window.NOVACandles={draw,render,valid,selectPeriod,fixture:(b,c,t,r)=>{base=b;current=c;timeframe=t;researchLookup=new Map(r.map(x=>[x.date,x]));},matchedResearch,initialDailyPreview};');
   const window={};
   vm.runInNewContext(src,{window,localStorage:{getItem(){return null},setItem(){}}});
   const dates=['2026-11-24','2026-11-25'];
@@ -32,4 +32,19 @@ test('main chart includes synchronized toggle, analysis shortcut and versioned a
   assert.ok(html.includes('id="candleChartExactSignals"'));
   assert.ok(html.includes('/static/candles.js?v=__NOVA_APP_VERSION__'));
   assert.ok(js.includes('const r=matchedResearch(x,i);if(!r)continue;'));
+});
+
+
+test('first daily preview is display-only, copies arrays and rejects wrong source or mode',()=>{
+  const h=harness(),data={...h.base,source:'kis',is_demo:false};
+  const chart=h.x.initialDailyPreview(data,'kis','1d');
+  assert.ok(chart);
+  assert.ok(chart.display_only.every(Boolean));
+  chart.close[0]=1;
+  assert.equal(h.chart.close[0],102);
+  h.apply('1d',h.x.initialDailyPreview(data,'kis','1d'),data);
+  assert.equal(h.x.matchedResearch(h.x.initialDailyPreview(data,'kis','1d'),0),null);
+  for(const v of [{...data,source:'demo'},{...data,is_demo:true},{...data,mode:'5분'},{...data,asof_evaluation_only:true}])assert.equal(h.x.initialDailyPreview(v,'kis','1d'),null);
+  assert.equal(h.x.initialDailyPreview(data,'kis','1w'),null);
+  assert.equal(h.x.initialDailyPreview({...data,chart:{...h.chart,dates:['2026-11-25','2026-11-24']}},'kis','1d'),null);
 });

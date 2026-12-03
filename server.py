@@ -348,18 +348,26 @@ def _cached(key, make, ttl=CACHE_TTL):
     with CACHE_LOCK:
         entry = CACHE.get(key)
         if entry and now-entry[0] <= ttl:
+            CACHE.pop(key)
+            CACHE[key]=entry
             return dict(entry[1], cached=True, cache_age_seconds=round(now-entry[0]))
     with _cache_key_lock(key):
         now = time.monotonic()
         with CACHE_LOCK:
             entry = CACHE.get(key)
             if entry and now-entry[0] <= ttl:
+                CACHE.pop(key)
+                CACHE[key]=entry
                 return dict(entry[1], cached=True, cache_age_seconds=round(now-entry[0]))
         # No fabricated fallback: a failed provider fetch remains an error.
         result = make()
         with CACHE_LOCK:
             if len(CACHE)>=MAX_CACHE:
-                CACHE.clear()
+                # Bounded LRU: retain other recently used chart/finance entries.
+                # dict insertion order is maintained on each hit under CACHE_LOCK.
+                if key not in CACHE:
+                    CACHE.pop(next(iter(CACHE)))
+            CACHE.pop(key,None)
             CACHE[key]=(time.monotonic(),result)
         return dict(result,cached=False,cache_age_seconds=0)
 
