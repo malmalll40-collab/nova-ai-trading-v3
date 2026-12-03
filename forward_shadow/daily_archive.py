@@ -136,12 +136,13 @@ def run(dsn,key,identity,now,admit):
         if stamp is None:return {'state':'ALREADY_ATTEMPTED','orders_enabled':False}
         cur.execute(f"INSERT INTO {NS}.run(slot,identity,status) VALUES (%s,%s,'RUNNING') ON CONFLICT DO NOTHING",(stamp,identity))
         if cur.rowcount!=1:return {'state':'ALREADY_ATTEMPTED','orders_enabled':False}
-    added=[];error=None;deadline=time.monotonic()+RUN_BUDGET_SECONDS
+    added=[];error=None;provider_failure=None;active_day=None;active_service=None;deadline=time.monotonic()+RUN_BUDGET_SECONDS
     try:
         with tx(dsn) as cur:before,saved=status(cur,days)
         if before['unexpected_days']:raise ValueError('CALENDAR_CONFLICT')
         with requests.Session() as session:
             for day in before['missing_days']:
+                active_day=day;active_service=None
                 # No fixed session cap. Yield cleanly before the HTTP deadline.
                 if time.monotonic()>=deadline:break
                 if not admit():raise ValueError('ADMISSION_BLOCKED')
@@ -151,6 +152,7 @@ def run(dsn,key,identity,now,admit):
                 payloads={}
                 for service in c.SERVICES:
                     if not admit():raise ValueError('ADMISSION_BLOCKED')
+                    active_service=service
                     payloads[service]=c.get_payload(session,service,day,key)
                     time.sleep(5)
                 _,summary=c.convert(payloads,day,counts)
@@ -169,13 +171,15 @@ def run(dsn,key,identity,now,admit):
                 if inserted:added.append(day)
                 saved[day]=summary
     except Exception as exc:
+        if isinstance(exc,c.ProviderUnavailable) and active_service in c.SERVICES and active_day in days:
+            provider_failure={'day':active_day,'service':active_service,'category':exc.category}
         allowed={'CALENDAR_CONFLICT','ADMISSION_BLOCKED','ARCHIVE_BUSY','STORAGE_GUARD','PROVIDER_RESPONSE_UNAVAILABLE','IMMUTABLE_DAY_CONFLICT'}
         error=str(exc) if isinstance(exc,ValueError) and str(exc) in allowed else 'VALIDATION_OR_STORAGE_FAILED'
     with tx(dsn) as cur:
         report,_=status(cur,days)
         state='PARTIAL' if report['missing_days'] else 'COMPLETE'
         if error:state='FAILED'
-        report.update(state=state,added_days=added,error=error)
+        report.update(state=state,added_days=added,error=error,provider_failure=provider_failure)
         cur.execute(f'UPDATE {NS}.run SET status=%s,finished_at=now(),summary=%s::jsonb WHERE slot=%s',
                     (state,json.dumps(report),stamp))
     return report
@@ -198,6 +202,14 @@ def scheduled(request:Request):
     except Exception:raise HTTPException(503,'DAILY_ARCHIVE_UNAVAILABLE') from None
     finally:LOCAL.release()
 
+def safe_provider_failure(value):
+    if not isinstance(value,dict) or set(value)!={'day','service','category'}:return None
+    day=value['day'];service=value['service'];category=value['category']
+    if not isinstance(day,str) or len(day)!=8 or not day.isascii() or not day.isdigit():return None
+    if not isinstance(service,str) or service not in c.SERVICES:return None
+    if not isinstance(category,str) or category not in set(c.ProviderUnavailable.STATES.values())|{'UNKNOWN_PROVIDER_STATE'}:return None
+    return {'day':day,'service':service,'category':category}
+
 @router.get('/status')
 def read_status(request:Request):
     from research_krx_archive_api import auth
@@ -208,8 +220,9 @@ def read_status(request:Request):
         with tx(os.getenv('DATABASE_URL','').strip()) as cur:
             setup(cur)
             report,_=status(cur,expected_days(end))
-            cur.execute(f'SELECT status,started_at,finished_at FROM {NS}.run ORDER BY started_at DESC LIMIT 1')
+            cur.execute(f'SELECT status,started_at,finished_at,summary FROM {NS}.run ORDER BY started_at DESC LIMIT 1')
             last=cur.fetchone()
-        report['last_run']=None if last is None else {'status':last[0],'started_at':last[1].isoformat(),'finished_at':last[2].isoformat() if last[2] else None}
+        report['last_run']=None if last is None else {'status':last[0],'started_at':last[1].isoformat(),'finished_at':last[2].isoformat() if last[2] else None,
+            'provider_failure':safe_provider_failure((last[3] or {}).get('provider_failure'))}
         return JSONResponse(report,headers={'Cache-Control':'no-store'})
     except Exception:raise HTTPException(503,'DAILY_ARCHIVE_UNAVAILABLE') from None

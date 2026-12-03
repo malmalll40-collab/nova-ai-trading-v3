@@ -14,9 +14,18 @@ def verify_frozen():
 
 def canonical(x):return json.dumps(x,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode('utf-8')
 
+class ProviderUnavailable(ValueError):
+    """Keep the legacy public error; retain only allowlisted diagnostic state."""
+    STATES={'auth_denied':'AUTH_DENIED','rate_limited':'RATE_LIMITED',
+            'no_data':'NO_PUBLISHED_DATA','provider_error':'PROVIDER_ERROR',
+            'NETWORK_ERROR':'NETWORK_ERROR','RESPONSE_TOO_LARGE':'RESPONSE_TOO_LARGE'}
+    def __init__(self,state):
+        super().__init__('PROVIDER_RESPONSE_UNAVAILABLE')
+        self.category=self.STATES.get(state,'UNKNOWN_PROVIDER_STATE') if isinstance(state,str) else 'UNKNOWN_PROVIDER_STATE'
+
 def get_payload(session,service,day,key):
     status,p=read_one(session,key,service,f.dayfmt(day))
-    if status!='success':raise ValueError('PROVIDER_RESPONSE_UNAVAILABLE')
+    if status!='success':raise ProviderUnavailable(status)
     return canonical(p)
 
 def parse_payload(body,day):
