@@ -13,6 +13,7 @@ from research_energy_pro.manual_neon_outcome import bar_map
 from research_energy_pro.comparison import metrics
 from research_tradingview.signal_dna_forward import DROPS,LANES
 from research_tradingview.signal_dna import strict_vote_rule
+from research_energy_pro.signal_explanation import explain,PATTERNS,MIN_SIGNALS,MIN_DAYS
 import hashlib
 
 PROTOCOL="NOVA-POST-RELEASE-FORWARD-20261204-01"
@@ -77,6 +78,28 @@ def record(dsn):
     rows,h=source(dsn,p["feature_day"])
     return append(dsn,p,*build_receipt(p,rows,h))
 
+def pattern_report(records,days,bars,fee):
+    # Derive only from the previously verified, immutable receipt.
+    groups={k:[] for k in PATTERNS}
+    base=[]
+    for d,p in sorted(records.items()):
+        feature={r["code"]:r for r in p["draft"]["payload"]["feature_rows"]}
+        for c in p["lanes"]["pro"]:
+            k=explain(feature[c])["pattern"]
+            r=observed_outcome(p,c,days,bars,fee)
+            groups[k].append((d,r));base.append(r)
+    out={}
+    for k,rs in groups.items():
+        m=metrics([r for _,r in rs])
+        nd=len({d for d,r in rs if r["state"]!="PENDING"})
+        enough=m["mature"]>=MIN_SIGNALS and nd>=MIN_DAYS and m["unknown_pct"]<=5
+        out[k]=dict(m,mature_signal_days=nd,sample_floor_met=enough,
+            evidence_status="DESCRIPTIVE_OBSERVATION" if enough else "INSUFFICIENT")
+    for k in ("selected","known","unknown","pending","clean","adverse_conservative"):
+        if sum(r[k] for r in out.values())!=metrics(base)[k]:raise ValueError("pattern parity")
+    return dict(patterns=out,baseline=metrics(base),decision_changed=False,
+        stock_probability_available=False,formal_validation_ready=False)
+
 def report(dsn):
     check_files()
     eligible,deferred=analysis_publication(datetime.now(KST))
@@ -113,7 +136,8 @@ def report(dsn):
     due=[d for d in EXPECTED[1:-1] if START<=d and (d<now.strftime("%Y%m%d") or d==now.strftime("%Y%m%d") and now.time()>=time(14))]
     return dict(status="OBSERVATION_DIAGNOSTIC_ONLY",protocol=PROTOCOL,analysis_cutoff=cutoff,not_yet_published_days=deferred,
         recorded_sessions=len(records),missing_observation_days=[d for d in due if d not in records],missing_snapshot_days=missing,
-        configured_through=EXPECTED[-1],metrics=out,formal_validation_ready=False,prospective_receipt=False,orders_enabled=False,live_adoption=False)
+        configured_through=EXPECTED[-1],metrics=out,
+        pro_pattern_diagnostics={str(fee):pattern_report(records,days,bars,fee) for fee in FEES},formal_validation_ready=False,prospective_receipt=False,orders_enabled=False,live_adoption=False)
 
 def observed_outcome(p,code,days,bars,fee):
     d=p["decision_day"];f=p["feature_day"]
@@ -145,6 +169,12 @@ def self_test():
     got=observed_outcome(p,"000001",ds,bars,60)
     expected=100*(105/100*(1-.006)/(1+.006)-1)
     assert got["state"]=="KNOWN" and abs(got["net_pct"]-expected)<1e-9
+    groups=pattern_report({p["decision_day"]:body},ds,bars,60)
+    assert groups["patterns"]["range+cmf+momentum20"]["known"]==1
+    assert groups["baseline"]["selected"]==1 and not groups["patterns"]["range+cmf+momentum20"]["sample_floor_met"]
+    assert pattern_report({p["decision_day"]:body},ds[:-1],bars,60)["baseline"]["pending"]==1
+    assert pattern_report({},[],{},60)["baseline"]["selected"]==0
+    assert not groups["decision_changed"] and not groups["formal_validation_ready"]
     b["low"]=99
     assert observed_outcome(p,"000001",ds,bars,60)["state"]=="UNKNOWN"
     b["low"]=79

@@ -57,3 +57,8 @@ jobs:
         env:
           NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
         run: python -m research_energy_pro.post_release_forward --mode record
+      - name: Report aggregate pattern outcomes after scheduled or manual observation
+        if: ${{ !cancelled() && (github.event_name == 'schedule' || inputs.mode == 'record') }}
+        env:
+          NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
+        run: python -m research_energy_pro.post_release_forward --mode report
