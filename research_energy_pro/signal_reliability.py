@@ -18,7 +18,8 @@ SHRINK_PRIOR=30
 
 def shrink(group,pooled,n):
     if not 0<=group<=1 or not 0<=pooled<=1 or n<MIN_SIGNALS:raise ValueError('shrink support')
-    return (n*group+SHRINK_PRIOR*pooled)/(n+SHRINK_PRIOR)
+    # Preserve identical estimates exactly and interpolate stably otherwise.
+    return group+(pooled-group)*SHRINK_PRIOR/(n+SHRINK_PRIOR)
 
 def evidence(rows):
     n=len(rows)
@@ -146,7 +147,9 @@ def self_test():
     assert r["pro_filter_audit"]["clean_lost"]==35
     assert r["pro_filter_audit"]["adverse_avoided"]==0
     assert abs(shrink(.8,.2,30)-.5)<1e-12
-    assert r["matched_conservative_calibration"]["shrink_brier"]==r["matched_conservative_calibration"]["group_brier"]
+    assert abs(r["matched_conservative_calibration"]["shrink_brier"]-r["matched_conservative_calibration"]["group_brier"])<1e-12
+    assert shrink(.97,.97,30)==.97
+    assert .2<shrink(.2,.8,90)<.8
     assert evaluate(ds,rows,t,[])["matched_conservative_calibration"]["shrink_brier"] is None
     assert not evidence([(d,dict(state="UNKNOWN")) for d in ds[:30]])["supported"]
     print("RELIABILITY_DISJOINT_EMBARGO_BRIER_SUPPORT_OK")
