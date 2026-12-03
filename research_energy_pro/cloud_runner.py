@@ -71,11 +71,43 @@ def verify_snapshot(day,h,s,i):
     if {r['market'] for r in stocks}!={'KOSPI','KOSDAQ'} or len(indices)!=2 or {r['market'] for r in indices}!={'KOSPI','KOSDAQ'}:raise ValueError('market completeness')
     if sha(canonical({'stocks':stocks,'indices':indices}).encode())!=h or day in HIST and HIST[day]!=h:raise ValueError('snapshot hash')
     return stocks,indices
+class StageCoverageError(ValueError):
+    def __init__(self, report):
+        super().__init__('missing stage coverage')
+        self.report=report
+
+def coverage(days, observed):
+    required=[d for d in days if d>'20261125']
+    if required!=sorted(set(required)) or len(observed)!=len(set(observed)) or not set(observed)<=set(required):
+        raise ValueError('coverage identity')
+    missing=[d for d in required if d not in observed]
+    return dict(status='BLOCKED_MISSING_STAGE' if missing else 'STAGE_METADATA_PRESENT',
+                required_sessions=len(required),present_sessions=len(observed),
+                missing_stage_sessions=missing,metadata_only=True,
+                inventory_verified=False,prospective_receipt=False,orders_enabled=False)
+
+def coverage_in_transaction(c,days):
+    required=[date.fromisoformat(d) for d in days if d>'20261125']
+    found=c.execute('SELECT day FROM nova_volume_stage.snapshot WHERE day=ANY(%s::date[]) ORDER BY day',(required,)).fetchall()
+    return coverage(days,[r[0].strftime('%Y%m%d') for r in found])
+
+def coverage_report(dsn,day):
+    if day!='20261127' and (day not in EXPECTED or day<='20261130' or date.fromisoformat(day)>=datetime.now(KST).date()):
+        raise ValueError('completed configured session required')
+    check_files()
+    with conn(dsn,'nova_research') as c:
+        identity(c,'nova_research')
+        seed=bytes(c.execute("SELECT body FROM nova_energy_pro_draft.private_seed WHERE id='index_20261125'").fetchone()[0])
+        _,days=checked_calendar(seed,day)
+        return dict(day=day,**coverage_in_transaction(c,days))
+
 def source(dsn,day):
     with conn(dsn,'nova_research') as c:
         identity(c,'nova_research')
         seed=bytes(c.execute("SELECT body FROM nova_energy_pro_draft.private_seed WHERE id='index_20261125'").fetchone()[0])
         idx,days=checked_calendar(seed,day)
+        preflight=coverage_in_transaction(c,days)
+        if preflight['missing_stage_sessions']:raise StageCoverageError(dict(day=day,**preflight))
         stocks=[];indices=[];proof=[]
         for d in days:
             if d<='20261125':continue
@@ -127,6 +159,13 @@ def test():
     else:raise AssertionError('invalid seed accepted')
     d=draft_receipt('20261201',[],'a'*64)
     assert d['prospective_receipt'] is False and d['external_timestamp_verified'] is False
+    r=coverage(['20261125','20261126','20261127','20261130','20261201','20261202','20261203','20261204'],['20261126','20261127','20261130','20261201','20261202','20261204'])
+    assert r['missing_stage_sessions']==['20261203'] and r['status']=='BLOCKED_MISSING_STAGE'
+    assert coverage(['20261126'],['20261126'])['status']=='STAGE_METADATA_PRESENT'
+    assert not r['prospective_receipt'] and not r['inventory_verified']
+    try:coverage(['20261126'],['20261127'])
+    except ValueError:pass
+    else:raise AssertionError('unexpected metadata accepted')
     print('SYNTHETIC_GUARDS_OK')
 def main():
     p=argparse.ArgumentParser();p.add_argument('--test',action='store_true');p.add_argument('--verify',action='store_true');a=p.parse_args()
@@ -143,5 +182,6 @@ def main():
             d=draft_receipt(day,rows,h)
             append(dsn,day,d)
             print('UNANCHORED_DRAFT_READBACK_OK; day='+day)
+    except StageCoverageError as e:print(json.dumps(e.report));raise SystemExit(1) from None
     except Exception as e:print('BLOCKED:',type(e).__name__);raise SystemExit(1) from None
 if __name__=='__main__':main()
