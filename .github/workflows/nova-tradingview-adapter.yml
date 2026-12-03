@@ -1,0 +1,16 @@
+name: NOVA chart adapter safety
+on:
+  pull_request:
+    branches: [main]
+    paths: ['experiments/tradingview/**','.github/workflows/nova-tradingview-adapter.yml']
+permissions:
+  contents: read
+jobs:
+  adapter:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node --check experiments/tradingview/adapter.js
+      - run: node experiments/tradingview/adapter-test.cjs
