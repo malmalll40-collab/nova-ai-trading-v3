@@ -239,3 +239,39 @@ test('pattern loading starts immediately and displays real progress',async()=>{
   assert.equal(h.el('patternScanCount').textContent,'8 / 24');
   assert.equal(h.el('patternProgressFill').style.width,'33%');
 });
+
+test('completed stale scans never auto-resubmit even when the latest date becomes available',async()=>{
+  const h=harness();
+  const guard={state:'STALE',allow_current_buy:false,refresh_due:true,basis_day:'20261202',latest_completed_day:'20261203',expected_by_source:{krx:'20261203',fsc:'20261202'}};
+  for(const [profile,id] of [['full','0123456789abcdef'],['pattern','abcdef0123456789']]){
+    h.setResponse(profile,{status:'complete',job_id:id,source:'krx',auto_source:'krx',krx_configured:true,fsc_configured:true,depth:48,market:'all',freshness_guard:guard,result:{data_date:'20261202',freshness_hold:true,freshness_guard:guard}});
+  }
+  await h.window.NOVAScanner.load();
+  assert.equal(h.el('recommendScanState').dataset.state,'complete');
+  assert.equal(h.el('patternScanState').dataset.state,'complete');
+  assert.ok(h.el('recommendStatus').textContent.includes('검색 버튼으로 직접'));
+  h.advance(60000);h.tick();await new Promise(r=>setImmediate(r));
+  await h.window.NOVAScanner.load();
+  assert.ok(h.requests.every(x=>x.url.includes('/status')));
+  assert.equal(h.el('recommendScan').disabled,false);
+  assert.equal(h.el('patternScan').disabled,false);
+  h.setResponse('pattern',{status:'running',job_id:'abcdef0123456789',krx_configured:true});
+  await h.el('patternScan').onclick();
+  assert.equal(h.requests.filter(x=>x.url==='/api/recommendations/run').length,1);
+});
+test('provider changes, failed searches, reconnect and page return cannot start new scans',async()=>{
+  const h=harness();
+  const guard={state:'STALE',refresh_due:true,latest_completed_day:'20261203',expected_by_source:{krx:'20261203',fsc:'20261202'}};
+  for(const [p,id] of [['full','0123456789abcdef'],['pattern','abcdef0123456789']]){
+    h.setResponse(p,{status:'failed',job_id:id,source:'fsc',auto_source:'krx',krx_configured:true,fsc_configured:true,depth:48,market:'all',freshness_guard:guard,error:{message:'fixture'}});
+  }
+  await h.window.NOVAScanner.load();
+  h.setNetworkFailure(true);await h.window.NOVAScanner.load();
+  h.setNetworkFailure(false);await h.window.NOVAScanner.load();
+  h.window.NOVAScanner.onViewChange('home');
+  h.window.NOVAScanner.onViewChange('recommendations');
+  await new Promise(r=>setImmediate(r));
+  assert.ok(h.requests.every(x=>x.url.includes('/status')));
+  assert.equal(h.el('recommendScan').disabled,false);
+  assert.equal(h.el('patternScan').disabled,false);
+});
