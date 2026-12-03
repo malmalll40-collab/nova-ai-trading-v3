@@ -1,0 +1,52 @@
+name: NOVA daily KRX archive
+on:
+  pull_request:
+    paths:
+      - 'forward_shadow/daily_*.py'
+      - 'tests/test_daily_krx_archive.py'
+      - '.github/workflows/daily-krx-archive.yml'
+      - 'server.py'
+  schedule:
+    - cron: '10 10,13 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nova-daily-krx-archive-${{ github.event_name == 'pull_request' && github.ref || 'production' }}
+  cancel-in-progress: false
+jobs:
+  test:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r requirements.txt pytest
+      - run: python -m pytest -q tests/test_daily_krx_archive.py
+      - run: python -m py_compile server.py forward_shadow/daily_archive.py forward_shadow/daily_oidc.py
+  collect:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - name: Wake server, request short-lived identity, collect and verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          endpoint='https://nova-ai-trading-v3-mobile.onrender.com/api/research/daily-archive/scheduled'
+          curl --silent --show-error --fail --max-time 120 'https://nova-ai-trading-v3-mobile.onrender.com/' -o /dev/null
+          token="$(curl --fail --silent --show-error --max-time 20 \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            --get --data-urlencode "audience=$endpoint" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -er '.value')"
+          echo "::add-mask::$token"
+          curl --silent --show-error --fail-with-body --max-time 600 \
+            -X POST -H "Authorization: Bearer $token" "$endpoint" -o /tmp/nova-daily.json
+          jq '{state,latest_day,added_days,missing_days,added_stock_rows,error,orders_enabled}' /tmp/nova-daily.json
+          jq -e '.state == "COMPLETE" or .state == "PARTIAL" or .state == "ALREADY_ATTEMPTED" or .state == "OUTSIDE_WINDOW"' /tmp/nova-daily.json >/dev/null
