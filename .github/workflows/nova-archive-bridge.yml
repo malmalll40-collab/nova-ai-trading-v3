@@ -1,0 +1,57 @@
+name: NOVA verified daily archive bridge
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'research_energy_pro/archive_bridge.py'
+      - '.github/workflows/nova-archive-bridge.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NOVA_OPS_DIAGNOSTICS_ON_START: "0"
+      NOVA_CORE541_EVIDENCE_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt 'psycopg[binary]>=3,<4' pytest pytest-socket
+      - run: python -m pytest -q --disable-socket --allow-unix-socket tests/test_daily_krx_archive.py
+      - run: python -m research_energy_pro.archive_bridge --self-test
+  preview:
+    needs: smoke
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'malmalll40-collab/nova-ai-trading-v3'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: nova-collection
+    env:
+      NOVA_OPS_DIAGNOSTICS_ON_START: "0"
+      NOVA_CORE541_EVIDENCE_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt 'psycopg[binary]>=3,<4'
+      - name: Verify and preview historical transfer, no writes
+        env:
+          NOVA_ARCHIVE_BRIDGE_SOURCE_DSN: ${{ secrets.NOVA_ARCHIVE_BRIDGE_SOURCE_DSN }}
+          NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
+        run: |
+          test -n "$NOVA_ARCHIVE_BRIDGE_SOURCE_DSN" || { echo "Dedicated source reader not configured"; exit 1; }
+          python -m research_energy_pro.archive_bridge --preview > archive-bridge-preview.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nova-archive-bridge-preview
+          path: archive-bridge-preview.json
+          if-no-files-found: error
+          retention-days: 14
