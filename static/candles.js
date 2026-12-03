@@ -463,6 +463,7 @@
    hovered=idx;showResearch(day);render();
  }
  function blank(msg){
+   showChartProExplanation();
    window.NOVAChartPreview?.close();
    current=null;hovered=null;exampleMarker=null;exampleEvents=[];
    const title=base?.is_demo?'가상 종목':base?.symbol?(window.NOVAConnect?.stockName?.(base.symbol)||base.symbol.slice(0,6)):'차트';
@@ -592,6 +593,15 @@
    return {setup:enabled('energyChartOverlay')&&matchedResearch(x,i)?.energy_setup?.qualified===true,
      selected:enabled('energyChartOverlay')&&selected,pro:enabled('proChartOverlay')&&pro,ai:enabled('aiChartOverlay')?ai:null};
  }
+ function chartProExplanation(x,i,start,end){
+   if(!Number.isInteger(i)||i<start||i>=end||base?.publicExample||!energyAt(x,i).pro)return '';
+   const symbol=historical?.symbol||base?.symbol,day=chartDate(x.dates[i]).replace(/-/g,'');
+   return symbol+' · '+chartDate(x.dates[i])+' · '+(window.NOVAEnergyHistory?.explanationText?.(symbol,day)||'판단 근거 미조회 · 기존 연구 신호 유지');
+ }
+ function showChartProExplanation(text=''){
+   const el=byId('candleProExplanation');if(!el)return;
+   el.hidden=!text;el.textContent=text;
+ }
  function signalNavigation(x,start,end){
    const symbol=historical?.symbol||base?.symbol, api=window.NOVAEnergyHistory;
    const kind=byId('signalExploreKind')?.value||'ai',records=api?.records?.(kind,symbol);
@@ -644,6 +654,7 @@
    if(d)void jumpDate(d.replace(/^(\d{4})(\d{2})(\d{2})$/,'$1-$2-$3'),n.symbol,false);
  }
  function render(){
+   showChartProExplanation();
    const canvas=byId('candleCanvas');if(!canvas||!current||!valid(current)||canvas.clientWidth<60)return;
    const device=Math.min(window.devicePixelRatio||1,2.5),width=canvas.clientWidth,height=canvas.clientHeight||315;
    canvas.width=Math.round(width*device);canvas.height=Math.round(height*device);
@@ -789,6 +800,7 @@
    const displayIndex=historical?x.dates.indexOf(historical.day):-1;
    const readoutIndex=hovered!=null && hovered>=start && hovered<end?hovered:displayIndex>=0?displayIndex:x.dates.length-1;
    window.NOVATerminal?.present(current,timeframe,readoutIndex,Boolean(historical));
+   showChartProExplanation(chartProExplanation(x,readoutIndex,start,end));
    const endIndex=hovered!=null&&hovered<end&&hovered>=start?hovered:end-1;
    const incomplete=(x.partial?.[endIndex]?' · 미완성 봉(현재 기간)':'')+(x.display_only?.[endIndex]?' · 차트 전용 / 분석 미반영':'');
    const indicators=(x.ema20?.[endIndex]==null?' · EMA20 자료 부족':'')+(x.ema50?.[endIndex]==null?' · EMA50 자료 부족':'');

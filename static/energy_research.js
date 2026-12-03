@@ -53,6 +53,12 @@ function explanationFor(records,symbol,day){
  if(!Array.isArray(records)||typeof day!=='string'||!/^\d{8}$/.test(day)||!/^\d{6}\.K[SQ]$/.test(symbol||''))return null;
  return records.find(r=>r.day===day&&r.symbol===symbol)||null;
 }
+function explanationSummary(e){
+ if(!e)return '판단 근거 미조회 · 기존 연구 신호 유지';
+ const h=e.pattern_evidence;
+ const votes=Object.keys(voteLabels).map(k=>{const v=e.measurements[k],factor=k==='momentum20'?100:1,unit=k==='momentum20'?'%':'';return voteLabels[k]+' '+(e.votes[k]?'충족':'미충족')+' ('+(v.value*factor).toFixed(4)+unit+' / '+v.operator+' '+(v.threshold*factor).toFixed(4)+unit+')';});
+ return '과거 연구 '+e.vote_count+'/3 충족 · '+votes.join(' · ')+' · 당시 유사 유형 '+h.signals+'건 / '+h.signal_days+'거래일 · '+(h.status==='DESCRIPTIVE_HISTORY'?'과거 성공률 '+h.clean_rate_pct.toFixed(2)+'% / 위험률 '+h.adverse_rate_pct.toFixed(2)+'% / 평균 순수익 '+h.mean_known_net_pct.toFixed(2)+'%':'표본 부족: 성과 추정 미표시')+' · 미래 상승 확률 아님 / 가격 미대조 / 실전 미반영';
+}
 function aiMode(rows,symbol,stamp,partial,displayOnly){
  if(!matches(rows,symbol,stamp,partial,displayOnly))return null;
  const day=String(stamp||'').slice(0,10).replace(/-/g,'');
@@ -75,7 +81,7 @@ function signalTarget(records,anchor,direction){
  if(direction==='next')return records.find(r=>r.day>anchor)?.day||null;
  return null;
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={validateReport,validatePro,matches,validateAI,aiMode,symbolRecords,signalTarget,validateExplanations,explanationFor};
+if(typeof module!=='undefined'&&module.exports)module.exports={validateReport,validatePro,matches,validateAI,aiMode,symbolRecords,signalTarget,validateExplanations,explanationFor,explanationSummary};
 if(typeof document==='undefined')return;
 const $=id=>document.getElementById(id), status=$('energyHistoryStatus'), table=$('energyHistoryRows'), code=$('energyHistoryCode'), button=$('energyHistoryLoad');
 let rows=null,proRows=null,aiRows=null,explanations=null,pending=null;
@@ -122,7 +128,7 @@ async function load(force=false){
   }finally{clearTimeout(timer);if(button)button.disabled=false;pending=null;}
  })();return pending;
 }
-window.NOVAEnergyHistory={load,loaded:()=>rows!==null,proLoaded:()=>proRows!==null,aiLoaded:()=>aiRows!==null,aiMode:(...args)=>aiMode(aiRows,...args),matchPro:(symbol,stamp,partial,displayOnly)=>matches(proRows,symbol,stamp,partial,displayOnly),match:(symbol,stamp,partial,displayOnly)=>matches(rows,symbol,stamp,partial,displayOnly),count:symbol=>rows?rows.filter(r=>r.symbol===symbol).length:null,records:(kind,symbol)=>symbolRecords(({energy:rows,pro:proRows,ai:aiRows})[kind],symbol),signalTarget};
+window.NOVAEnergyHistory={explanationText:(symbol,day)=>explanationSummary(explanationFor(explanations,symbol,day)),load,loaded:()=>rows!==null,proLoaded:()=>proRows!==null,aiLoaded:()=>aiRows!==null,aiMode:(...args)=>aiMode(aiRows,...args),matchPro:(symbol,stamp,partial,displayOnly)=>matches(proRows,symbol,stamp,partial,displayOnly),match:(symbol,stamp,partial,displayOnly)=>matches(rows,symbol,stamp,partial,displayOnly),count:symbol=>rows?rows.filter(r=>r.symbol===symbol).length:null,records:(kind,symbol)=>symbolRecords(({energy:rows,pro:proRows,ai:aiRows})[kind],symbol),signalTarget};
 $('aiProRecommendLoad')?.addEventListener('click',()=>void load(true));
 button?.addEventListener('click',()=>void load(true));code?.addEventListener('input',show);
 document.getElementById('energyChartOverlay')?.addEventListener('change',()=>window.NOVACandles?.render());

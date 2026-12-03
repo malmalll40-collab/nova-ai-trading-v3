@@ -12,7 +12,7 @@ assert.ok(!matches(rows,rows[0].symbol,'2026-10-07',true,false));
 assert.ok(!matches(rows,rows[0].symbol,'2026-10-07',false,true));
 assert.ok(!matches(rows,'999999.KQ','2026-10-07',false,false));
 const fs=require('node:fs'),vm=require('node:vm');const orig=fs.readFileSync('static/candles.js','utf8'),window={NOVAEnergyHistory:{match:(...args)=>matches(rows,...args),matchPro:(...args)=>matches(pro.pro_rows,...args)}};
-let enabled=true;vm.runInNewContext(orig.replace('window.NOVACandles={draw,render,valid,selectPeriod};','window.NOVACandles={energyAt,dateWindow,validateArchive,validateWindowSignals,validateReplay,validateAtrDates,matchedResearch,atrResearchAt,history:(v)=>historical=v,fixture:(b,c,t,r)=>{base=b;current=c;timeframe=t;researchLookup=new Map(r.map(x=>[x.date,x]));}};'),{window,document:{getElementById:()=>({checked:enabled})},localStorage:{getItem:()=>null,setItem(){}}});
+let enabled=true;vm.runInNewContext(orig.replace('window.NOVACandles={draw,render,valid,selectPeriod};','window.NOVACandles={energyAt,chartProExplanation,dateWindow,validateArchive,validateWindowSignals,validateReplay,validateAtrDates,matchedResearch,atrResearchAt,history:(v)=>historical=v,fixture:(b,c,t,r)=>{base=b;current=c;timeframe=t;researchLookup=new Map(r.map(x=>[x.date,x]));}};'),{window,document:{getElementById:()=>({checked:enabled})},localStorage:{getItem:()=>null,setItem(){}}});
 const chart={dates:['2026-10-07'],open:[100],high:[110],low:[95],close:[105],volume:[1000]},r={date:'2026-10-07',completed:true,price_close:105,energy_setup:{qualified:true}},b={symbol:rows[0].symbol,mode:'스윙',is_demo:false,chart,candle_research:{status:'READY',observations:[r]}};
 const api=window.NOVACandles;
 api.fixture(b,{chart},'1d',[r]);assert.equal(api.energyAt(chart,0).setup,true);assert.equal(api.energyAt(chart,0).selected,true);assert.equal(api.energyAt(chart,0).pro,true);
@@ -222,4 +222,26 @@ console.log('Archive replay, auto ATR and fixed date markers passed');
  const supported={signals:30,signal_days:20,unknown:1,status:'DESCRIPTIVE_HISTORY',clean_rate_pct:40,adverse_rate_pct:30,clean_lower_wilson_pct:24,mean_known_net_pct:2};
  assert.equal(validateExplanations({...report,pro_explanations:[{...result[0],pattern_evidence:supported},...result.slice(1)]},keys).length,90);
  console.log('Private PRO exact identity, votes and evidence support guards passed');
+}
+
+{
+ const {explanationSummary}=require('../static/energy_research.js');
+ const e={vote_count:2,votes:{range:true,cmf:true,momentum20:false},measurements:{range:{value:.5,threshold:.7,operator:'<'},cmf:{value:.2,threshold:.08,operator:'>'},momentum20:{value:.05,threshold:.1,operator:'>'}},pattern_evidence:{signals:4,signal_days:3,status:'INSUFFICIENT'}};
+ assert.match(explanationSummary(e),/표본 부족/);
+ assert.doesNotMatch(explanationSummary(e),/과거 성공률/);
+ assert.match(explanationSummary(null),/미조회/);
+ const saved=window.NOVAEnergyHistory;
+ window.NOVAEnergyHistory={match:(...args)=>matches(rows,...args),matchPro:(...args)=>matches(pro.pro_rows,...args),explanationText:(symbol,day)=>{assert.equal(symbol,b.symbol);assert.equal(day,'20261007');return explanationSummary(e);}};
+ api.history(null);api.fixture(b,{chart},'1d',[r]);
+ assert.match(api.chartProExplanation(chart,0,0,1),/2026-10-07/);
+ assert.match(api.chartProExplanation(chart,0,0,1),/표본 부족/);
+ assert.equal(api.chartProExplanation({...chart,partial:[true]},0,0,1),'');
+ assert.equal(api.chartProExplanation({...chart,display_only:[true]},0,0,1),'');
+ assert.equal(api.chartProExplanation(chart,0,1,2),'');
+ api.fixture(b,{chart},'1w',[r]);assert.equal(api.chartProExplanation(chart,0,0,1),'');
+ api.fixture({...b,publicExample:true},{chart},'1d',[r]);assert.equal(api.chartProExplanation(chart,0,0,1),'');
+ api.fixture({...b,symbol:'111111.KQ'},{chart},'1d',[r]);assert.equal(api.chartProExplanation(chart,0,0,1),'');
+ api.fixture(b,{chart},'1d',[r]);enabled=false;assert.equal(api.chartProExplanation(chart,0,0,1),'');enabled=true;
+ window.NOVAEnergyHistory=saved;
+ console.log('Chart PRO explanation exact daily identity and suppression guards passed');
 }
