@@ -74,3 +74,13 @@ def test_slow_loader_not_reused_past_ttl():
     ticks=iter([0.,0.,6.])
     cache.fetch('005930.KS',ASOF,'a',sample,now=NOW,clock=lambda:next(ticks))
     assert not cache._entries
+
+
+def test_default_cache_covers_measured_scan_duration():
+    cache=VerifiedScanCache()
+    calls=[]
+    def load():calls.append(1);return sample()
+    cache.fetch('005930.KS',ASOF,'a',load,now=NOW,clock=lambda:0.)
+    assert cache.fetch('005930.KS',ASOF,'a',load,now=NOW,clock=lambda:583.).daily_integrity['scan_cache']['state']=='HIT'
+    assert cache.fetch('005930.KS',ASOF,'a',load,now=NOW,clock=lambda:900.).daily_integrity['scan_cache']['state']=='MISS'
+    assert calls==[1,1]
