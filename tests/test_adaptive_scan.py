@@ -114,6 +114,7 @@ def test_scan_kis_serial_and_compute_overlap(monkeypatch):
     cpu_started=threading.Event();io_during_cpu=threading.Event()
     def work(row):
         nonlocal active,peak
+        if row==1:assert cpu_started.wait(2)
         with a.scan_transport():
             with lock:
                 active+=1;peak=max(peak,active);arrivals.append(time.monotonic())
