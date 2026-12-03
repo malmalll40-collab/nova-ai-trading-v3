@@ -50,3 +50,49 @@ def test_stale_market_source_is_blocked_before_deep_analysis():
         now=when(3,19),current_guard=True)
     assert result['data_date']=='20261202' and result['freshness_hold'] and result['deep_target']==0
     assert result['recommendations']==[] and result['signal_pattern_research'] is None
+
+def test_historical_reference_has_no_actionable_buy_or_stale_targets():
+    day='20261202'
+    result={'data_date':day,'recommendations':[{'symbol':'005930.KS','asof':day,'rank':1,'signal':'BUY','reference':50000,'stop':48000,'target':55000}],
+            'interest_candidates':[{'symbol':'000660.KS','asof':day,'rank':1}],
+            'signal_pattern_research':{'asof':day,'research_only':True,'rows':[]}}
+    out=f.project(result,'krx',when(3,19))
+    ref=out['historical_reference']
+    assert out['freshness_hold'] and not out['freshness_guard']['allow_current_buy']
+    assert out['recommendations']==[] and out['signal_pattern_research'] is None
+    assert ref['not_actionable'] and ref['basis_day']==day
+    assert ref['strict_rows'][0]['signal']=='HOLD' and ref['strict_rows'][0]['not_actionable']
+    assert 'stop' not in ref['strict_rows'][0] and 'target' not in ref['strict_rows'][0]
+    assert ref['interest_rows'][0]['historical_only'] and ref['pattern']['research_only']
+    assert f.project(out,'krx',when(3,20))['historical_reference']==ref
+    assert f.project(out,'krx',when(11,19))['historical_reference'] is None
+    assert f.project(dict(result,data_date='20261204'),'krx',when(3,19))['historical_reference'] is None
+
+def test_stale_exact_date_search_evaluates_both_profiles_as_reference(monkeypatch):
+    import nova_v584_pattern_scan as pattern
+    day='20261202'
+    class Fake:
+        def candidate_dates(self,now):return ['20261203',day]
+        def fetch_day(self,d,market):
+            return [] if d!=day else [dict(symbol='005930.KS',name='a',market='kospi',close=50000,
+              volume=100000,turnover_krw=10000000000,market_cap_krw=500000000000,change_pct=2)]
+    seen=[]
+    def analyze(symbol,d):
+        seen.append((symbol,d));return {'source':'kis'}
+    def evaluate(row,detail,d):
+        assert detail['scan_expected_asof']==day==d
+        return dict(symbol=row['symbol'],name=row['name'],asof=d,signal='BUY',reference=50000,stop=48000,target=55000),None
+    def candidate(row,detail,d,expected):
+        assert d==expected==day
+        return dict(symbol=row['symbol'],name=row['name'],asof=d,score=80,research_only=True,not_actionable=True),None
+    monkeypatch.setattr(m,'evaluate_candidate',evaluate)
+    monkeypatch.setattr(pattern,'candidate',candidate)
+    for profile in ('full','pattern'):
+        result=m.run_market_scan(market='kospi',api_key='fixture',client=Fake(),analyze=lambda s:{},
+            analyze_asof=analyze,now=when(3,19),current_guard=True,pattern_only=profile=='pattern')
+        assert result['freshness_hold'] and result['deep_succeeded']==1
+        assert result['recommendations']==[] and result['signal_pattern_research'] is None
+        ref=result['historical_reference']
+        assert ref['pattern']['rows'][0]['symbol']=='005930.KS'
+        assert len(ref['strict_rows'])==int(profile=='full')
+    assert seen==[('005930.KS',day)]*2

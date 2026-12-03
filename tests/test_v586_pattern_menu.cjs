@@ -179,3 +179,19 @@ test('zero strict results distinguish valid no-buy from incomplete data',async()
   await h.window.NOVAScanner.load();
   assert.ok(text(h.el('recommendResults')).includes('확정할 수 없습니다'));
 });
+
+test('stale results show separate reference rows and historical pattern, not current buy',async()=>{
+  const h=harness(),day='20261125';
+  const guard={state:'STALE',allow_current_buy:false,basis_day:day,latest_completed_day:'20261126'};
+  const done={status:'complete',fsc_configured:true,source:'fsc',depth:48,market:'all',job_id:'x'};
+  const ref={basis_day:day,not_actionable:true,historical_only:true,strict_rows:[{symbol:'005930.KS',name:'삼성전자',asof:day,rank:1,not_actionable:true,reference:50000}],interest_rows:[],pattern:{eligible_total:1}};
+  const base={data_date:day,freshness_hold:true,freshness_guard:guard,historical_reference:ref,recommendations:[],interest_candidates:[]};
+  h.setResponse('full',{...done,result:{...base,scan_profile:'full'}});
+  h.setResponse('pattern',{...done,result:{...base,scan_profile:'pattern'}});
+  await h.window.NOVAScanner.load();
+  assert.equal(h.el('recommendNumbers').hidden,true);
+  assert.ok(h.el('recommendResults').children.some(n=>n.id==='article'));
+  assert.equal(h.el('em').textContent,'이전 참고 · 매수 보류');
+  assert.ok(h.el('patternResults').children.some(n=>n.eligible_total===1));
+  assert.equal(h.el('button').textContent,'최신 개별 종목 분석 열기 ›');
+});

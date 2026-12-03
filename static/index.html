@@ -504,7 +504,7 @@
           <select id="recommendDepth" class="field-input"><option value="24">빠른 검색 · 24종목</option><option value="48" selected>균형 검색 · 48종목 (기본)</option><option value="60">확대 검색 · 60종목 (시간 소요)</option></select>
 
           <details class="scan-options"><summary>공급원 및 검색 기준</summary><label class="field-label" for="recommendSource">전체 검색 데이터 공급원</label>
-          <select id="recommendSource" class="field-input"><option value="auto">자동 선택 (최신 KRX 우선)</option><option value="fsc">금융위원회 일별 시세 (T+1)</option><option value="krx">KRX 일별매매정보 (장 마감)</option></select><p class="note">최신 완료 거래일과 실제 추천 기준일을 비교합니다. 불일치 시 신규 매수·신호패턴 순위를 보류합니다. 연구 DB 최신일은 별도 표시합니다. 거래대금 상위와 하루 거래활동이 높은 종목을 분산 선별합니다. 실제 상승 추세·20일 거래량은 개별 종목의 완료 일봉으로 검증하며, 매수 기준은 완화하지 않습니다.</p></details><div class="scan-actions"><button type="button" id="recommendScan" class="primary-button recommend-run">⌕ 전체 시장 검색 시작</button>
+          <select id="recommendSource" class="field-input"><option value="auto">자동 선택 (최신 KRX 우선)</option><option value="fsc">금융위원회 일별 시세 (T+1)</option><option value="krx">KRX 일별매매정보 (장 마감)</option></select><p class="note">최신 완료 거래일과 실제 추천 기준일을 비교합니다. 불일치 시 신규 매수는 보류하고 이전 거래일 순위는 참고용으로 표시합니다. 연구 DB 최신일은 별도 표시합니다. 거래대금 상위와 하루 거래활동이 높은 종목을 분산 선별합니다. 실제 상승 추세·20일 거래량은 개별 종목의 완료 일봉으로 검증하며, 매수 기준은 완화하지 않습니다.</p></details><div class="scan-actions"><button type="button" id="recommendScan" class="primary-button recommend-run">⌕ 전체 시장 검색 시작</button>
           <button type="button" id="recommendCancel" class="recommend-diag-button" disabled>검색 취소</button></div>
           <div id="recommendScanState" class="recommend-scan-state" data-state="idle" role="status" aria-live="polite" aria-atomic="true">
             <div class="recommend-scan-head">

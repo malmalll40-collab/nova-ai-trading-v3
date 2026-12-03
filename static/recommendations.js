@@ -47,10 +47,33 @@
   const dateLabel=v=>/^\d{8}$/.test(String(v||''))?v.slice(0,4)+'.'+v.slice(4,6)+'.'+v.slice(6):'미확인';
   function freshnessText(f,archive){
     if(!f)return '';
-    const labels={CURRENT:'최신 완료 거래일 일치',STALE:'오래된 자료 · 신규 매수 및 순위 보류',WAIT_PUBLICATION:'공급원 최신 자료 공개 대기 · 신규 매수 보류',CALENDAR_UNKNOWN:'거래일 달력 미확인 · 신호 보류',DATE_INVALID:'기준일 오류 · 신호 보류',NO_RESULT:'추천 기준일 미확인'};
+    const labels={CURRENT:'최신 완료 거래일 일치',STALE:'최신 자료 대기 · 이전 기준일 참고',WAIT_PUBLICATION:'공급원 최신 자료 공개 대기 · 신규 매수 보류',CALENDAR_UNKNOWN:'거래일 달력 미확인 · 신호 보류',DATE_INVALID:'기준일 오류 · 신호 보류',NO_RESULT:'추천 기준일 미확인'};
     let msg='추천: '+(labels[f.state]||'미확인')+' · 사용 '+dateLabel(f.basis_day)+' / 최신 완료 '+dateLabel(f.latest_completed_day)+' / 공급원 예정 '+dateLabel(f.provider_expected_day);
     if(archive)msg+=' · 연구 DB '+dateLabel(archive.latest_day)+(Number.isInteger(archive.missing_days)?' / 누락 '+archive.missing_days+'거래일':' / 확인 불가')+' (추천과 별도)';
     return msg;
+  }
+  function renderHistorical(target,res){
+    const ref=res.historical_reference;
+    if(!ref||ref.not_actionable!==true||ref.basis_day!==res.data_date)return;
+    if(res.scan_profile==='pattern'){
+      if(ref.pattern)window.NOVAPatternResearch.render(target,{...res,signal_pattern_research:ref.pattern});
+      else {const n=document.createElement('p');n.className='note';n.textContent='이전 기준일 신호패턴 결과가 없습니다. 검증 자료를 확인하세요.';target.append(n);}
+      return;
+    }
+    for(const [title,rows] of [['이전 엄격 조건 충족 종목 (참고)',ref.strict_rows],['이전 관심 종목 (참고)',ref.interest_rows]]){
+      const heading=document.createElement('h3');heading.textContent=title+' · '+(rows?.length||0)+'개';target.append(heading);
+      if(!rows?.length){const n=document.createElement('p');n.className='note';n.textContent='해당 기준일의 검증 조건을 충족한 종목이 없습니다.';target.append(n);continue;}
+      for(const [i,row] of rows.entries()){
+        if(row.not_actionable!==true||row.asof!==ref.basis_day)continue;
+        const card=document.createElement('article');card.className='recommend-card interest-ranked';
+        const h=document.createElement('div');h.className='recommend-title';
+        const rank=document.createElement('span');rank.className='recommend-rank-number';rank.textContent=(row.rank||i+1)+'위';
+        const name=document.createElement('strong');name.className='recommend-name';name.textContent=row.name||row.symbol;
+        const tag=document.createElement('em');tag.textContent='이전 참고 · 매수 보류';h.append(rank,name,tag);card.append(h);
+        const meta=document.createElement('p');meta.className='recommend-meta';meta.textContent=row.symbol+' · 기준일 '+row.asof+' · 당시 분석 기준가 '+won(row.reference);card.append(meta);
+        const button=document.createElement('button');button.type='button';button.className='recommend-open';button.textContent='최신 개별 종목 분석 열기 ›';button.onclick=()=>window.NOVAConnect?.openRecommendation(row.symbol,row.name||row.symbol);card.append(button);target.append(card);
+      }
+    }
   }
   function render(res){
     const nums=$('recommendNumbers'), list=$('recommendResults');if(!nums||!list)return;
@@ -60,8 +83,8 @@
       target.replaceChildren();
       if(res.scan_profile!=='pattern')nums.hidden=true;
       const warning=document.createElement('p');warning.className='recommend-empty';
-      warning.textContent=freshnessText(res.freshness_guard,res.research_freshness)+' · 신규 추천과 신호패턴 순위를 표시하지 않습니다. 최신 자료 확보 후 다시 계산합니다.';
-      target.append(warning);return;
+      warning.textContent=freshnessText(res.freshness_guard,res.research_freshness)+' · 신규 매수 보류. 아래는 이전 거래일 기준 참고 결과이며 현재 매수 추천이 아닙니다. 최신 자료 확보 후 다시 계산합니다.';
+      target.append(warning);renderHistorical(target,res);return;
     }
     if(res.scan_profile==='pattern'){
       const target=$('patternResults');if(!target)return;
