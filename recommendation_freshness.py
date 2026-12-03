@@ -165,3 +165,39 @@ def archive_status(now=None,*,dsn=None,connect=None):
     with CACHE_LOCK:
         _cache.clear();_cache[key]=(time.monotonic(),data)
     return dict(data)
+
+
+# Status polling must never wait for Neon connections, SQL or archive-calendar
+# reconstruction. At most one bounded read-only refresh in the process.
+_ARCHIVE_STATUS_LOCK=threading.Lock()
+_archive_snapshot=None
+_archive_inflight=False
+_archive_checked=0.0
+
+def cached_archive_status():
+    global _archive_inflight
+    with _ARCHIVE_STATUS_LOCK:
+        snapshot=dict(_archive_snapshot) if _archive_snapshot is not None else {
+            'state':'CHECKING','latest_day':None,'expected_day':None,
+            'missing_days':None,'affects_recommendation':False}
+        age=time.monotonic()-_archive_checked
+        if _archive_inflight or (_archive_snapshot is not None and age<60):
+            return dict(snapshot,refresh_pending=_archive_inflight)
+        _archive_inflight=True
+    def refresh():
+        global _archive_snapshot,_archive_inflight,_archive_checked
+        try:
+            value=archive_status()
+        except Exception:
+            value={'state':'UNAVAILABLE','latest_day':None,'expected_day':None,
+                   'missing_days':None,'affects_recommendation':False}
+        finally:
+            with _ARCHIVE_STATUS_LOCK:
+                _archive_snapshot=value
+                _archive_checked=time.monotonic()
+                _archive_inflight=False
+    try:
+        threading.Thread(target=refresh,daemon=True,name='nova-archive-status-read').start()
+    except Exception:
+        with _ARCHIVE_STATUS_LOCK:_archive_inflight=False
+    return dict(snapshot,refresh_pending=True)

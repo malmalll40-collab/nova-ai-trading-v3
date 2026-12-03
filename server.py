@@ -1756,10 +1756,13 @@ if __name__=='__main__':
 
 
 # v4.2 — Market-wide EOD recommendation screener. No automated orders.
-def _scan_snapshot(profile='full'):
-    with SCAN_LOCK:
-        state=dict(SCAN_PROFILES[profile])
-        state['active_profile']=next((p for p,v in SCAN_PROFILES.items() if v.get('status') in SCAN_EXECUTING),None)
+def _scan_snapshot(profile='full', raw=None):
+    if raw is None:
+        with SCAN_LOCK:
+            state=dict(SCAN_PROFILES[profile])
+            state['active_profile']=next((p for p,v in SCAN_PROFILES.items() if v.get('status') in SCAN_EXECUTING),None)
+    else:
+        state=dict(raw)
     state.pop('started_monotonic', None)
     state['krx_configured']=bool(os.environ.get('KRX_API_KEY','').strip())
     state['fsc_configured']=bool(os.environ.get('FSC_STOCK_API_KEY','').strip())
@@ -2612,13 +2615,16 @@ def recommendations_status(request: Request, profile: str='full'):
         raise HTTPException(422,'잘못된 검색 유형')
     _limit_scan_status(request)
     if profile=='all':
-        # One consistent snapshot; no market data requests, job creation or writes.
+        # Copy only job state under the lock; calendar and display projection
+        # must not block the scan worker's progress updates.
         with SCAN_LOCK:
-            payload={'profiles':{p:_scan_snapshot(p) for p in ('full','pattern')}}
-        payload['research_freshness']=rec_fresh.archive_status()
+            active=next((p for p,v in SCAN_PROFILES.items() if v.get('status') in SCAN_EXECUTING),None)
+            raw={p:dict(SCAN_PROFILES[p],active_profile=active) for p in ('full','pattern')}
+        payload={'profiles':{p:_scan_snapshot(p,raw=raw[p]) for p in raw}}
+        payload['research_freshness']=rec_fresh.cached_archive_status()
         return JSONResponse(payload,headers={'Cache-Control':'no-store'})
     payload=_scan_snapshot(profile)
-    payload['research_freshness']=rec_fresh.archive_status()
+    payload['research_freshness']=rec_fresh.cached_archive_status()
     return JSONResponse(payload,headers={'Cache-Control':'no-store'})
 
 
