@@ -119,7 +119,7 @@
       failed:'검색에 실패했습니다. 검색 화면에서 원인을 확인하세요.',
       complete:'현재 선택 조건에 표시할 결과가 없습니다. 검색 화면에서 완료 상태와 조건을 확인하세요.'
     };
-    note.textContent = messages[state?.status] || '검색 상태를 확인할 수 없습니다.';
+    note.textContent = state?.result?.freshness_hold ? '최신 자료 확인 전 추천 순위 보류' : (messages[state?.status] || '검색 상태를 확인할 수 없습니다.');
   }
 
   function init() {
