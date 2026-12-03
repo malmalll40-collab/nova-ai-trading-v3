@@ -27,3 +27,21 @@ def test_archive_bundle_hash_date_and_service_checks():
     del payloads[next(iter(payloads))]
     packed,digest=a.encode(payloads)
     with pytest.raises(ValueError,match='BUNDLE_SERVICES'):a.verify(packed,digest,day)
+
+def test_resume_clean_partial_only():
+    stamp='2026-12-03-late'
+    identity='a'*64
+    assert a.resume_slot(stamp,None,identity)==stamp
+    assert a.resume_slot(stamp,('PARTIAL',{'error':None,'missing_days':['20261201']}),identity)==stamp+'-resume-'+identity
+    for previous in [('RUNNING',None),('COMPLETE',{'missing_days':[]}),
+                     ('FAILED',{'error':'PROVIDER_RESPONSE_UNAVAILABLE'}),
+                     ('PARTIAL',{'error':'PROVIDER_RESPONSE_UNAVAILABLE','missing_days':['20261201']}),
+                     ('PARTIAL',{'error':None,'missing_days':[]})]:
+        assert a.resume_slot(stamp,previous,identity) is None
+
+def test_catchup_push_identity_is_main_workflow_only():
+    from forward_shadow import daily_oidc as o
+    claims={**o.EXPECTED,'event_name':'push','iss':o.ISSUER,'aud':o.AUDIENCE,'jti':'fresh'}
+    assert o.identity(claims)
+    for changes in ({'ref':'refs/heads/other'},{'workflow_ref':'other'},{'event_name':'pull_request'},{'aud':o.AUDIENCE.replace('scheduled-v2','scheduled')}):
+        assert not o.identity({**claims,**changes})

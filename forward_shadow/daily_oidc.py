@@ -6,7 +6,7 @@ import time
 import jwt
 
 ISSUER='https://token.actions.githubusercontent.com'
-AUDIENCE='https://nova-ai-trading-v3-mobile.onrender.com/api/research/daily-archive/scheduled'
+AUDIENCE='https://nova-ai-trading-v3-mobile.onrender.com/api/research/daily-archive/scheduled-v2'
 REPO='malmalll40-collab/nova-ai-trading-v3'
 WORKFLOW=REPO+'/.github/workflows/daily-krx-archive.yml@refs/heads/main'
 EXPECTED={'repository':REPO,'repository_id':'1450967919','repository_owner_id':'349713062',
@@ -17,7 +17,7 @@ lock=threading.Lock()
 
 def identity(c):
     return (all(str(c.get(k))==v for k,v in EXPECTED.items())
-            and c.get('event_name') in ('schedule','workflow_dispatch')
+            and c.get('event_name') in ('schedule','workflow_dispatch','push')
             and c.get('iss')==ISSUER and c.get('aud')==AUDIENCE
             and isinstance(c.get('jti'),str) and 1<=len(c['jti'])<=200)
 
