@@ -171,7 +171,7 @@ window.NOVAHome={scanState:(profile,d)=>{
   window.NOVAWorkspace?.reportScan(profile,d);
   const state={idle:'대기',queued:'검색 대기',running:'진행 중',cancelling:'취소 중',finalizing:'결과 정리 중',cancelled:'취소',failed:'실패',complete:'완료'}[d?.status]||'확인 불가';
   const date=String(d?.result?.data_date||'');
-  setText(id,state+(date?' · 기준일 '+date:'')+' · 마지막 확인 '+new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'}));
+  setText(id,(d?.result?.freshness_hold?'최신화 대기':state)+(date?' · 기준일 '+date:'')+' · 마지막 확인 '+new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'}));
 }};
 function isTicker(s){return /^\d{6}\.(KS|KQ)$/.test(s.toUpperCase());}
 function searchUI(items=[],notice=''){

@@ -76,9 +76,11 @@ def test_checkpoint_stops_before_next_symbol(monkeypatch):
 
 def test_profile_cache_independent(monkeypatch):
     s=setup(monkeypatch)
+    monkeypatch.delenv('KRX_API_KEY',raising=False)
+    monkeypatch.setattr(server.rec_fresh,'targets',lambda now=None:{'calendar_verified':True,'completed':'20261125','krx':'20261125','fsc':'20261125'})
     common={'status':'complete','market':'all','source':'fsc','depth':48,'completed_monotonic':server.time.monotonic()}
-    s['full'].update(common,scan_profile='full',result={'marker':'full'})
-    s['pattern'].update(common,scan_profile='pattern',result={'marker':'pattern'})
+    s['full'].update(common,scan_profile='full',result={'marker':'full','data_date':'20261125'})
+    s['pattern'].update(common,scan_profile='pattern',result={'marker':'pattern','data_date':'20261125'})
     for profile in ('full','pattern'):
         r=server.recommendations_run(None,{'profile':profile})
         assert json.loads(r.body)['result']['marker']==profile

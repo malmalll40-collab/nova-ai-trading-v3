@@ -3,7 +3,8 @@
 (()=>{
   const $ = id=>document.getElementById(id);
   const preview=Boolean(window.NOVA_PREVIEW_DATA);
-  let timer=null, busy=false, submitting=false, retryAt=0;
+  let timer=null, busy=false, submitting=false, retryAt=0,lastPoll=0;
+  const autoAttempt={full:null,pattern:null};
   const POLL_MS=8000, STATUS_TIMEOUT_MS=15000;
   function statusDeadline(){
     const controller=new AbortController();
@@ -43,11 +44,29 @@
     button.textContent=running?(hasRealProgress?`↻ 심층 분석 중 · ${Math.min(done,total)}/${total}`:phase==='sync'?'↻ 연구자료 최신화 중…':'↻ 시장자료 검색 중…'):'⌕ 전체 시장 검색 시작';
   }
   function cell(title,value){const card=document.createElement('div');card.className='recommend-stat';const l=document.createElement('span');l.textContent=title;const v=document.createElement('strong');v.textContent=String(value);card.append(l,v);return card;}
+  const dateLabel=v=>/^\d{8}$/.test(String(v||''))?v.slice(0,4)+'.'+v.slice(4,6)+'.'+v.slice(6):'미확인';
+  function freshnessText(f,archive){
+    if(!f)return '';
+    const labels={CURRENT:'최신 완료 거래일 일치',STALE:'오래된 자료 · 신규 매수 및 순위 보류',WAIT_PUBLICATION:'공급원 최신 자료 공개 대기 · 신규 매수 보류',CALENDAR_UNKNOWN:'거래일 달력 미확인 · 신호 보류',DATE_INVALID:'기준일 오류 · 신호 보류',NO_RESULT:'추천 기준일 미확인'};
+    let msg='추천: '+(labels[f.state]||'미확인')+' · 사용 '+dateLabel(f.basis_day)+' / 최신 완료 '+dateLabel(f.latest_completed_day)+' / 공급원 예정 '+dateLabel(f.provider_expected_day);
+    if(archive)msg+=' · 연구 DB '+dateLabel(archive.latest_day)+(Number.isInteger(archive.missing_days)?' / 누락 '+archive.missing_days+'거래일':' / 확인 불가')+' (추천과 별도)';
+    return msg;
+  }
   function render(res){
     const nums=$('recommendNumbers'), list=$('recommendResults');if(!nums||!list)return;
+    if(res.freshness_hold===true||res.freshness_guard?.allow_current_buy===false){
+      const target=res.scan_profile==='pattern'?$('patternResults'):list;
+      if(!target)return;
+      target.replaceChildren();
+      if(res.scan_profile!=='pattern')nums.hidden=true;
+      const warning=document.createElement('p');warning.className='recommend-empty';
+      warning.textContent=freshnessText(res.freshness_guard,res.research_freshness)+' · 신규 추천과 신호패턴 순위를 표시하지 않습니다. 최신 자료 확보 후 다시 계산합니다.';
+      target.append(warning);return;
+    }
     if(res.scan_profile==='pattern'){
       const target=$('patternResults');if(!target)return;
       target.replaceChildren();
+      if(res.freshness_guard){const meta=document.createElement('p');meta.className='recommend-status';meta.textContent=freshnessText(res.freshness_guard,res.research_freshness);target.append(meta);}
       try{window.NOVAPatternResearch.render(target,res);}catch{target.textContent='신호패턴 화면 표시 실패';}
       return;
     }
@@ -59,7 +78,7 @@
       cell('관심 후보 (매수 아님)',`${res.interest_count??0}종목`));
     const pre=document.createElement('div');pre.className='recommend-status';
     const m=(res.markets_scanned||[]).map(x=>x==='kospi'?'코스피':x==='kosdaq'?'코스닥':'국내 시장').join(' + ');
-    pre.textContent=`${res.data_source||'일별 자료'} · 기준일 ${res.data_date||'미확인'} · ${m}\n${res.coverage_scope||'일별 스냅샷 기반 제한 분석'} · 1차 ${res.screen_passed??0}개 → ${res.deep_target??0}개 심층 검증 · 실패 ${res.deep_failed||0}개. 실시간 추천이 아닙니다.`;
+    pre.textContent=freshnessText(res.freshness_guard,res.research_freshness)+'\n'+`${res.data_source||'일별 자료'} · 기준일 ${res.data_date||'미확인'} · ${m}\n${res.coverage_scope||'일별 스냅샷 기반 제한 분석'} · 1차 ${res.screen_passed??0}개 → ${res.deep_target??0}개 심층 검증 · 실패 ${res.deep_failed||0}개. 실시간 추천이 아닙니다.`;
     list.appendChild(pre);
     if(res.scan_cache_counts){const p=document.createElement('p');p.className='note';p.textContent=`검증 완료봉 재사용 ${res.scan_cache_counts.HIT??0}개 · 새 조회 ${res.scan_cache_counts.MISS??0}개 · 재사용 제외 ${res.scan_cache_counts.BYPASS??0}개 (최대 5분, 매수 판단 재계산)`;list.append(p);}
     if(res.marketwide && res.rejection_codes){
@@ -181,25 +200,44 @@
     const o=options(p),ready=o.source==='fsc'?d.fsc_configured:o.source==='krx'?d.krx_configured:d.fsc_configured||d.krx_configured;
     const elapsed=Number.isFinite(d.result?.elapsed_seconds)?' · '+d.result.elapsed_seconds+'초':'';
     const msg=({queued:'독립 검색 대기 · 앞선 검색 완료 후 자동 시작',cancelling:'취소 처리 중',cancelled:'검색 취소 완료 · 미완료 결과 제외',finalizing:'최종 결과 저장 중',failed:d.error?.message||'검색 실패',complete:'검색 완료'+elapsed+syncMessage(d.result?.research_sync),idle:'검색 대기'})[d.status]||d.progress?.message||'검색 중';
-    const wait=(lost?' · 이전 검색의 완료 여부 미확인(서버 재시작 또는 작업 변경). 필요하면 다시 검색하세요.':'')+(other&&!active?' · 다른 검색 실행 중에도 독립 요청 가능':'');
+    const fresh=freshnessText(d.freshness_guard,d.research_freshness);
+    const wait=(fresh?' · '+fresh:'')+(lost?' · 이전 검색의 완료 여부 미확인(서버 재시작 또는 작업 변경). 필요하면 다시 검색하세요.':'')+(other&&!active?' · 다른 검색 실행 중에도 독립 요청 가능':'');
     if(p==='full'){setSearchState(active?'running':d.status==='complete'?'complete':d.status==='failed'?'failed':'idle',{message:msg+wait,progress:d.progress,interrupted:lost});status(msg+wait,lost);}
     else if($('patternStatus'))$('patternStatus').textContent=(active&&d.status==='running'?'검색 진행 중 · '+msg:msg)+wait;
     const button=$(pre+'Scan');if(button)button.disabled=Boolean(submitting||active||!ready);
     const cancel=$(pre+'Cancel');if(cancel)cancel.disabled=!['queued','running'].includes(d.status)||!d.job_id;
     const target=p==='full'?'recommendResults':'patternResults';
-    const matches=d.market===o.market&&d.depth===o.depth&&(o.source==='auto'?(d.fsc_configured?'fsc':'krx')===d.source:o.source===d.source);
+    const matches=d.market===o.market&&d.depth===o.depth&&(o.source==='auto'?(d.auto_source|| (d.krx_configured?'krx':'fsc'))===d.source:o.source===d.source);
     if(d.status==='complete'&&d.result&&matches){
-      render({...d.result,scan_profile:p});
+      render({...d.result,scan_profile:p,research_freshness:d.research_freshness});
     }else if(!active){
       $(target)?.replaceChildren();
       if(p==='full'&&$('recommendNumbers'))$('recommendNumbers').hidden=true;
       if(d.status==='complete'&&!matches)$(pre+'Status').textContent='이전 검색 조건과 다릅니다. 새 검색을 실행하세요.'+wait;
     }
   }
+  function nextRefresh(p,d){
+    if(!viewOpen()||!['complete','failed'].includes(d.status)||!d.job_id)return null;
+    const o=options(p), f=d.freshness_guard||{}, archive=d.research_freshness||{};
+    if(o.market!==d.market||o.depth!==d.depth)return null;
+    const source=o.source==='auto'?d.auto_source:o.source;
+    if(!source||source==='krx'&&!d.krx_configured||source==='fsc'&&!d.fsc_configured)return null;
+    if(o.source!=='auto'&&source!==d.source)return null;
+    const target=f.latest_completed_day;
+    if(!target||f.expected_by_source?.[source]!==target)return null;
+    const changed=source!==d.source||Boolean(f.refresh_due)||(d.status==='failed'&&archive.latest_day===target);
+    if(!changed)return null;
+    // One refresh per target/source/settings/archive revision per browser tab.
+    const key=[target,source,o.market,o.depth,archive.latest_day||'unknown'].join(':');
+    try{if(sessionStorage.getItem('nova-scan-refresh-'+p)===key)return null;}catch{}
+    if(autoAttempt[p]===key)return null;
+    return key;
+  }
   async function fetchState(){
     if(preview){for(const p of ['full','pattern']){const b=$(prefix(p)+'Scan');if(b)b.disabled=true;const s=$(prefix(p)+'Status');if(s)s.textContent='체험판에서는 실제 검색을 실행하지 않습니다.';}return;}
     if(busy||Date.now()<retryAt)return;busy=true;
-    const deadline=statusDeadline();
+    const deadline=statusDeadline();lastPoll=Date.now();
+    let refresh=null;
     try{
       const r=await fetch('/api/recommendations/status?profile=all',{headers:headers(),cache:'no-store',signal:deadline.signal});
       if(!r.ok){
@@ -216,8 +254,11 @@
       if(!data.profiles?.full||!data.profiles?.pattern)throw Error('검색 상태 응답 확인 실패');
       const states=Object.entries(data.profiles).filter(([p])=>p==='full'||p==='pattern');
       retryAt=0;
-      states.forEach(([p,d])=>applyState(p,d));
-      if(states.some(([,d])=>activeStates.includes(d.status)))startPoll();else stopPoll();
+      states.forEach(([p,d])=>applyState(p,{...d,research_freshness:data.research_freshness}));
+      startPoll();
+      if(!submitting&&!states.some(([,d])=>activeStates.includes(d.status))){
+        for(const [p] of states){const key=nextRefresh(p,jobs[p]);if(key){refresh=[p,key];break;}}
+      }
     }catch(e){
       $('recommendNumbers').hidden=true;
       $('recommendResults').replaceChildren();$('patternResults')?.replaceChildren();
@@ -233,6 +274,7 @@
       if($('patternStatus'))$('patternStatus').textContent=explanation;
       if(loginRequired)stopPoll();else startPoll();
     }finally{deadline.close();busy=false;}
+    if(refresh&&viewOpen()&&!submitting){const [p,key]=refresh;autoAttempt[p]=key;try{sessionStorage.setItem('nova-scan-refresh-'+p,key);}catch{};await scan(p);}
   }
   async function scan(p='full'){
     if(preview||submitting||$(prefix(p)+'Scan')?.disabled)return;
@@ -280,7 +322,7 @@
     finally{btn.disabled=false;}
   }
   function stopPoll(){if(timer){clearInterval(timer);timer=null;}}
-  function startPoll(){if(timer)return;timer=setInterval(()=>{if(viewOpen())fetchState();else if(document.hidden)stopPoll();},POLL_MS);}
+  function startPoll(){if(timer)return;timer=setInterval(()=>{if(viewOpen()){if(Object.values(jobs).some(d=>activeStates.includes(d.status))||Date.now()-lastPoll>=60000)fetchState();}else stopPoll();},POLL_MS);}
   function onViewChange(next){
     if(next!=='recommendations'){stopPoll();return;}
     fetchState();

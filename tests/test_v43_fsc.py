@@ -93,7 +93,7 @@ def test_scan_fsc_uses_same_existing_nova_but_excludes_bulk_vendor_data():
     assert r['recommended_count']==0 and r['deep_target']==2
 
 
-def test_scan_routes_prefer_fsc_and_require_independent_key(monkeypatch):
+def test_scan_routes_prefer_krx_and_require_independent_key(monkeypatch):
     c=TestClient(server.app)
     server.RATE.clear();monkeypatch.delenv('NOVA_ACCESS_TOKEN',raising=False)
     monkeypatch.delenv('FSC_STOCK_API_KEY',raising=False)
@@ -114,7 +114,8 @@ def test_scan_routes_prefer_fsc_and_require_independent_key(monkeypatch):
     res=c.post('/api/recommendations/run',json={'market':'all','source':'auto'})
     assert res.status_code==200
     server.SCAN_JOB.join(3)
-    assert called[0]['client'].__class__ is fsc.FSCStockClient
+    assert called[0]['client'] is None
+    assert called[0]['api_key']=='private-krx-key'
     assert 'private-data-key' not in c.get('/api/recommendations/status').text
 
 

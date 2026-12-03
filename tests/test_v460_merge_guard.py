@@ -29,6 +29,7 @@ def test_v452_ui_and_v46_ui_are_both_present():
 def test_market_scan_persists_only_after_success(monkeypatch):
     stored=[]
     seen=[]
+    monkeypatch.setattr(server.rec_fresh,'targets',lambda now=None:{'calendar_verified':True,'completed':'20261120','krx':'20261120','fsc':'20261120'})
     result={'status':'complete','data_date':'20261120','recommendations':[]}
     def run_scan(**kwargs):
         seen.append(kwargs)
@@ -43,7 +44,8 @@ def test_market_scan_persists_only_after_success(monkeypatch):
         server.SCAN_STATE['job_id']=job
     try:
         server._scan_worker('all',job,'krx','test-key',24)
-        assert len(stored)==1 and stored[0] is result
+        assert len(stored)==1 and stored[0]['data_date']==result['data_date'] and stored[0]['recommendations']==result['recommendations']
+        assert stored[0]['freshness_guard']['allow_current_buy'] is True
         assert seen[0]['analyze_asof'] is not None
         assert seen[0]['depth']==24
     finally:

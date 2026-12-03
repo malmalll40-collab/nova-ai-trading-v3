@@ -52,6 +52,7 @@ from chart_display import display_daily
 from trend_context import summarize_higher_trends
 from market_scanner import run_market_scan, MarketScanError, diagnose_connection, completed_dates, diagnostic_dates, diagnose_bounded
 from scan_freshness import assess_scan_sessions
+import recommendation_freshness as rec_fresh
 from scan_smart_sync import prepare as prepare_scan_sync, cache_allowed as scan_sync_cache_allowed
 from public_market_data import FSCStockClient
 from recommendation_backtest import run_screen_history
@@ -1763,6 +1764,10 @@ def _scan_snapshot(profile='full'):
     state['krx_configured']=bool(os.environ.get('KRX_API_KEY','').strip())
     state['fsc_configured']=bool(os.environ.get('FSC_STOCK_API_KEY','').strip())
     state['available_sources']=['fsc','krx']
+    state['auto_source']=rec_fresh.auto_source()
+    source=state.get('source') or state['auto_source']
+    state['freshness_guard']=rec_fresh.assess(state.get('result'),source)
+    state['result']=rec_fresh.project(state.get('result'),source)
     state['storage']='server_memory_plus_ranked_evidence' if evidence_backend()!='disabled' else 'server_memory_only'
     return state
 
@@ -1821,17 +1826,18 @@ def _scan_worker(market: str, job_id: str, provider: str, api_key: str, depth: i
                      analyze=lambda sym:_payload(sym,'스윙','kis',15),
                      analyze_asof=lambda sym,date:_payload(sym,'스윙','kis',15,asof_date=date,scan_profile=profile),
                      progress=progress,depth=depth,auxiliary_flow=_cached_research_flow if profile=='full' else None,
-                     pattern_only=profile=='pattern',check_cancel=checkpoint)
+                     pattern_only=profile=='pattern',check_cancel=checkpoint,current_guard=True)
         checkpoint()
         result['scan_profile']=profile
         result['research_sync']=sync
+        result=rec_fresh.project(result,provider)
         result['elapsed_seconds']=round(time.monotonic()-started,2)
         # Store the first actually observed ranked market candidates, without
         # changing existing recommendation decisions or screen response timing.
         with SCAN_LOCK:
             checkpoint()
             state['status']='finalizing'
-        if profile=='full' and evidence_backend() != 'disabled':
+        if profile=='full' and not result.get('freshness_hold') and evidence_backend() != 'disabled':
             try:
                 contexts=capture_market_context()
                 store_auto_scan(result,market_context=contexts)
@@ -2609,8 +2615,11 @@ def recommendations_status(request: Request, profile: str='full'):
         # One consistent snapshot; no market data requests, job creation or writes.
         with SCAN_LOCK:
             payload={'profiles':{p:_scan_snapshot(p) for p in ('full','pattern')}}
+        payload['research_freshness']=rec_fresh.archive_status()
         return JSONResponse(payload,headers={'Cache-Control':'no-store'})
-    return JSONResponse(_scan_snapshot(profile),headers={'Cache-Control':'no-store'})
+    payload=_scan_snapshot(profile)
+    payload['research_freshness']=rec_fresh.archive_status()
+    return JSONResponse(payload,headers={'Cache-Control':'no-store'})
 
 
 @app.post('/api/recommendations/run')
@@ -2630,7 +2639,7 @@ def recommendations_run(request: Request, body: dict):
     if provider not in ('auto','fsc','krx'):
         raise HTTPException(422, '데이터 공급원은 auto, fsc, krx 중 하나여야 합니다.')
     if provider=='auto':
-        provider='fsc' if os.environ.get('FSC_STOCK_API_KEY','').strip() else 'krx'
+        provider=rec_fresh.auto_source()
     keyname='FSC_STOCK_API_KEY' if provider=='fsc' else 'KRX_API_KEY'
     key=os.environ.get(keyname,'').strip()
     if not key:
@@ -2651,7 +2660,7 @@ def recommendations_run(request: Request, body: dict):
                                 headers={'Cache-Control':'no-store'})
         if (current=='complete' and state.get('market')==market and state.get('source')==provider and
             state.get('depth')==depth and state.get('scan_profile','full')==profile and
-            state.get('completed_monotonic') and scan_sync_cache_allowed(state.get('result')) and
+            state.get('completed_monotonic') and rec_fresh.cache_allowed(state.get('result'),provider) and scan_sync_cache_allowed(state.get('result')) and
             time.monotonic()-state['completed_monotonic']<20*60):
             return JSONResponse(dict(_scan_snapshot(profile),notice='20분 이내 완료한 검색 결과를 재사용합니다.'),
                                 headers={'Cache-Control':'no-store'})
