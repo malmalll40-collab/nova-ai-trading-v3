@@ -1,0 +1,37 @@
+name: NOVA pinned chart vendor import
+on:
+  push:
+    branches: [research/tradingview-operational-preview]
+    paths: ['.github/workflows/nova-tradingview-vendor.yml']
+permissions:
+  contents: write
+jobs:
+  vendor:
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/research/tradingview-operational-preview'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: research/tradingview-operational-preview
+      - name: Verify and import official pinned release assets
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          cd "$work"
+          npm pack lightweight-charts@5.0.9 --ignore-scripts
+          echo '22ccaf5643b4561c0accecee5d84eec78d3d058d  lightweight-charts-5.0.9.tgz' | sha1sum --check
+          tar -xzf lightweight-charts-5.0.9.tgz package/LICENSE package/dist/lightweight-charts.standalone.production.js
+          dest="$GITHUB_WORKSPACE/static/vendor/lightweight-charts-5.0.9"
+          mkdir -p "$dest"
+          cp package/LICENSE package/dist/lightweight-charts.standalone.production.js "$dest/"
+          curl --fail --silent --show-error --location --max-time 30 https://raw.githubusercontent.com/tradingview/lightweight-charts/v5.0.9/NOTICE -o "$dest/NOTICE"
+          grep -q 'TradingView' "$dest/NOTICE"
+          cd "$GITHUB_WORKSPACE"
+          (cd static/vendor/lightweight-charts-5.0.9 && sha256sum LICENSE NOTICE lightweight-charts.standalone.production.js > SHA256SUMS)
+          git add -- static/vendor/lightweight-charts-5.0.9
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Vendor official pinned Lightweight Charts 5.0.9 with attribution'
+          git push origin HEAD:refs/heads/research/tradingview-operational-preview
