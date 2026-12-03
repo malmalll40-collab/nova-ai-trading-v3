@@ -143,6 +143,7 @@ def test_auth_protected_endpoint_and_no_orders(tmp_path,monkeypatch):
 def test_worker_persists_preobserved_context(monkeypatch):
     import server
     seen=[]
+    monkeypatch.setattr(server.rec_fresh,'targets',lambda now=None:{'calendar_verified':True,'completed':'20261029','krx':'20261029','fsc':'20261029'})
     monkeypatch.setattr(server,'run_market_scan',lambda **kw:base_scan())
     monkeypatch.setattr(server,'store_auto_scan',lambda result,**kw:seen.append(kw) or {'stored':True})
     monkeypatch.setattr(server,'capture_market_context',lambda:{'^KS11':{'status':'READY'}})
