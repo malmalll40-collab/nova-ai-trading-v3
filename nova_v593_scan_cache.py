@@ -14,7 +14,9 @@ import pandas as pd
 KST=ZoneInfo('Asia/Seoul')
 
 class VerifiedScanCache:
-    def __init__(self, ttl=300, capacity=128):
+    def __init__(self, ttl=900, capacity=128):
+        # A measured 583-second scan outlasted the old 300-second TTL.
+        # Only verified prior-date data, still partitioned by day/phase/account.
         self.ttl=ttl
         self.capacity=capacity
         self._lock=Lock()
