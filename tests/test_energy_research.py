@@ -26,6 +26,20 @@ def test_private_report_fails_closed_on_count_and_checksum(monkeypatch):
     for bad in ([],rows,rows[1:], [('20261002','373220.KQ')]):
         with pytest.raises(ValueError):e.checked_pro_rows(bad,r)
 
+    # New private projection: verify pinned digest and exact historical identity.
+    import json
+    entries=[dict(day='20261002',symbol='373220.KS',decision_changed=False,stock_probability=None)]
+    payload=dict(id='PRO-EXPLANATION-20261127-V1',cutoff=e.CUTOFF,kind='HISTORICAL_RESEARCH_ONLY',pro_checksum=e.PRO_CHECKSUM,horizon=5,fee_bps_per_side=60,
+        orders_enabled=False,decision_changed=False,stock_probability_available=False,price_verified=False,independent_holdout=False,entries=entries)
+    body=json.dumps(payload)
+    digest=hashlib.sha256(body.encode()).hexdigest()
+    monkeypatch.setattr(e,'EXPLANATION_SHA',digest)
+    keys=[dict(day='20261002',symbol='373220.KS')]
+    assert e.checked_explanations((body,digest),keys)==entries
+    for bad in (None,(body+' ',digest),(body,'0'*64)):
+        with pytest.raises(ValueError):e.checked_explanations(bad,keys)
+    with pytest.raises(ValueError):e.checked_explanations((body,digest),[dict(day='20261002',symbol='373220.KQ')])
+
 def test_kis_category_never_copies_untrusted_payload():
     assert e.safe_kis_category(RuntimeError('KIS_HTTP_401'))=='KIS_HTTP_401'
     assert e.safe_kis_category(RuntimeError('KIS_TOKEN_DATABASE_UNAVAILABLE'))=='KIS_TOKEN_DATABASE_UNAVAILABLE'

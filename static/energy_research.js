@@ -24,6 +24,35 @@ function validateAI(r,pro){
  for(const x of r.ai_v3_rows){if(!x||!keys.has(x.day+','+x.symbol)||seen.has(x.day)||!['LEARNED_FILTER','BASELINE_FALLBACK'].includes(x.mode))throw Error('AI_SUBSET');seen.add(x.day);}
  return r.ai_v3_rows;
 }
+const voteLabels={range:'가격 범위 압축',cmf:'CMF 자금 유입',momentum20:'20일 상승 모멘텀'};
+function validateExplanations(r,pro){
+ if(r?.pro_explanation_status!=='READY'||!Array.isArray(pro)||!Array.isArray(r.pro_explanations)||r.pro_explanations.length!==90)throw Error('EXPLANATION_FORMAT');
+ const keys=new Set(pro.map(x=>x.day+','+x.symbol)),seen=new Set();
+ for(const x of r.pro_explanations){
+  const key=x?.day+','+x?.symbol;
+  if(!keys.has(key)||seen.has(key)||x.decision_changed!==false||x.stock_probability!==null)throw Error('EXPLANATION_ID');
+  seen.add(key);
+  let pattern=[];
+  for(const k of Object.keys(voteLabels)){
+   const v=x.measurements?.[k],pass=x.votes?.[k];
+   if(!v||!Number.isFinite(v.value)||!Number.isFinite(v.threshold)||v.operator!==(k==='range'?'<':'>')||typeof pass!=='boolean'||pass!==(v.operator==='<'?v.value<v.threshold:v.value>v.threshold))throw Error('EXPLANATION_VOTE');
+   if(pass)pattern.push(k);
+  }
+  if(pattern.length<2||x.vote_count!==pattern.length||x.pattern!==pattern.join('+'))throw Error('EXPLANATION_PATTERN');
+  const e=x.pattern_evidence;
+  if(!e||!Number.isInteger(e.signals)||!Number.isInteger(e.signal_days)||!Number.isInteger(e.unknown)||e.signals<0||e.signal_days<0||e.signal_days>e.signals||e.unknown<0||e.unknown>e.signals)throw Error('EXPLANATION_EVIDENCE');
+  const supported=e.signals>=30&&e.signal_days>=20&&e.unknown/e.signals<=.05;
+  if(e.status!==(supported?'DESCRIPTIVE_HISTORY':'INSUFFICIENT'))throw Error('EXPLANATION_SUPPORT');
+  for(const k of ['clean_rate_pct','adverse_rate_pct','clean_lower_wilson_pct','mean_known_net_pct']){
+   if(supported?!Number.isFinite(e[k]):e[k]!==null)throw Error('EXPLANATION_METRIC');
+  }
+ }
+ return r.pro_explanations;
+}
+function explanationFor(records,symbol,day){
+ if(!Array.isArray(records)||typeof day!=='string'||!/^\d{8}$/.test(day)||!/^\d{6}\.K[SQ]$/.test(symbol||''))return null;
+ return records.find(r=>r.day===day&&r.symbol===symbol)||null;
+}
 function aiMode(rows,symbol,stamp,partial,displayOnly){
  if(!matches(rows,symbol,stamp,partial,displayOnly))return null;
  const day=String(stamp||'').slice(0,10).replace(/-/g,'');
@@ -46,10 +75,21 @@ function signalTarget(records,anchor,direction){
  if(direction==='next')return records.find(r=>r.day>anchor)?.day||null;
  return null;
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={validateReport,validatePro,matches,validateAI,aiMode,symbolRecords,signalTarget};
+if(typeof module!=='undefined'&&module.exports)module.exports={validateReport,validatePro,matches,validateAI,aiMode,symbolRecords,signalTarget,validateExplanations,explanationFor};
 if(typeof document==='undefined')return;
 const $=id=>document.getElementById(id), status=$('energyHistoryStatus'), table=$('energyHistoryRows'), code=$('energyHistoryCode'), button=$('energyHistoryLoad');
-let rows=null,proRows=null,aiRows=null,pending=null;
+let rows=null,proRows=null,aiRows=null,explanations=null,pending=null;
+function appendExplanation(parent,r){
+ const d=document.createElement('details'),title=document.createElement('summary');title.textContent='PRO 과거 판단 근거';d.append(title);
+ const e=explanationFor(explanations,r.symbol,r.day);
+ const add=t=>{const p=document.createElement('p');p.textContent=t;d.append(p);};
+ if(!e){add('판단 근거 미조회 또는 검증 실패 · 기존 신호 유지');parent.append(d);return;}
+ add('당시 고정 연구 조건 '+e.vote_count+'/3 충족 · 현재 매수 판단 아님');
+ for(const k of Object.keys(voteLabels)){const v=e.measurements[k],factor=k==='momentum20'?100:1,unit=k==='momentum20'?'%':'';add(voteLabels[k]+' · '+(e.votes[k]?'충족':'미충족')+' · 측정 '+(v.value*factor).toFixed(4)+unit+' / 기준 '+v.operator+' '+(v.threshold*factor).toFixed(4)+unit);}
+ const h=e.pattern_evidence;add('당시 유사 유형 표본 '+h.signals+'건 / '+h.signal_days+'거래일 · 미확정 '+h.unknown+'건');
+ if(h.status==='DESCRIPTIVE_HISTORY')add('당시 과거 성공률 '+h.clean_rate_pct.toFixed(2)+'% · 위험률 '+h.adverse_rate_pct.toFixed(2)+'% · 평균 순수익 '+h.mean_known_net_pct.toFixed(2)+'%');else add('표본 부족 · 성과 추정 미표시');
+ add('개별 종목의 미래 상승 확률이 아닙니다. 5거래일 · 편도 비용 0.6% · 기존 신호 변경 없음.');parent.append(d);
+}
 function showAI(r){
  const status=$('aiProResearchStatus'),summary=$('aiProResearchMetrics'),shadow=$('aiProShadowStatus'),rec=$('aiProRecommendStatus');
  if(status)status.textContent=aiRows?'AI PRO v3 과거 선정일 48건 확인 · ML 적용과 기존 전략 유지 구분':'AI PRO v3 기록 미확인 · 기존 PRO 유지';
@@ -63,18 +103,18 @@ function show(){
  const q=(code?.value||'').trim().toUpperCase();
  const selected=rows.filter(r=>!q||r.symbol.includes(q));
  const summary=document.createElement('p');summary.textContent='검색 '+selected.length+'건 / 전체 '+rows.length+'건 · PRO '+(proRows?proRows.filter(r=>!q||r.symbol.includes(q)).length+'건':'미조회')+' · 최신 연구일 '+(rows[0]?.day||'미확인');table.append(summary);
- for(const r of selected.slice(0,40)){const p=document.createElement('p');p.textContent=r.day.slice(0,4)+'-'+r.day.slice(4,6)+'-'+r.day.slice(6,8)+' · '+r.symbol+' · 상승에너지 과거 선정일'+(matches(proRows,r.symbol,r.day,false,false)?' · PRO ★':'')+(aiMode(aiRows,r.symbol,r.day,false,false)==='LEARNED_FILTER'?' · AI PRO ★':aiMode(aiRows,r.symbol,r.day,false,false)==='BASELINE_FALLBACK'?' · AI PRO ☆ 기존 유지':'');const jump=document.createElement('button');jump.type='button';jump.className='secondary-button';jump.textContent='차트 이동';jump.addEventListener('click',()=>{document.querySelector('[data-view="analyze"]')?.click();void window.NOVACandles?.jumpDate?.(r.day.slice(0,4)+'-'+r.day.slice(4,6)+'-'+r.day.slice(6,8),r.symbol);});p.append(' ',jump);table.append(p);}
+ for(const r of selected.slice(0,40)){const p=document.createElement('p');p.textContent=r.day.slice(0,4)+'-'+r.day.slice(4,6)+'-'+r.day.slice(6,8)+' · '+r.symbol+' · 상승에너지 과거 선정일'+(matches(proRows,r.symbol,r.day,false,false)?' · PRO ★':'')+(aiMode(aiRows,r.symbol,r.day,false,false)==='LEARNED_FILTER'?' · AI PRO ★':aiMode(aiRows,r.symbol,r.day,false,false)==='BASELINE_FALLBACK'?' · AI PRO ☆ 기존 유지':'');const jump=document.createElement('button');jump.type='button';jump.className='secondary-button';jump.textContent='차트 이동';jump.addEventListener('click',()=>{document.querySelector('[data-view="analyze"]')?.click();void window.NOVACandles?.jumpDate?.(r.day.slice(0,4)+'-'+r.day.slice(4,6)+'-'+r.day.slice(6,8),r.symbol);});p.append(' ',jump);table.append(p);if(matches(proRows,r.symbol,r.day,false,false))appendExplanation(table,r);}
  if(selected.length>40){const p=document.createElement('p');p.textContent='최근 40건 표시 · 종목코드를 입력하면 해당 종목의 기록을 조회할 수 있습니다.';table.append(p);}
 }
 async function load(force=false){
- if(rows&&proRows&&aiRows&&!force)return true;if(pending)return pending;
+ if(rows&&proRows&&aiRows&&explanations&&!force)return true;if(pending)return pending;
  if(button)button.disabled=true;if(status)status.textContent='Neon 연구 기록 조회 중';
  const ctrl=new AbortController();const timer=setTimeout(()=>ctrl.abort(),8000);
  pending=(async()=>{
   try{
    const resp=await fetch('/api/research/energy-history',{headers:headers(),credentials:'same-origin',cache:'no-store',signal:ctrl.signal});
    if(!resp.ok)throw Error('HTTP '+resp.status);
-   const report=await resp.json();rows=validateReport(report);try{proRows=validatePro(report,rows);}catch{proRows=null;}try{aiRows=validateAI(report,proRows);}catch{aiRows=null;}showAI(report);if(status)status.textContent='연구 기록 178건 확인 · PRO '+(proRows?'90건 확인':'조회 불가')+' · 2026-11-27 기준 고정 연구';
+   const report=await resp.json();rows=validateReport(report);try{proRows=validatePro(report,rows);}catch{proRows=null;}try{aiRows=validateAI(report,proRows);}catch{aiRows=null;}try{explanations=validateExplanations(report,proRows);}catch{explanations=null;}showAI(report);if(status)status.textContent='연구 기록 178건 확인 · PRO '+(proRows?'90건 확인':'조회 불가')+' · 판단 근거 '+(explanations?'90건 확인':'미조회')+' · 2026-11-27 기준 고정 연구';
    show();window.NOVACandles?.render();return true;
   }catch(e){
    if(status)status.textContent='연구 기록 조회 실패 · 로그인 및 DB 상태 확인 후 다시 조회하세요';

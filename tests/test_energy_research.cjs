@@ -199,3 +199,27 @@ console.log('Archive replay, auto ATR and fixed date markers passed');
  assert.ok(!section[1].includes('<details'));
  assert.ok(html.includes('id="signalExploreKind"'));
 }
+
+{
+ const {validateExplanations,explanationFor}=require('../static/energy_research.js');
+ const keys=pro.pro_rows;
+ const evidence={signals:4,signal_days:3,unknown:0,status:'INSUFFICIENT',clean_rate_pct:null,adverse_rate_pct:null,clean_lower_wilson_pct:null,mean_known_net_pct:null};
+ const make=x=>({...x,decision_changed:false,stock_probability:null,pattern:'range+cmf',vote_count:2,votes:{range:true,cmf:true,momentum20:false},
+  measurements:{range:{value:.5,threshold:.7,operator:'<'},cmf:{value:.2,threshold:.08,operator:'>'},momentum20:{value:.05,threshold:.10,operator:'>'}},pattern_evidence:{...evidence}});
+ const report={pro_explanation_status:'READY',pro_explanations:keys.map(make)};
+ const result=validateExplanations(report,keys);
+ assert.equal(result.length,90);
+ assert.equal(explanationFor(result,keys[0].symbol,keys[0].day),result[0]);
+ assert.equal(explanationFor(result,keys[0].symbol,'20261008'),null);
+ assert.equal(explanationFor(result,keys[0].symbol.replace('.KS','.KQ'),keys[0].day),null);
+ assert.equal(explanationFor(result,keys[0].symbol,'2026-10-07'),null);
+ for(const bad of [{stock_probability:.9},{symbol:'111111.KQ'},{day:'20261008'},{vote_count:3},{votes:{...result[0].votes,range:false}},
+  {pattern_evidence:{...evidence,clean_rate_pct:100}},{pattern_evidence:{...evidence,status:'DESCRIPTIVE_HISTORY'}}]){
+  const modified=[{...result[0],...bad},...result.slice(1)];
+  assert.throws(()=>validateExplanations({...report,pro_explanations:modified},keys));
+ }
+ assert.throws(()=>validateExplanations({...report,pro_explanations:[result[1],...result.slice(1)]},keys));
+ const supported={signals:30,signal_days:20,unknown:1,status:'DESCRIPTIVE_HISTORY',clean_rate_pct:40,adverse_rate_pct:30,clean_lower_wilson_pct:24,mean_known_net_pct:2};
+ assert.equal(validateExplanations({...report,pro_explanations:[{...result[0],pattern_evidence:supported},...result.slice(1)]},keys).length,90);
+ console.log('Private PRO exact identity, votes and evidence support guards passed');
+}
