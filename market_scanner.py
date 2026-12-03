@@ -113,16 +113,9 @@ class KRXClient:
 
 
 def completed_dates(now: datetime):
-    """Only EOD records plausibly published by the exchange."""
-    now=now.astimezone(KST)
-    date = now.date()
-    # Allow time for exchange-side daily data publication after Korean close.
-    if (now.hour,now.minute)<(18,30):
-        date -= timedelta(days=1)
-    for _ in range(10):
-        if date.weekday()<5:
-            yield date.strftime('%Y%m%d')
-        date -= timedelta(days=1)
+    """Calendar-aware completed and plausibly published sessions."""
+    from recommendation_freshness import published_sessions
+    yield from published_sessions('krx',now)
 
 
 def screen(rows: list[dict]):
