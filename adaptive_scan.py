@@ -1,7 +1,7 @@
-"""Bounded adaptive scan workers. CPU and memory are local estimates, not quota proof.
-Batch boundaries retain deterministic aggregation and never submit the entire universe.
+"""Bounded rolling scan scheduler, separate KIS transport and CPU phases.
+Local pacing protects scan traffic; it is not evidence of account-wide quota.
 """
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor,wait,FIRST_COMPLETED
 from contextlib import contextmanager
 from pathlib import Path
 import os
@@ -10,41 +10,85 @@ import threading
 
 MAX_WORKERS=5
 _LOCAL=threading.local()
-_PACE_LOCK=threading.Lock()
+_KIS_LOCK=threading.Lock()
+_CPU_LOCK=threading.Lock()
 _NEXT_START=0.0
-# Conservative process-local pacing for scan KIS HTTP starts (including retries).
-# This is not an entitlement or account-wide quota guarantee.
-MIN_INTERVAL=.25
+MIN_INTERVAL=.10
+ERROR_INTERVAL=.50
 
 def configured_cap():
-    try:return max(1,min(MAX_WORKERS,int(os.getenv('NOVA_SCAN_MAX_WORKERS','5'))))
+    try:return max(1,min(MAX_WORKERS,int(os.getenv('NOVA_SCAN_MAX_WORKERS','2'))))
     except (ValueError,TypeError):return 1
 
 @contextmanager
-def scan_context(checkpoint):
+def scan_context(checkpoint,metrics=None):
     previous=getattr(_LOCAL,'checkpoint',None)
+    old_metrics=getattr(_LOCAL,'metrics',None)
     _LOCAL.checkpoint=checkpoint
+    _LOCAL.metrics=metrics
     try:yield
-    finally:_LOCAL.checkpoint=previous
+    finally:_LOCAL.checkpoint=previous;_LOCAL.metrics=old_metrics
 
 def check_scan_cancel():
     check=getattr(_LOCAL,'checkpoint',None)
     if check is not None:check()
 
-def before_scan_transport():
-    """Only scan worker requests; do not delay unrelated quote requests."""
+def _add(key,value):
+    stats=getattr(_LOCAL,'metrics',None)
+    if stats is not None:stats[key]=stats.get(key,0)+value
+
+@contextmanager
+def _interruptible_lock(lock):
+    while not lock.acquire(timeout=.05):check_scan_cancel()
+    try:
+        check_scan_cancel()
+        yield
+    finally:lock.release()
+
+@contextmanager
+def scan_transport(recent_errors=lambda:0):
+    """Serialize physical scan KIS calls, not DART or CPU work.
+    At least the original sequential success delay follows each HTTP attempt.
+    Do not accelerate beyond the old serial transport without quota proof.
+    """
     global _NEXT_START
-    check=getattr(_LOCAL,'checkpoint',None)
-    if check is None:return
-    while True:
-        check()
-        with _PACE_LOCK:
-            now=time.monotonic()
-            delay=_NEXT_START-now
-            if delay<=0:
-                _NEXT_START=now+MIN_INTERVAL
-                return
-        time.sleep(min(.05,delay))
+    if getattr(_LOCAL,'checkpoint',None) is None:
+        yield
+        return
+    entered=time.monotonic()
+    with _interruptible_lock(_KIS_LOCK):
+        while True:
+            check_scan_cancel()
+            delay=_NEXT_START-time.monotonic()
+            if delay<=0:break
+            time.sleep(min(.05,delay))
+        started=time.monotonic()
+        _add('kis_wait_seconds',started-entered)
+        _add('kis_calls',1)
+        try:yield
+        finally:
+            finished=time.monotonic()
+            _add('kis_transport_seconds',finished-started)
+            _NEXT_START=finished+(ERROR_INTERVAL if recent_errors() else MIN_INTERVAL)
+
+@contextmanager
+def scan_compute():
+    """Keep CPU-heavy indicator calculations from competing across scan threads."""
+    if getattr(_LOCAL,'checkpoint',None) is None:
+        yield
+        return
+    entered=time.monotonic()
+    with _interruptible_lock(_CPU_LOCK):
+        start=time.monotonic()
+        _add('compute_wait_seconds',start-entered)
+        try:yield
+        finally:_add('compute_seconds',time.monotonic()-start)
+
+@contextmanager
+def scan_phase(name):
+    started=time.monotonic()
+    try:yield
+    finally:_add(name+'_seconds',time.monotonic()-started)
 
 def resource_sample():
     try:
@@ -73,55 +117,86 @@ def provider_errors():
 
 def analyze_ordered(rows,analyze,checkpoint,*,cap=1,on_progress=None,metrics=None,
                     sample=resource_sample,error_count=provider_errors):
-    """Parallelize fetch/analysis only; emit original order, keep ranking single-threaded.
-    Cancel stops future submission; in-flight transport finishes or reaches its existing timeout.
+    """Refill a freed slot immediately; buffer at most 2*cap positions.
+    Only coordinator emits original candidate order; preserve ranking and cancellation.
     """
     cap=max(1,min(MAX_WORKERS,int(cap)))
     stats=metrics if metrics is not None else {}
-    stats.update(max_workers=cap,peak_workers=1,batches=0,worker_changes=0)
+    stats.update(max_workers=cap,peak_workers=0,batches=0,worker_changes=0,completed=0,
+                 kis_calls=0,kis_wait_seconds=0.,kis_transport_seconds=0.,
+                 compute_wait_seconds=0.,compute_seconds=0.,financial_seconds=0.,
+                 input_seconds=0.,task_seconds=0.)
     started=time.monotonic()
     def task(row):
-        with scan_context(checkpoint):
+        local={}
+        with scan_context(checkpoint,local):
             checkpoint()
-            try:return analyze(row),None
+            start=time.monotonic()
+            try:value,error=analyze(row),None
             except Exception as exc:
                 checkpoint()
-                return None,exc
+                value,error=None,exc
+            local['task_seconds']=time.monotonic()-start
+            return value,error,local
+    def collect(local):
+        for key,value in local.items():stats[key]=stats.get(key,0)+value
+        stats['completed']+=1
+    def report(done,workers):
+        if on_progress:on_progress(done,workers,None if not done else round((time.monotonic()-started)/done*(len(rows)-done)))
+    def finish():
+        stats['deep_elapsed_seconds']=round(time.monotonic()-started,3)
+        for key in tuple(stats):
+            if key.endswith('_seconds'):stats[key]=round(stats[key],3)
     if cap==1:
-        for i,row in enumerate(rows):
-            checkpoint()
-            if on_progress:on_progress(i,1,None if not i else round((time.monotonic()-started)/i*(len(rows)-i)))
-            value,error=task(row)
-            checkpoint()
-            yield i,row,value,error
+        try:
+            for i,row in enumerate(rows):
+                checkpoint();report(i,1)
+                stats['peak_workers']=1
+                value,error,local=task(row)
+                checkpoint();collect(local)
+                yield i,row,value,error
+        finally:finish()
         return
-    workers=min(2,cap);offset=0
+    workers=min(2,cap);submit=emit=0;pending={};buffer={}
+    before=sample();old_errors=error_count()
+    if before is not None and before[3]>=.80:workers=1
+    if old_errors:workers=1
     with ThreadPoolExecutor(max_workers=cap,thread_name_prefix='nova-scan') as pool:
-        while offset<len(rows):
-            checkpoint()
-            initial=sample()
-            if initial is not None and initial[3]>=.80:workers=1
-            count=min(workers,len(rows)-offset)
-            stats['peak_workers']=max(stats['peak_workers'],count)
-            stats['batches']+=1
-            if on_progress:on_progress(offset,count,None if not offset else round((time.monotonic()-started)/offset*(len(rows)-offset)))
-            before=initial;old_errors=error_count()
-            batch=rows[offset:offset+count]
-            futures=[pool.submit(task,row) for row in batch]
-            errors=0
-            try:
-                for j,(row,future) in enumerate(zip(batch,futures)):
+        def refill():
+            nonlocal submit
+            while len(pending)<workers and submit<len(rows) and submit-emit<2*cap:
+                checkpoint()
+                future=pool.submit(task,rows[submit])
+                pending[future]=submit
+                submit+=1
+                stats['peak_workers']=max(stats['peak_workers'],len(pending))
+            report(stats['completed'],len(pending))
+        try:
+            refill()
+            while pending or buffer:
+                checkpoint()
+                if pending:
+                    done,_=wait(tuple(pending),timeout=.10,return_when=FIRST_COMPLETED)
+                    if not done:continue
+                    errors=0
+                    for future in sorted(done,key=lambda f:pending[f]):
+                        index=pending.pop(future)
+                        value,error,local=future.result()
+                        checkpoint()
+                        collect(local);errors+=int(error is not None)
+                        buffer[index]=(value,error)
+                    stats['batches']+=1
+                    after=sample();new_errors=error_count()
+                    new=choose_workers(workers,cap,before,after,errors,max(0,new_errors-old_errors))
+                    if new_errors:new=1
+                    stats['worker_changes']+=int(new!=workers)
+                    workers=new;before=after;old_errors=new_errors
+                    refill()
+                while emit in buffer:
                     checkpoint()
-                    value,error=future.result()
-                    checkpoint()
-                    errors+=int(error is not None)
-                    yield offset+j,row,value,error
-                    if on_progress and j+1<count:
-                        done=offset+j+1
-                        on_progress(done,count,round((time.monotonic()-started)/done*(len(rows)-done)))
-            finally:
-                for future in futures:future.cancel()
-            offset+=count
-            new=choose_workers(workers,cap,before,sample(),errors,max(0,error_count()-old_errors))
-            stats['worker_changes']+=int(new!=workers)
-            workers=new
+                    index=emit;value,error=buffer.pop(index);emit+=1
+                    yield index,rows[index],value,error
+                refill()
+        finally:
+            for future in pending:future.cancel()
+            finish()
