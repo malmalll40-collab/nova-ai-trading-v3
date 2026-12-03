@@ -6,9 +6,10 @@ import server
 def html():
     return BeautifulSoup(server.index().body.decode(),'html.parser')
 
-def test_five_primary_tabs_and_existing_research_destinations():
+def test_four_primary_tabs_and_existing_research_destinations():
     s=html()
-    assert [b.get('data-view') or b.get('id') for b in s.select('.v6-five-nav > button')]==['home','analyze','recommendations','watchlist','v5MoreNav']
+    assert [b.get('data-view') or b.get('id') for b in s.select('.terminal-nav > button')]==['home','analyze','recommendations','watchlist']
+    assert s.select_one('header #v5MoreNav')['aria-controls']=='v5MoreMenu'
     assert {b['data-view'] for b in s.select('#v5MoreMenu button[data-view]')}=={'finance','news','guide','backtest','research'}
     for x in ('home','analyze','recommendations','watchlist','finance','news','guide','backtest','research'):
         assert len(s.select('#view-'+x))==1
@@ -35,7 +36,7 @@ def test_chart_and_risk_summary_preserve_research_links():
 
 def test_home_has_no_automatic_market_scan_and_versioned_assets():
     js=Path('static/app.js').read_text()
-    assert "else selectView('home')" in js
+    assert "selectView('analyze');" in js and "showExample()" in js
     assert "view==='analyze')analyze()" in js
     assert "if(!b||b.disabled||PREVIEW)return;" in js
     assert "nova-v6-recent-symbols" in js

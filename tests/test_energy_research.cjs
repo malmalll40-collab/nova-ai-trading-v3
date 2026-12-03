@@ -81,7 +81,7 @@ console.log('Archive replay, auto ATR and fixed date markers passed');
   const els={symbolInput:input,results,fusionPanel:fusion,riskEntryInput:{value:''}};
   let messages=[],renders=[],chosen=[],lookups=[],fetches=[],hiddenFusion=0;
   const ctx={AbortController,URLSearchParams,setTimeout,clearTimeout,PREVIEW:false,
-    config:{source:'kis',mode:'스윙',cost:15},latest:{symbol:'005930.KS'},pending:null,view:'analyze',
+    config:{source:'kis',mode:'스윙',cost:15},latest:{symbol:'005930.KS'},pending:null,view:'analyze',analysisGeneration:0,window:{},getStockName:()=>'',
     $:id=>els[id],document:{querySelector:()=>button,body:{classList:{toggle(){}}}},
     showMessage:(...args)=>messages.push(args),setConnection(){},render:d=>renders.push(d),
     renderFusion:()=>hiddenFusion++,safeSession:{get:()=>''},isTicker:s=>/^\d{6}\.(KS|KQ)$/i.test(s),
@@ -120,7 +120,7 @@ console.log('Archive replay, auto ATR and fixed date markers passed');
   const response=(symbol,mode='스윙')=>({ok:true,json:async()=>({...d,symbol,mode,source:'kis',requested_source:'kis'})});
   // Wrong symbol returned: no render, invalidate previous stock, do not leave disabled.
   let job=ctx.analyze();await tick();fetches.shift().resolve(response('000660.KS'));await job;
-  assert.equal(renders.length,0);assert.equal(ctx.latest,null);assert.equal(results.hidden,true);assert.equal(button.disabled,false);assert.ok(hiddenFusion>0);
+  assert.equal(renders.length,0);assert.equal(ctx.latest,null);assert.equal(results.hidden,false);assert.equal(button.disabled,false);assert.ok(hiddenFusion>0);
   // Old lookup is aborted and cannot choose a stock or release the current request's button.
   input.value='삼성전자';let old=ctx.analyze();await tick();const lookup=lookups.shift();
   input.value='000660.KS';let current=ctx.analyze();await tick();const next=fetches.shift();
@@ -189,11 +189,12 @@ console.log('Archive replay, auto ATR and fixed date markers passed');
  const r=symbolRecords(sample,'000660.KS');assert.equal(r.length,2);assert.equal(signalTarget(r,'20261202','previous'),'20250529');assert.equal(signalTarget(r,'20250526','next'),'20250529');assert.equal(signalTarget(r,'20250526','previous'),null);assert.equal(signalTarget(r,'20250529','latest'),'20250529');assert.equal(symbolRecords(null,'000660.KS'),null);assert.deepEqual(symbolRecords(sample,'000001.KS'),[]);assert.equal(signalTarget([], '20261202','latest'),null);
 }
 
-// Frequently used historical date controls must not be inside a collapsed details element.
+// The calendar action opens the date controls directly below the plot.
 {
  const html=require('node:fs').readFileSync('static/index.html','utf8');
- const section=html.match(/<section class="chart-date-fold"[^>]*>([\s\S]*?)<\/section>/);
- assert.ok(section,'Always-visible date section missing');
+ const section=html.match(/<section id="terminalDate" class="chart-date-fold"[^>]*>([\s\S]*?)<\/section>/);
+ assert.ok(section,'Date section missing');
+ assert.ok(html.includes('aria-controls="terminalDate"'));
  for(const id of ['candleDateJump','candleDateSpan','candleDateGo','candleDateAsOf','candleDateLatest'])assert.ok(section[1].includes('id="'+id+'"'),id);
  assert.ok(!section[1].includes('<details'));
  assert.ok(html.includes('id="signalExploreKind"'));

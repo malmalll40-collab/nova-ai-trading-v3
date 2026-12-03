@@ -18,7 +18,7 @@ def open_view(page, name):
 
 def responsive_routes(page):
     routes = {
-        'home': '#v6HomeTitle', 'analyze': '#symbolInput',
+        'home': '#v6HomeTitle', 'analyze': '#candleCanvas',
         'recommendations': '#recommendTitle', 'watchlist': '#watchList',
         'research': '#researchPicker', 'finance': '#financeStatus',
         'news': '#newsTitle', 'guide': '#guideTitle', 'backtest': '#backtestWelcome',
@@ -29,7 +29,8 @@ def responsive_routes(page):
             open_view(page, name)
             expect(page.locator(selector)).to_be_visible()
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), (width, name)
-        assert page.locator('.v6-five-nav > button').evaluate_all(
+        assert page.locator('.terminal-nav > button').count() == 4
+        assert page.locator('.terminal-nav > button').evaluate_all(
             '(buttons) => buttons.every(b => b.getBoundingClientRect().height >= 44)'
         )
     page.set_viewport_size({'width': 384, 'height': 832})
@@ -128,6 +129,7 @@ def demo_chart(page, output):
     expect(page.locator('#candleProvider')).to_be_disabled()
     expect(page.locator('#candleProvider')).to_have_value('analysis')
     expect(page.locator('#candleLiveStatus')).to_contain_text('가상 시세')
+    page.locator('#terminalSettings > summary').click()
     for period, label in [('1d','일봉'),('1w','주봉'),('1mo','월봉'),('1y','연봉'),('analysis','분석봉'),('1d','일봉')]:
         page.locator('#candleTimeframe').select_option(period)
         expect(page.locator('#chartEnd')).to_contain_text(label,timeout=15000)
@@ -154,6 +156,94 @@ def demo_chart(page, output):
     expect(page.locator('#backtestWelcome')).to_be_hidden()
 
 
+
+def public_chart(page):
+    price = page.locator('#terminalPrice')
+    expect(page.locator('#terminalSource')).to_have_text('예시 데이터')
+    expect(price).to_contain_text('원')
+    expect(page.locator('#tradeDecisionPanel')).to_be_hidden()
+    initial_price = price.inner_text()
+    for period in ('5분', '15분', '1w', '1mo', '1d'):
+        key = page.locator(f'[data-terminal-period="{period}"]')
+        key.click()
+        expect(key).to_have_attribute('aria-pressed', 'true')
+        expect(page.locator('#terminalTicker')).to_contain_text(
+            {'1d':'일봉', '1w':'주봉', '1mo':'월봉'}.get(period, period))
+    expect(price).to_have_text(initial_price)
+    page.locator('#signalPrevious').click()
+    earlier = page.locator('#terminalTicker').inner_text()
+    page.locator('#signalNext').click()
+    assert page.locator('#terminalTicker').inner_text() != earlier
+    page.locator('#showHistoricalDate').click()
+    day = page.locator('#candleDateJump')
+    chosen = day.get_attribute('max')
+    day.fill(chosen)
+    page.locator('#candleDateAsOf').click()
+    expect(page.locator('#candleDateStatus')).to_contain_text('이후 0봉')
+    page.locator('#candleDateLatest').click()
+    expect(page.locator('#candleDateStatus')).to_contain_text('예시 일봉 범위')
+    page.locator('#showHistoricalDate').click()
+    expect(page.locator('#terminalDate')).to_be_hidden()
+    page.locator('#terminalSearch').click()
+    expect(page.locator('#symbolInput')).to_be_focused()
+    expect(page.locator('[data-mode="1분"]')).to_be_visible()
+    page.locator('#symbolInput').press('Escape')
+    expect(page.locator('#workspaceQuery')).to_be_hidden()
+
+
+def connected_chart(page, url):
+    # Use the server's synthetic analysis as a schema fixture. Brokerage is never contacted.
+    origin = url.rstrip('/')
+    sample = page.request.get(origin+'/api/analysis', params={'symbol':'DEMO','source':'demo','mode':'스윙'}).json()
+    symbol = '005930.KS'
+    sample.update(symbol=symbol, source='kis', requested_source='kis', is_demo=False, is_stale=False)
+    base_chart = sample['chart']
+    period_requests, decisions = [], []
+    def analysis(route):
+        decisions.append(route.request.url)
+        route.fulfill(json=sample)
+    def history(route):
+        p = parse_qs(urlparse(route.request.url).query)['timeframe'][0]
+        period_requests.append(p)
+        route.fulfill(json={'chart':base_chart,'symbol':symbol,'chart_timeframe':p})
+    def minutes(route):
+        query = parse_qs(urlparse(route.request.url).query)
+        p = query['mode'][0]
+        period_requests.append(p)
+        if p == '15분':
+            route.fulfill(status=503,json={'detail':'local fixture unavailable'})
+            return
+        bars = [{'date':f'2026-11-10T09:{i*5:02}:00+09:00',
+                 'bar':{'open':1100+i,'high':1115+i,'low':1090+i,'close':1110+i,'volume':100+i},
+                 'partial':i==4} for i in range(5)]
+        route.fulfill(json={'symbol':symbol,'mode':p,'display_only':True,'rows':bars})
+    page.route('**/api/auth/status', lambda route: route.fulfill(json={'authenticated':True,'token_required':True}))
+    page.route('**/api/search?**',lambda route:route.fulfill(json={'results':[{'name':'삼성전자','symbol':symbol,'market':'코스피'}]}))
+    page.route('**/api/market/session', lambda route:route.fulfill(json={'calendar_verified':True,'is_open':False,'status':'CLOSED'}))
+    page.route('**/api/analysis?**', analysis)
+    page.route('**/api/chart/history?**', history)
+    page.route('**/api/chart/analysis-live?**', minutes)
+    page.goto(url,wait_until='domcontentloaded')
+    expect(page.locator('#terminalTicker')).to_contain_text('005930 · KOSPI')
+    expect(page.locator('#terminalName')).to_have_text('삼성전자')
+    expect(page.locator('#terminalGuest')).to_be_hidden()
+    page.locator('#terminalWatch').click()
+    expect(page.locator('#terminalWatch')).to_have_attribute('aria-pressed','true')
+    for p in ('1w','1mo','5분'):
+        page.locator(f'[data-terminal-period="{p}"]').click()
+        expect(page.locator(f'[data-terminal-period="{p}"]')).to_have_attribute('aria-pressed','true')
+        expect(page.locator('#terminalTicker')).to_contain_text({'1w':'주봉','1mo':'월봉','5분':'5분'}[p])
+    expect(page.locator('#terminalPrice')).to_have_text('1,114원')
+    expect(page.locator('#terminalSource')).to_have_text('미완성 봉')
+    page.locator('[data-terminal-period="15분"]').click()
+    expect(page.locator('#terminalNotice')).to_contain_text('503')
+    expect(page.locator('#terminalPrice')).to_have_text('—')
+    page.locator('[data-terminal-period="1d"]').click()
+    expect(page.locator('#terminalTicker')).to_contain_text('일봉')
+    expect(page.locator('#terminalPrice')).to_contain_text('원')
+    assert {'5분','15분','1w','1mo','1d'}.issubset(period_requests)
+    assert len(decisions)==1, 'Display period controls must not run a new stock decision'
+
 def main():
     url = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8765/'
     if urlparse(url).hostname not in ('127.0.0.1', 'localhost', '::1'):
@@ -172,13 +262,17 @@ def main():
         page = browser.new_page(**mobile)
         page.on('pageerror', lambda exc: errors.append(str(exc)))
         page.goto(url, wait_until='domcontentloaded')
+        public_chart(page)
         responsive_routes(page)
         independent_searches(page)
         research_and_settings(page)
+        connected = browser.new_page(**mobile)
+        connected.on('pageerror', lambda exc: errors.append(str(exc)))
+        connected_chart(connected, url)
         assert not errors, errors
         browser.close()
     print(json.dumps({'route_viewports':54,'independent_profiles':2,'report_picker':'all reports',
-                      'demo_chart':'passed','uncaught_errors':0}))
+                      'demo_chart':'passed','public_chart':'passed','authenticated_fixture':'passed','uncaught_errors':0}))
 
 
 if __name__ == '__main__':

@@ -70,7 +70,8 @@
   }
 
   function syncDataState(view, hasAnalysis) {
-    byId('analysisWelcome').hidden = view !== 'analyze' || hasAnalysis;
+    byId('analysisWelcome').hidden = true;
+    document.body.classList.toggle('terminal-no-result', !hasAnalysis);
     byId('backtestWelcome').hidden = view !== 'backtest' || hasAnalysis;
     all('[data-current-symbol]').forEach(label => {
       const code = byId('symbolInput').value.trim();
@@ -81,10 +82,13 @@
 
   function closeSymbolEditor() {
     document.body.classList.remove('workspace-editing-symbol');
+    byId('terminalSearch').setAttribute('aria-expanded','false');
     all('[data-edit-symbol]').forEach(button => button.setAttribute('aria-expanded', 'false'));
   }
 
   function focusSymbol() {
+    document.body.classList.add('workspace-editing-symbol');
+    byId('terminalSearch').setAttribute('aria-expanded','true');
     const field = byId('symbolInput');
     field.focus({preventScroll:true});
     field.select();
@@ -94,7 +98,7 @@
     document.body.dataset.workspaceView = view;
     closeSymbolEditor();
     syncDataState(view, hasAnalysis);
-    all('.bottom-nav [data-view]').forEach(button => {
+    all('button[data-view]').forEach(button => {
       if (button.dataset.view === view) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
     });
@@ -136,6 +140,9 @@
       }
     }));
     byId('showHistoricalDate').addEventListener('click', () => {
+      const date=byId('terminalDate');date.hidden=!date.hidden;
+      byId('showHistoricalDate').setAttribute('aria-expanded',String(!date.hidden));
+      if(date.hidden)return;
       byId('historicalDateTitle').focus({preventScroll:true});
       byId('historicalDateTitle').scrollIntoView({block:'start'});
     });
@@ -147,7 +154,10 @@
       if (restoreFocus) more.focus();
     }
     document.addEventListener('keydown', e => {
-      if (e.key === 'Escape') closeMore(true);
+      if (e.key === 'Escape') {
+        if (!menu.hidden) {closeMore(true);return;}
+        if (document.body.classList.contains('workspace-editing-symbol')) {closeSymbolEditor();byId('terminalSearch').focus();}
+      }
     });
     document.addEventListener('click', e => {
       if (!menu.contains(e.target) && !more.contains(e.target)) closeMore(false);
@@ -160,7 +170,7 @@
       }
     });
   }
-  window.NOVAWorkspace = {onViewChange, syncDataState, selectReport, selectScan, focusSymbol, reportScan,
+  window.NOVAWorkspace = {onViewChange, syncDataState, selectReport, selectScan, focusSymbol, closeSymbolEditor, reportScan,
     flowVisible: () => activeScan === 'popularPanel',
     needsLogin(required) { byId('scanLogin').hidden = !required; }
   };

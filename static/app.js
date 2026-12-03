@@ -15,6 +15,7 @@ let watchlist = safeStore.get('nova3-watch',[]);
 watchlist = (Array.isArray(watchlist)?watchlist:[]).filter(s=>typeof s==='string'&&/^\d{6}\.(KS|KQ)$/.test(s));
 let latest = null;
 let pending = null;
+let analysisGeneration = 0;
 let pendingInstall = null;
 let refreshTimer = null;
 let view = 'analyze';
@@ -43,6 +44,7 @@ function rememberStockName(symbol,raw){
   if(!PREVIEW)safeStore.set('nova472-stock-names-v1',stockNames);
 }
 function getStockName(symbol){
+  if(!symbol)return '';
   if(selectedStock?.symbol===symbol){
     const selectedName=cleanStockName(selectedStock.name,symbol);
     if(selectedName){rememberStockName(symbol,selectedName);return selectedName;}
@@ -59,6 +61,7 @@ function updateStockIdentity(symbol,{lookup=true}={}){
   if(tag){tag.hidden=!valid&&!demo;document.getElementById('selectedStockIdentityText').textContent=label;}
   const chart=document.getElementById('chartStockIdentity');
   if(chart)chart.textContent=label;
+  if(latest?.symbol===symbol && !demo)window.NOVACandles?.render();
   if(latest?.symbol===symbol || demo){const title=document.getElementById('symbolName');if(title)title.textContent=label;}
   if(valid&&!displayName&&lookup)lookupStockIdentityName(symbol);
 }
@@ -103,7 +106,7 @@ function selectView(next){
   if(!['home','analyze','recommendations','backtest','research','finance','watchlist','news','guide'].includes(next))return;
   view=next;
   document.body.classList.toggle('home-open',next==='home');
-  if(next==='watchlist'||next==='research')$('results').hidden=false;
+  if(next==='watchlist'||next==='research'||next==='analyze')$('results').hidden=false;
   else if(next==='home'||next==='guide'||next==='news'||next==='recommendations'||!latest)$('results').hidden=true;
   else $('results').hidden=false;
   document.body.classList.toggle('research-open',next==='research');
@@ -280,14 +283,16 @@ function pwaStatus(){
 }
 
 async function checkAuthStatus(){
-  if(PREVIEW){setText('authState','오프라인 체험판 · 서버 인증 없음');return;}
+  if(PREVIEW){setText('authState','오프라인 체험판 · 서버 인증 없음');return null;}
   try{
-    const r=await fetch('/api/auth/status',{cache:'no-store',credentials:'same-origin'});
+    const token=safeSession.get('nova3-token');
+    const r=await fetch('/api/auth/status',{cache:'no-store',credentials:'same-origin',headers:token?{Authorization:'Bearer '+token}:{}});
     if(!r.ok)throw new Error('접속 확인 실패');
     const d=await r.json();authReady=d.authenticated;
     window.NOVAWorkspace?.needsLogin(d.token_required===true&&!d.authenticated);
     setText('authState',!d.token_required?'서버 접근 토큰 필요 없음':d.authenticated?'✓ 로그인 유지 중 · 토큰 재입력 불필요':'로그아웃 상태 · 서버 접근 토큰을 한 번 입력하세요.');
-  }catch{setText('authState','서버에 연결할 수 없어 인증 상태를 확인하지 못했습니다.');}
+    return d;
+  }catch{setText('authState','서버에 연결할 수 없어 인증 상태를 확인하지 못했습니다.');return null;}
 }
 async function saveLoginAndSettings(){
   const btn=$('saveSettings');btn.disabled=true;
@@ -321,6 +326,12 @@ async function logoutDevice(){
   if(PREVIEW)return;
   try{await fetch('/api/auth/logout',{method:'POST',credentials:'same-origin',cache:'no-store'});}catch{}
   safeSession.remove('nova3-token');$('tokenInput').value='';authReady=false;
+  analysisGeneration++;
+  if(pending){pending.abort();pending=null;document.querySelector('#searchForm button').disabled=false;}
+  latest=null;
+  window.NOVACandles?.clearTerminal('로그아웃','차트');
+  selectView(view);
+  void window.NOVACandles?.showExample();
   checkAuthStatus();
   if(view==='recommendations')window.NOVAScanner?.load();
   setText('authState','로그아웃 완료 · 다음 분석 전에 토큰을 입력하세요.');
@@ -447,9 +458,10 @@ function renderWatchlist(){
   });
 }
 function updateWatchButton(){
-  const symbol=$('symbolInput').value.trim().toUpperCase();
+  const symbol=latest?.symbol || $('symbolInput').value.trim().toUpperCase();
   const on=watchlist.includes(symbol);
   const b=$('watchButton');b.classList.toggle('saved',on);b.innerHTML=(on?'★':'☆')+' <span>관심</span>';b.setAttribute('aria-label',on?'관심종목 삭제':'관심종목 추가');
+  const star=$('terminalWatch');if(star){star.setAttribute('aria-pressed',String(on));star.hidden=!latest||latest.is_demo;star.setAttribute('aria-label',on?'관심종목 삭제':'관심종목 추가');}
 }
 function hasCurrentDecision(d){
   return d?.is_demo===false && d.is_stale===false && d.signal_is_current===true &&
@@ -705,7 +717,13 @@ function renderRiskStructure(d){
 async function analyze({jumpToChart=false}={}){
   let symbol=$('symbolInput').value.trim();
   if(!symbol && config.source!=='demo'){showMessage('종목명 또는 종목코드를 입력해 주세요.','error');return;}
+  analysisGeneration++;
   if(pending){pending.abort();pending=null;}
+  if(!latest || latest.symbol!==symbol || latest.mode!==config.mode || (latest.requested_source||latest.source)!==config.source){
+    latest=null;
+    window.NOVAWorkspace?.syncDataState(view,false);
+    window.NOVACandles?.clearTerminal?.('시세 조회 중',symbol==='DEMO'?'가상 종목':getStockName(symbol)||symbol);
+  }
   showMessage('마지막 완료봉과 과거 데이터를 분석 중입니다.','loading');
   setConnection('조회 중');
   const button=document.querySelector('#searchForm button');button.disabled=true;
@@ -747,7 +765,7 @@ async function analyze({jumpToChart=false}={}){
     // Only intentional stock lookups jump to the chart. Silent refresh never moves the page.
     if(jumpToChart){
       requestAnimationFrame(()=>requestAnimationFrame(()=>{
-        if(view==='analyze')$('chartPanel')?.scrollIntoView({behavior:'smooth',block:'start'});
+        if(view==='analyze')window.scrollTo({top:0,behavior:'instant'});
       }));
     }
     return data;
@@ -758,7 +776,8 @@ async function analyze({jumpToChart=false}={}){
     renderDecisionEvidence(null);
     if($('fusionPanel'))renderFusion(null);
     document.body.classList.toggle('research-no-stock',view==='research');
-    $('results').hidden=!['research','watchlist'].includes(view);
+    $('results').hidden=!['analyze','research','watchlist'].includes(view);
+    window.NOVACandles?.clearTerminal?.('시세 조회 실패',symbol==='DEMO'?'가상 종목':getStockName(symbol)||symbol);
     setConnection('조회 실패',false,true);
     showMessage('데이터를 가져오지 못했습니다. '+(timedOut?'조회 시간이 초과되었습니다.':err.message)+'\n데이터가 없을 때는 실제 신호를 생성하지 않습니다.','error');
   }finally{clearTimeout(kill);if(pending===ctrl){pending=null;button.disabled=false;}}
@@ -903,13 +922,13 @@ function init(){
   $('costDisplay').textContent=`편도 ${config.cost}bp`;
   $('autoRefresh').checked=config.auto;
   $('tokenInput').value=safeSession.get('nova3-token');
-  checkAuthStatus();
+  const initialAuth=checkAuthStatus();
   displayMode();
   $('searchForm').addEventListener('submit',e=>{
     e.preventDefault();
     submitStockForm();
   });
-  document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{config.mode=b.dataset.mode;storeConfig();displayMode();analyze();});
+  document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{config.mode=b.dataset.mode;storeConfig();displayMode();window.NOVAWorkspace?.closeSymbolEditor();analyze({jumpToChart:true});});
   document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>selectView(b.dataset.view));
   $('v6MarketRefresh')?.addEventListener('click',refreshHomeMarket);
   document.querySelectorAll('[data-research-target]').forEach(b=>b.onclick=()=>{if(view!=='research')selectView('research');window.NOVAWorkspace?.selectReport(b.dataset.researchTarget);$(b.dataset.researchTarget)?.scrollIntoView({behavior:'smooth',block:'start'});});
@@ -973,9 +992,21 @@ function init(){
   window.addEventListener('online',()=>setConnection('네트워크 연결됨'));
   window.addEventListener('offline',()=>setConnection('오프라인',false,true));
   window.NOVAJournal?.init();
-  scheduleRefresh();renderWatchlist();window.NOVAMonitor?.afterChange();if(PREVIEW){selectView('analyze');analyze();}else selectView('home');
+  scheduleRefresh();renderWatchlist();window.NOVAMonitor?.afterChange();
+  selectView('analyze');
+  if(PREVIEW){analyze();return;}
+  const initialSymbol=$('symbolInput').value;
+  const launchGeneration=analysisGeneration;
+  window.NOVACandles?.showExample();
+  initialAuth.then(status=>{
+    if(status?.authenticated && (status.token_required || selectedStock?.symbol===initialSymbol) &&
+       view==='analyze' && !pending && !latest && analysisGeneration===launchGeneration &&
+       $('symbolInput').value===initialSymbol && !document.body.classList.contains('workspace-editing-symbol'))analyze();
+  });
 }
 window.NOVAConnect={
+  stockName:getStockName,
+  analyzedSymbol:()=>latest?.symbol,
   refreshVerified:async(symbol)=>{
     if(pending||latest?.symbol!==symbol||config.mode!=='스윙'||$('symbolInput').value.trim().toUpperCase()!==symbol.toUpperCase())return null;
     return await analyze();
