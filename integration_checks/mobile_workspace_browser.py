@@ -196,10 +196,9 @@ def public_chart(page):
     expect(page.locator('#workspaceQuery')).to_be_hidden()
 
 
-def connected_chart(page, url):
+def connected_chart(page, url, sample):
     # Use the server's synthetic analysis as a schema fixture. Brokerage is never contacted.
-    origin = url.rstrip('/')
-    sample = page.request.get(origin+'/api/analysis', params={'symbol':'DEMO','source':'demo','mode':'스윙'}).json()
+    sample = dict(sample)
     symbol = '005930.KS'
     sample.update(symbol=symbol, source='kis', requested_source='kis', is_demo=False, is_stale=False)
     base_chart = sample['chart']
@@ -374,6 +373,12 @@ def main():
         mobile = dict(locale='ko-KR', timezone_id='Asia/Seoul', has_touch=True,
                       viewport={'width':384,'height':832}, service_workers='block', reduced_motion='reduce')
         errors = []
+        fixture_client=playwright.request.new_context()
+        response=fixture_client.get(url.rstrip('/')+'/api/analysis',params={'symbol':'DEMO','source':'demo','mode':'스윙'})
+        assert response.ok, f'Synthetic analysis fixture unavailable: HTTP {response.status}'
+        sample=response.json()
+        assert 'chart' in sample, 'Synthetic analysis schema missing chart'
+        fixture_client.dispose()
         onboarding(browser,mobile,url,errors)
         demo = browser.new_page(**mobile)
         demo.add_init_script("localStorage.setItem('nova-onboard-v2-seen','1')")
@@ -392,7 +397,7 @@ def main():
         connected = browser.new_page(**mobile)
         connected.add_init_script("localStorage.setItem('nova-onboard-v2-seen','1')")
         connected.on('pageerror', lambda exc: errors.append(str(exc)))
-        connected_chart(connected, url)
+        connected_chart(connected, url, sample)
         assert not errors, errors
         browser.close()
     print(json.dumps({'route_viewports':54,'independent_profiles':2,'report_picker':'all reports',
