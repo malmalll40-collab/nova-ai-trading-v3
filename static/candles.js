@@ -453,6 +453,7 @@
    hovered=idx;showResearch(day);render();
  }
  function blank(msg){
+   window.NOVAChartPreview?.close();
    current=null;hovered=null;exampleMarker=null;exampleEvents=[];
    const title=base?.is_demo?'가상 종목':base?.symbol?(window.NOVAConnect?.stockName?.(base.symbol)||base.symbol.slice(0,6)):'차트';
    window.NOVATerminal?.clear(msg,title);
@@ -480,6 +481,11 @@
  function install(){
    const canvas=byId('candleCanvas');if(!canvas||bound)return;
    bound=true;
+   byId('tvCompareOpen')?.addEventListener('click',()=>{
+     const data=current;
+     const period=timeframe==='analysis'?(data?.mode==='스윙'?'1d':data?.mode):timeframe;
+     window.NOVAChartPreview?.open(valid(data)?{chart:data.chart,period,symbol:data.symbol||base?.symbol||'종목',example:!!(data.is_demo||data.publicExample||base?.is_demo||base?.publicExample)}:null);
+   });
    const tf=byId('candleTimeframe');if(tf){tf.value=timeframe;tf.addEventListener('change',e=>changeTimeframe(e.target.value));}
    const cp=byId('candleProvider');if(cp){cp.value=provider;cp.addEventListener('change',e=>{
      provider=e.target.value==='kis'?'kis':'analysis';
@@ -785,6 +791,7 @@
    showResearch(x.display_only?.[endIndex]?null:chartDate(x.dates[endIndex]));
  }
  function setCurrent(data){
+   window.NOVAChartPreview?.close();
    current=valid(data)?data:null;hovered=null;offset=0;visible=byId('candleCanvas')?.clientWidth<600?38:65;
    exampleEvents=current?.publicExample?window.NOVATerminal.volumeEvents(current.chart):[];
    exampleMarker=exampleEvents.find(i=>i>=current.chart.dates.length-Math.floor(visible*.65)) ?? exampleEvents.at(-1) ?? null;
