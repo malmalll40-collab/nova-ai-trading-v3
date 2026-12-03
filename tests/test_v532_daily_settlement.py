@@ -146,3 +146,18 @@ def test_frontend_shows_integrity_hold_and_safe_manual_button():
     assert 'v532DailyIntegrityRun' in html
     assert '/api/research/v5/daily-integrity?symbol=' in dash
     assert 'KIS 최신 일봉 재검증 실행' in html
+
+
+def test_scan_fast_skips_diagnostic_calls_without_relaxing_guard(monkeypatch):
+    monkeypatch.setattr('kis_daily_archive.load_regular',lambda *a:None)
+    monkeypatch.setattr(guard,'regular_reference',lambda *a:None)
+    api=FakeBroker()
+    safe,meta=guard.verify_latest_kis_daily(bars(),api=api,code='005930',symbol='005930.KS',now=NOW,scan_fast=True)
+    assert meta['signal_hold'] and not meta['verified'] and len(safe)==5
+    assert api.secondary_count==api.requery_count==0
+    guard._REGULAR_CACHE.clear()
+    row=guard._value_at(bars(),NOW.date());row['Volume']=10000.
+    monkeypatch.setattr(guard,'regular_reference',lambda *a:row)
+    safe,meta=guard.verify_latest_kis_daily(bars(),api=api,code='005930',symbol='005930.KS',now=NOW,scan_fast=True)
+    assert meta['verified'] and not meta['signal_hold'] and len(safe)==6
+    assert api.secondary_count==api.requery_count==0

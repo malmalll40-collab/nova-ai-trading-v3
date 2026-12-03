@@ -444,6 +444,8 @@ def _payload(symbol:str,mode:str,source:str,cost_bps:int,asof_date:str|None=None
         if mode!='스윙' or source not in ('kis','auto') or not re.fullmatch(r'\d{8}',asof_date):
             raise ValueError('일별 공식 시세의 완료봉 기준일이 잘못되었습니다.')
         historical=market.bars.loc[[str(pd.Timestamp(t).date()).replace('-','')<=asof_date for t in market.bars.index]].copy()
+        if scan_profile is not None and report.get('scan_asof')==asof_date and report.get('signal_hold') and (historical.empty or str(pd.Timestamp(historical.index[-1]).date()).replace('-','')!=asof_date):
+            raise RuntimeError('KIS_DAILY_SETTLEMENT_HOLD')
         if len(historical)<110:
             raise ValueError('시장 기준일에 맞는 과거 완료봉이 충분하지 않습니다.')
         if str(pd.Timestamp(historical.index[-1]).date()).replace('-','')!=asof_date:

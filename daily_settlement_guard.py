@@ -113,7 +113,7 @@ def independent_quotes(api, code, symbol, date, *, force=False):
 
 
 def verify_latest_kis_daily(bars, *, api, code, symbol, now=None,
-                            yahoo_loader=None, get_requery=None, force=False):
+                            yahoo_loader=None, get_requery=None, force=False, scan_fast=False):
     """KIS only; optional legacy yahoo_loader is deliberately never called.
     Complete regular-session OHLCV is the latest bar basis, including on later dates.
     Older native history is not independently session-verified.
@@ -147,7 +147,7 @@ def verify_latest_kis_daily(bars, *, api, code, symbol, now=None,
         prior, session=completed_swing_bars(series,now=moment)
         if session.get('stale') or prior.empty:
             return prior,{**base,'state':'UNVERIFIED','signal_hold':True,'reason':'전일 완료 거래일 자료 부족 또는 달력 미확인','rejected_date':latest.isoformat(),'unfinished_date':latest.isoformat()}
-        safe,report=verify_latest_kis_daily(prior,api=api,code=code,symbol=symbol,now=moment,yahoo_loader=yahoo_loader,force=force)
+        safe,report=verify_latest_kis_daily(prior,api=api,code=code,symbol=symbol,now=moment,yahoo_loader=yahoo_loader,force=force,scan_fast=scan_fast)
         return safe,{**report,'raw_latest_date':latest.isoformat(),'unfinished_date':latest.isoformat(),'settlement_pending_today':True,
                      'reason':('당일 미완성 봉 제외 · 전일 검증 완료봉 기준. ' if report.get('verified') else '당일 미완성 봉 제외 · 전일 검증 실패. ')+report['reason']}
     from kis_daily_archive import native_fingerprint, load_regular
@@ -162,8 +162,11 @@ def verify_latest_kis_daily(bars, *, api, code, symbol, now=None,
             reused=regular is not None
         except Exception:errors.append('KIS_ARCHIVE_READ_FAILED')
     if regular is None:
-        broker,ref_errors=independent_quotes(api,code,symbol,latest,force=force)
-        errors.extend(ref_errors)
+        # Secondary daily OHLC is diagnostic only. Scan projections do not
+        # consume it; keep it for interactive analysis and manual diagnostics.
+        if not scan_fast:
+            broker,ref_errors=independent_quotes(api,code,symbol,latest,force=force)
+            errors.extend(ref_errors)
         try:
             with _REGULAR_LOCK:
                 regular=cached_regular_reference(api,code,latest,force=force)
@@ -205,6 +208,10 @@ def verify_latest_kis_daily(bars, *, api, code, symbol, now=None,
         for f in (*_FIELDS,'Volume'):fixed.at[series.index[-1],f]=reference[f]
         return accepted('REGULAR_RECONSTRUCTED',fixed,'KIS 정규장 분봉 OHLCV로 최신 일봉 재구성. 최신 조회가와 분리 (거래소 독립 검증 아님).',
                         auto_recovered=True,session_reconstructed=True,reconstructed_ohlcv=_safe_summary(reference))
+    # Without a regular reference, confirmed() cannot ever succeed.
+    # Skip the redundant native chart call in scan mode only.
+    if scan_fast and reference is None:
+        return reject('UNVERIFIED','KIS 정규장 분봉 범위/가격/거래량 확인 실패: 최신 봉 격리, 신규 신호 보류. Yahoo 자동 조회 없음.')
     try:refreshed=(get_requery or (lambda:api.period_bars(code,'1d',now=moment,recent_only=True)))()
     except Exception:refreshed=None;errors.append('KIS_CHART_REQUERY_FAILED')
     new_bar=_value_at(refreshed,latest)
