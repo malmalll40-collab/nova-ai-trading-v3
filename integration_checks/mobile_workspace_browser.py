@@ -40,10 +40,14 @@ def independent_searches(page):
     jobs = {p: {'status': 'idle', 'fsc_configured': True, 'krx_configured': True}
             for p in ('full', 'pattern')}
     posted = []
+    offline = {'value': False}
 
     def scanner(route):
         path = urlparse(route.request.url).path
         if path.endswith('/status'):
+            if offline['value']:
+                route.fulfill(status=503,json={'detail':'fixture reconnect'})
+                return
             route.fulfill(json={'profiles': jobs})
             return
         body = route.request.post_data_json
@@ -69,6 +73,22 @@ def independent_searches(page):
     expect(page.locator('#fullMarketMenu')).to_be_hidden()
     page.locator('#patternMarket').select_option('kosdaq')
     page.locator('#patternScan').click()
+    expect(page.locator('#patternScanState')).to_have_attribute('data-state','running')
+    jobs['full']['progress']={'phase':'deep','done':11,'total':48}
+    jobs['pattern']['status']='running'
+    jobs['pattern']['progress']={'phase':'deep','done':7,'total':48}
+    page.evaluate('window.NOVAScanner.load()')
+    expect(page.locator('#patternScanCount')).to_have_text('7 / 48')
+    offline['value']=True
+    page.evaluate('window.NOVAScanner.load()')
+    expect(page.locator('#patternScanState')).to_have_attribute('data-state','reconnecting')
+    expect(page.locator('#patternScanCount')).to_have_text('7 / 48')
+    expect(page.locator('#patternScan')).to_be_disabled()
+    offline['value']=False
+    jobs['pattern']['progress']['done']=8
+    page.evaluate('window.NOVAScanner.load()')
+    expect(page.locator('#patternScanState')).to_have_attribute('data-state','running')
+    expect(page.locator('#patternScanCount')).to_have_text('8 / 48')
     page.locator('#patternCancel').click()
     page.locator('[data-v6-recommend-target="fullMarketMenu"]').click()
     expect(page.locator('#recommendMarket')).to_have_value('kospi')
