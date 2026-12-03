@@ -71,9 +71,11 @@ jobs:
           python - <<'PY'
           import json, os
           from datetime import date, datetime
-          from research_energy_pro.cloud_runner import EXPECTED, KST, coverage_report
-          day=max((d for d in EXPECTED if d>'20261130' and date.fromisoformat(d)<datetime.now(KST).date()),default='20261127')
-          print(json.dumps(coverage_report(os.environ['NOVA_VOLUME_RESEARCH_DSN'],day),allow_nan=False))
+          from research_energy_pro.cloud_runner import KST, coverage_report, analysis_publication
+          eligible,deferred=analysis_publication(datetime.now(KST))
+          day=max((d for d in eligible if d>'20261130'),default='20261127')
+          r=coverage_report(os.environ['NOVA_VOLUME_RESEARCH_DSN'],day)
+          print(json.dumps(dict(r,not_yet_published_days=deferred,analysis_cutoff=day),allow_nan=False))
           PY
       - name: Manual read-only historical verification
         if: github.event_name == 'workflow_dispatch' && inputs.mode == 'verify'
