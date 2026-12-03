@@ -58,8 +58,8 @@ def summarize(selected,days,bars,fee,period_days):
             adverse_per_slot_pct=100*m["adverse_conservative"]/slots if slots else None)
     return result
 
-def run(dsn):
-    raw,ix,days=load(dsn)
+def run(dsn, *, snapshot=None):
+    raw,ix,days=load(dsn) if snapshot is None else snapshot
     top,eligible=top_pools(raw,ix,days)
     original=selections(top,days)
     parity=dict(raw_rows=len(raw),sessions=len(days),eligible=eligible,top300=len(top))
