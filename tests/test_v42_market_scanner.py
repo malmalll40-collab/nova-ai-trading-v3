@@ -159,6 +159,7 @@ def test_server_scan_job_and_status_cache_mocked(monkeypatch):
     c=TestClient(server.app);server.RATE.clear()
     monkeypatch.delenv('NOVA_ACCESS_TOKEN',raising=False)
     monkeypatch.setenv('KRX_API_KEY','K'*20)
+    monkeypatch.setattr(server.rec_fresh,'targets',lambda now=None:{'calendar_verified':True,'completed':'20261109','krx':'20261109','fsc':'20261109'})
     def fake_run(**kwargs):
         kwargs['progress']({'phase':'deep','done':1,'total':2,'message':'검사 중'})
         return {'data_date':'20261109','total_market_rows':2,'recommended_count':0,
