@@ -59,6 +59,8 @@ class LocalTelemetry:
 
     @contextmanager
     def physical(self,*,retry=False,token=False):
+        from adaptive_scan import before_scan_transport
+        before_scan_transport()
         with self._shared_slot('foreground') as start:
             with self._lock:
                 self._physical_active+=1;self._total+=1
