@@ -4,7 +4,7 @@ test('read-only status deadline aborts and releases timer',()=>{
  const original=fs.readFileSync('static/recommendations.js','utf8');
  const source=original.replace('window.NOVAScanner={onViewChange,load:fetchState};','window.NOVAScanner={statusDeadline};');
  let fire,cleared=false;
- const ctx={window:{addEventListener(){}},document:{readyState:'loading'},AbortController,setTimeout:(fn,ms)=>{assert.equal(ms,15000);fire=fn;return 7;},clearTimeout:id=>{assert.equal(id,7);cleared=true;}};
+ const ctx={window:{addEventListener(){}},document:{readyState:'loading'},AbortController,setTimeout:(fn,ms)=>{assert.equal(ms,25000);fire=fn;return 7;},clearTimeout:id=>{assert.equal(id,7);cleared=true;}};
  vm.runInNewContext(source,ctx);
  const d=ctx.window.NOVAScanner.statusDeadline();
  assert.equal(d.signal.aborted,false);fire();assert.equal(d.signal.aborted,true);d.close();assert.equal(cleared,true);
