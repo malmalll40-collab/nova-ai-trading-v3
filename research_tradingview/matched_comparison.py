@@ -62,8 +62,8 @@ def summary(selected,days,bars,fee,period_days):
             net_per_available_slot_unknown_zero_pct=sum(r["net_pct"] for r in known)/(2*len(period_days)) if period_days else None)
     return result
 
-def run(dsn):
-    raw,ix,days=load(dsn)
+def run(dsn, *, snapshot=None):
+    raw,ix,days=load(dsn) if snapshot is None else snapshot
     top,eligible=top_pools(raw,ix,days)
     original=selections(top,days)
     parity=dict(raw_rows=len(raw),sessions=len(days),eligible=eligible,top300=len(top))
