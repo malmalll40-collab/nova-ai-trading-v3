@@ -1,40 +1,32 @@
-"""Historical collection, 20:00 session day through 19:59 next calendar day. No signal or order path."""
+"""Historical collection after next reviewed session publication. No signal or order path."""
 import os
 import json
 import argparse
 from datetime import date, datetime, timedelta, timezone
 
-KST = timezone(timedelta(hours=9))
+from krx_publication import KST, local, latest_published, FIRST_REQUEST, SECOND_REQUEST
 COOLDOWN = timedelta(hours=2)
 MAX_ATTEMPTS = 2
 ONE_OFF_DAY = "2026-12-02"
 
-def one_off_allowed(now,day):
-    now=now.astimezone(KST)
-    return day==ONE_OFF_DAY and now.date().isoformat()==day and (now.hour,now.minute)>=(20,15)
-
 def session(now, days):
-    if now.tzinfo is None:
-        raise ValueError("timezone required")
-    if not isinstance(days,list) or not days or days != sorted(set(days)):
+    now=local(now)
+    ds=[date.fromisoformat(d) for d in days]
+    if not ds or [d.isoformat() for d in ds]!=days or ds!=sorted(set(ds)) or any(d.weekday()>=5 for d in ds):
         raise ValueError("invalid reviewed calendar")
-    if any(date.fromisoformat(d).isoformat()!=d or date.fromisoformat(d).weekday()>=5 for d in days):
-        raise ValueError("invalid session")
-    now=now.astimezone(KST)
-    if now.hour>=20:
-        day=now.date()
-    else:
-        day=now.date()-timedelta(days=1)
-    iso=day.isoformat()
-    return iso if iso in days and iso> "2026-11-25" else None
+    if now.date() not in ds or now.time()<FIRST_REQUEST:return None
+    day=latest_published(now,ds)
+    return day.isoformat() if day and day.isoformat()>"2026-11-25" else None
+
+def one_off_allowed(now,day):
+    # Retired pre-publication exception. No old push can dispatch.
+    return False
 
 def scheduled_slot(now,schedule):
-    now=now.astimezone(KST)
-    # Legacy delayed pre-publication schedules are intentionally rejected.
-    if schedule=="15 11 * * 1-5":
-        return now.weekday()<5 and (now.hour,now.minute)>=(20,15)
-    if schedule=="15 23 * * 1-5":
-        return 1<=now.weekday()<=5 and (8,15)<=(now.hour,now.minute)<(20,0)
+    now=local(now)
+    if now.weekday()>=5:return False
+    if schedule=="15 23 * * 0-4":return FIRST_REQUEST<=now.time()<SECOND_REQUEST
+    if schedule=="15 2 * * 1-5":return now.time()>=SECOND_REQUEST
     return False
 
 def retry_number(rows,now):
@@ -113,7 +105,7 @@ def main():
         result=dict(status="BLOCKED_OR_UNCERTAIN",error_type=type(exc).__name__)
     result.update(orders_enabled=False,prospective_activation=False)
     print(json.dumps(result))
-    if result["status"] not in ("HISTORICAL_STAGE_COMMIT_READBACK_OK","EXISTING_SNAPSHOT_READBACK_OK"):
+    if result["status"] not in ("HISTORICAL_STAGE_COMMIT_READBACK_OK","EXISTING_SNAPSHOT_READBACK_OK","OUTSIDE_WINDOW_OR_SESSION","SCHEDULE_SLOT_EXPIRED"):
         raise SystemExit(1)
 
 def execute(env):
@@ -149,16 +141,13 @@ def execute(env):
     return dict(day=day,**result)
 
 def self_test():
-    days=["2026-12-01","2026-12-02","2026-12-04","2026-12-07"]
-    cases=[
-        (1,19,59,None),(1,20,0,"2026-12-01"),(1,23,59,"2026-12-01"),
-        (2,0,0,"2026-12-01"),(2,7,59,"2026-12-01"),(2,8,0,"2026-12-01"),(2,19,59,"2026-12-01"),
-        (2,20,0,"2026-12-02"),(4,20,0,"2026-12-04"),
-        (5,7,59,"2026-12-04"),(5,19,59,"2026-12-04"),(5,20,0,None),(7,7,0,None),(7,20,0,"2026-12-07")]
+    days=["2026-12-01","2026-12-02","2026-12-03","2026-12-04","2026-12-07"]
+    cases=[(1,20,0,None),(2,7,59,None),(2,8,14,None),(2,8,15,"2026-12-01"),
+           (2,23,0,"2026-12-01"),(4,8,15,"2026-12-03"),(5,12,0,None),(7,8,15,"2026-12-04")]
     for d,h,m,want in cases:
         assert session(datetime(2026,12,d,h,m,tzinfo=KST),days)==want
-    assert session(datetime(2026,12,1,11,tzinfo=timezone.utc),days)=="2026-12-01"
-    now=datetime(2026,12,2,1,tzinfo=KST)
+    assert session(datetime(2026,12,6,23,15,tzinfo=timezone.utc),days)=="2026-12-04"
+    now=datetime(2026,12,2,11,tzinfo=KST)
     old=now-COOLDOWN
     for rows,want in [
         ([],1), ([(1,"PUBLICATION_PENDING",old)],2),
@@ -167,15 +156,11 @@ def self_test():
         ([(1,"COMMITTED",old)],None), ([(1,"PUBLICATION_PENDING",old),(2,"PUBLICATION_PENDING",old)],None),
         ([(2,"PUBLICATION_PENDING",old)],None), ([(1,"PUBLICATION_PENDING",None)],None)]:
         assert retry_number(rows,now)==want
-    assert scheduled_slot(datetime(2026,12,2,18,7,tzinfo=KST),"15 23 * * 1-5")
-    assert not scheduled_slot(datetime(2026,12,2,18,7,tzinfo=KST),"15 21 * * 1-5")
-    assert not scheduled_slot(datetime(2026,12,2,20,0,tzinfo=KST),"15 23 * * 1-5")
-    assert not scheduled_slot(datetime(2026,12,2,8,14,tzinfo=KST),"15 23 * * 1-5")
-    assert not scheduled_slot(datetime(2026,12,6,9,0,tzinfo=KST),"15 23 * * 1-5")
-    assert one_off_allowed(datetime(2026,12,2,20,15,tzinfo=KST),ONE_OFF_DAY)
-    assert not one_off_allowed(datetime(2026,12,2,20,14,tzinfo=KST),ONE_OFF_DAY)
-    assert not one_off_allowed(datetime(2026,12,3,0,0,tzinfo=KST),ONE_OFF_DAY)
-    assert not one_off_allowed(datetime(2026,12,3,20,15,tzinfo=KST),"2026-12-03")
+    assert scheduled_slot(datetime(2026,12,2,8,15,tzinfo=KST),"15 23 * * 0-4")
+    assert not scheduled_slot(datetime(2026,12,2,11,15,tzinfo=KST),"15 23 * * 0-4")
+    assert scheduled_slot(datetime(2026,12,2,11,15,tzinfo=KST),"15 2 * * 1-5")
+    assert not scheduled_slot(datetime(2026,12,2,8,14,tzinfo=KST),"15 23 * * 0-4")
+    assert not one_off_allowed(datetime(2026,12,2,20,15,tzinfo=KST),ONE_OFF_DAY)
     assert execute({})["status"]=="DISABLED"
     print("Synthetic time-window, delayed schedule, retry and activation cases passed; no remote IO")
 

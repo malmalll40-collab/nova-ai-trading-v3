@@ -16,6 +16,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from forward_shadow import collector as c
 from krx_calendar_verified import get_krx_calendar
+from krx_publication import split_sessions,request_slot,local
 
 KST=ZoneInfo('Asia/Seoul')
 BASE=date(2026,11,25)
@@ -48,10 +49,15 @@ def expected_days(end):
 def gaps(expected,saved):
     return [d for d in expected if d not in saved]
 
+def publication_scope(now):
+    now=local(now)
+    sessions=[date.fromisoformat(d) for d in expected_days(now.date())]
+    eligible,deferred=split_sessions(now,sessions)
+    return sessions,[d.strftime('%Y%m%d') for d in eligible],[d.strftime('%Y%m%d') for d in deferred]
+
 def slot(now):
-    now=now.astimezone(KST)
-    if now.time()<walltime(19):return None
-    return now.date().isoformat()+('-late' if now.time()>=walltime(22) else '-early')
+    sessions,_,_=publication_scope(now)
+    return request_slot(now,sessions)
 
 def resume_slot(stamp, previous, identity, retry_used=False):
     # Continue clean partials. A finished provider-read failure can receive one
@@ -99,19 +105,19 @@ def setup(cur):
          started_at timestamptz NOT NULL DEFAULT now(), finished_at timestamptz,
          status text NOT NULL, summary jsonb)""")
 
-def status(cur,days):
+def status(cur,days,deferred=()):
     cur.execute(f'SELECT day,stock_rows,summary FROM {NS}.daily ORDER BY day')
     rows=cur.fetchall()
-    saved={d:m for d,n,m in rows}
+    saved={d:m for d,n,m in rows if d in days}
     missing=gaps(days,saved)
-    unexpected=sorted(set(saved)-set(days))
+    unexpected=sorted({d for d,n,m in rows}-set(days)-set(deferred))
     for d,n,m in rows:
         if m.get('day')!=d or set(m.get('market_counts',{}))!={'KOSPI','KOSDAQ'} or sum(m['market_counts'].values())!=n:
             raise ValueError('SAVED_METADATA')
     return {'base_through':BASE.isoformat(),'expected_sessions':len(days),
-        'stored_sessions':len(saved),'added_stock_rows':sum(n for _,n,_ in rows),
+        'stored_sessions':len(saved),'added_stock_rows':sum(n for d,n,_ in rows if d in saved),
         'latest_day':max(saved,default=BASE.strftime('%Y%m%d')),
-        'missing_days':missing,'unexpected_days':unexpected,
+        'missing_days':missing,'unexpected_days':unexpected,'not_yet_published_days':list(deferred),
         'calendar_basis':'XKRX; not independently verified',
         'training_ready':False,'orders_enabled':False},saved
 
@@ -122,10 +128,10 @@ def budget(cur,extra):
     if cur.fetchone()[0]+extra+HEADROOM>GUARD:raise ValueError('STORAGE_GUARD')
 
 def run(dsn,key,identity,now,admit):
-    stamp=slot(now)
-    if not stamp:return {'state':'OUTSIDE_WINDOW','orders_enabled':False}
+    sessions,days,deferred=publication_scope(now)
+    stamp=request_slot(now,sessions)
+    if not stamp:return {'state':'OUTSIDE_WINDOW','not_yet_published_days':deferred,'orders_enabled':False}
     if not dsn or not key:raise ValueError('CONFIGURATION_MISSING')
-    days=expected_days(now.astimezone(KST).date())
     with tx(dsn) as cur:
         setup(cur)
         cur.execute('SELECT pg_advisory_xact_lock(%s)',(RUN_LOCK,))
@@ -138,7 +144,7 @@ def run(dsn,key,identity,now,admit):
         if cur.rowcount!=1:return {'state':'ALREADY_ATTEMPTED','orders_enabled':False}
     added=[];error=None;provider_failure=None;active_day=None;active_service=None;deadline=time.monotonic()+RUN_BUDGET_SECONDS
     try:
-        with tx(dsn) as cur:before,saved=status(cur,days)
+        with tx(dsn) as cur:before,saved=status(cur,days,deferred)
         if before['unexpected_days']:raise ValueError('CALENDAR_CONFLICT')
         with requests.Session() as session:
             for day in before['missing_days']:
@@ -176,7 +182,7 @@ def run(dsn,key,identity,now,admit):
         allowed={'CALENDAR_CONFLICT','ADMISSION_BLOCKED','ARCHIVE_BUSY','STORAGE_GUARD','PROVIDER_RESPONSE_UNAVAILABLE','IMMUTABLE_DAY_CONFLICT'}
         error=str(exc) if isinstance(exc,ValueError) and str(exc) in allowed else 'VALIDATION_OR_STORAGE_FAILED'
     with tx(dsn) as cur:
-        report,_=status(cur,days)
+        report,_=status(cur,days,deferred)
         state='PARTIAL' if report['missing_days'] else 'COMPLETE'
         if error:state='FAILED'
         report.update(state=state,added_days=added,error=error,provider_failure=provider_failure)
@@ -216,10 +222,10 @@ def read_status(request:Request):
     auth(request)
     try:
         now=datetime.now(KST)
-        end=now.date() if now.time()>=walltime(19) else now.date()-timedelta(days=1)
+        _,days,deferred=publication_scope(now)
         with tx(os.getenv('DATABASE_URL','').strip()) as cur:
             setup(cur)
-            report,_=status(cur,expected_days(end))
+            report,_=status(cur,days,deferred)
             cur.execute(f'SELECT status,started_at,finished_at,summary FROM {NS}.run ORDER BY started_at DESC LIMIT 1')
             last=cur.fetchone()
         report['last_run']=None if last is None else {'status':last[0],'started_at':last[1].isoformat(),'finished_at':last[2].isoformat() if last[2] else None,

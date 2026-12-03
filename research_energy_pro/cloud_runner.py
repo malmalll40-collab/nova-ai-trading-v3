@@ -6,6 +6,7 @@ import pandas as pd
 from research_krx_archive import manifest, chunk, MANIFEST_SHA, SOURCE, TOTAL
 from research_energy_pro.feature_bridge import FIELDS, build
 from research_energy_pro.selector import select, draft_receipt, canonical
+from krx_publication import split_sessions, local
 KST=timezone(timedelta(hours=9))
 SEED='65f04eed245d764cde4cbf8ac42e1a6b775ee6895dffdc80f873b459f0b1af81'
 CAL='e30ea541f099591aefa24f9116af2a2e58fb92aa4753498a10b05abf60250056'
@@ -71,11 +72,58 @@ def verify_snapshot(day,h,s,i):
     if {r['market'] for r in stocks}!={'KOSPI','KOSDAQ'} or len(indices)!=2 or {r['market'] for r in indices}!={'KOSPI','KOSDAQ'}:raise ValueError('market completeness')
     if sha(canonical({'stocks':stocks,'indices':indices}).encode())!=h or day in HIST and HIST[day]!=h:raise ValueError('snapshot hash')
     return stocks,indices
+class StageCoverageError(ValueError):
+    def __init__(self, report):
+        super().__init__('missing stage coverage')
+        self.report=report
+
+def coverage(days, observed):
+    required=[d for d in days if d>'20261125']
+    if required!=sorted(set(required)) or len(observed)!=len(set(observed)) or not set(observed)<=set(required):
+        raise ValueError('coverage identity')
+    missing=[d for d in required if d not in observed]
+    return dict(status='BLOCKED_MISSING_STAGE' if missing else 'STAGE_METADATA_PRESENT',
+                required_sessions=len(required),present_sessions=len(observed),
+                missing_stage_sessions=missing,metadata_only=True,
+                inventory_verified=False,prospective_receipt=False,orders_enabled=False)
+
+def coverage_in_transaction(c,days):
+    required=[date.fromisoformat(d) for d in days if d>'20261125']
+    found=c.execute('SELECT day FROM nova_volume_stage.snapshot WHERE day=ANY(%s::date[]) ORDER BY day',(required,)).fetchall()
+    return coverage(days,[r[0].strftime('%Y%m%d') for r in found])
+
+def analysis_publication(now):
+    eligible,deferred=split_sessions(now,[date.fromisoformat(d) for d in EXPECTED])
+    return [d.strftime('%Y%m%d') for d in eligible],[d.strftime('%Y%m%d') for d in deferred]
+
+def publication_guard(day,now):
+    if day=='20261127':return
+    eligible,deferred=analysis_publication(now)
+    if day not in eligible:
+        raise StageCoverageError(dict(status='NOT_YET_PUBLISHED' if day in deferred else 'NOT_PUBLICATION_ELIGIBLE',
+            day=day, latest_published_day=eligible[-1] if eligible else '20261127',
+            not_yet_published_days=deferred, missing_stage_sessions=[],metadata_only=True,
+            prospective_receipt=False,orders_enabled=False))
+
+def coverage_report(dsn,day):
+    if day!='20261127' and (day not in EXPECTED or day<='20261130' or date.fromisoformat(day)>=datetime.now(KST).date()):
+        raise ValueError('completed configured session required')
+    check_files()
+    publication_guard(day,datetime.now(KST))
+    with conn(dsn,'nova_research') as c:
+        identity(c,'nova_research')
+        seed=bytes(c.execute("SELECT body FROM nova_energy_pro_draft.private_seed WHERE id='index_20261125'").fetchone()[0])
+        _,days=checked_calendar(seed,day)
+        return dict(day=day,**coverage_in_transaction(c,days))
+
 def source(dsn,day):
+    publication_guard(day,datetime.now(KST))
     with conn(dsn,'nova_research') as c:
         identity(c,'nova_research')
         seed=bytes(c.execute("SELECT body FROM nova_energy_pro_draft.private_seed WHERE id='index_20261125'").fetchone()[0])
         idx,days=checked_calendar(seed,day)
+        preflight=coverage_in_transaction(c,days)
+        if preflight['missing_stage_sessions']:raise StageCoverageError(dict(day=day,**preflight))
         stocks=[];indices=[];proof=[]
         for d in days:
             if d<='20261125':continue
@@ -127,6 +175,19 @@ def test():
     else:raise AssertionError('invalid seed accepted')
     d=draft_receipt('20261201',[],'a'*64)
     assert d['prospective_receipt'] is False and d['external_timestamp_verified'] is False
+    r=coverage(['20261125','20261126','20261127','20261130','20261201','20261202','20261203','20261204'],['20261126','20261127','20261130','20261201','20261202','20261204'])
+    assert r['missing_stage_sessions']==['20261203'] and r['status']=='BLOCKED_MISSING_STAGE'
+    assert coverage(['20261126'],['20261126'])['status']=='STAGE_METADATA_PRESENT'
+    assert not r['prospective_receipt'] and not r['inventory_verified']
+    try:coverage(['20261126'],['20261127'])
+    except ValueError:pass
+    else:raise AssertionError('unexpected metadata accepted')
+    eligible,deferred=analysis_publication(datetime(2026,12,4,7,59,tzinfo=KST))
+    assert eligible[-1]=='20261202' and deferred==['20261203']
+    try:publication_guard('20261203',datetime(2026,12,4,7,59,tzinfo=KST))
+    except StageCoverageError as e:assert e.report['status']=='NOT_YET_PUBLISHED' and not e.report['missing_stage_sessions']
+    else:raise AssertionError('unreleased analysis allowed')
+    publication_guard('20261203',datetime(2026,12,4,8,0,tzinfo=KST))
     print('SYNTHETIC_GUARDS_OK')
 def main():
     p=argparse.ArgumentParser();p.add_argument('--test',action='store_true');p.add_argument('--verify',action='store_true');a=p.parse_args()
@@ -143,5 +204,6 @@ def main():
             d=draft_receipt(day,rows,h)
             append(dsn,day,d)
             print('UNANCHORED_DRAFT_READBACK_OK; day='+day)
+    except StageCoverageError as e:print(json.dumps(e.report));raise SystemExit(1) from None
     except Exception as e:print('BLOCKED:',type(e).__name__);raise SystemExit(1) from None
 if __name__=='__main__':main()

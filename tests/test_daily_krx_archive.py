@@ -9,9 +9,16 @@ def test_gap_order_and_dedup():
 
 def test_kst_slots_and_before_close():
     z=ZoneInfo('Asia/Seoul')
-    assert a.slot(datetime(2026,12,3,15,30,tzinfo=z)) is None
-    assert a.slot(datetime(2026,12,3,19,10,tzinfo=z))=='2026-12-03-early'
-    assert a.slot(datetime(2026,12,3,22,10,tzinfo=z))=='2026-12-03-late'
+    assert a.slot(datetime(2026,12,4,8,14,tzinfo=z)) is None
+    assert a.slot(datetime(2026,12,4,8,15,tzinfo=z))=='2026-12-04-published-early'
+    assert a.slot(datetime(2026,12,4,11,15,tzinfo=z))=='2026-12-04-published-late'
+    assert a.slot(datetime(2026,12,5,12,tzinfo=z)) is None
+    _,eligible,deferred=a.publication_scope(datetime(2026,12,4,7,59,tzinfo=z))
+    assert eligible[-1]=='20261202' and deferred==['20261203']
+    _,eligible,deferred=a.publication_scope(datetime(2026,12,4,8,0,tzinfo=z))
+    assert eligible[-1]=='20261203' and not deferred
+    from krx_publication import self_test
+    self_test()
 
 def test_calendar_catches_missing_sessions():
     from datetime import date

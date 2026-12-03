@@ -6,6 +6,7 @@ from datetime import datetime,date,timedelta
 import json,os,time
 import requests
 from research_energy_pro.collection_window import KST,session,run
+from krx_publication import latest_published, local
 from research_v30.forward_krx_daily import BASE,MARKETS,PublicationPending
 from research_v30.volume_daily_stage import collect,verify
 
@@ -16,11 +17,11 @@ READY=("EXISTING_SNAPSHOT_READBACK_OK","HISTORICAL_STAGE_COMMIT_READBACK_OK")
 ENDPOINTS={x for stock,index,_ in MARKETS.values() for x in (stock,index)}
 
 def target(now):
-    local=now.astimezone(KST)
-    if not date(2026,11,30)<=local.date()<=date(2026,12,31):
+    stamp=local(now)
+    if not date(2026,11,30)<=stamp.date()<=date(2026,12,31):
         return None
-    cutoff=local.date() if local.hour>=20 else local.date()-timedelta(days=1)
-    return max((d for d in DAYS if d<=cutoff.isoformat()),default=None)
+    day=latest_published(stamp,[date.fromisoformat(d) for d in DAYS])
+    return day.isoformat() if day else None
 
 def enabled(env=None):
     env=os.environ if env is None else env
