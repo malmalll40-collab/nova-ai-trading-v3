@@ -18,9 +18,13 @@
   }
   let auth=null,ready=false,tokenShown=false,guideShown=false,manual=false;
   function tokenLabels(){
-    const connected=auth?.authenticated===true&&!manual;
-    $('onboardTokenSettings').textContent=connected?'로그인 완료 · 다음 안내':'서버 접근 토큰 설정하기';
-    $('onboardTokenLater').textContent=connected?'나중에 보기':'나중에 설정하기';
+    const connected=auth?.authenticated===true&&auth?.token_required===true;
+    const intro=$('onboardTokenIntro');
+    intro.textContent=connected?'현재 로그인 상태입니다. 바로 NOVA를 이용하거나 서버 접근 토큰 설정을 확인할 수 있습니다.':'실제 주식 분석 서비스를 이용하려면 서버 접근 토큰을 등록해 주세요.';
+    $('onboardTokenSteps').hidden=connected;
+    $('onboardTokenOpenSettings').hidden=!connected;
+    $('onboardTokenSettings').textContent=connected?(finished||guideShown||manual?'NOVA 이용하기':'로그인 완료 · 다음 안내'):'서버 접근 토큰 설정하기';
+    $('onboardTokenLater').textContent=connected?'닫기':'나중에 설정하기';
     $('onboardTokenStatus').textContent=connected?'이미 로그인되어 있습니다. 토큰을 다시 입력할 필요가 없습니다.':'';
     $('onboardTokenStatus').hidden=!connected;
   }
@@ -66,12 +70,16 @@
     $('onboardTokenClose').onclick=skipToken;
     $('onboardTokenLater').onclick=skipToken;
     $('onboardTokenDay').onchange=()=>setTokenHidden($('onboardTokenDay').checked);
-    $('onboardTokenSettings').onclick=()=>{
-      if(auth?.authenticated&&!manual){skipToken();return;}
+    function openSettings(){
       close('onboardToken');tokenShown=true;manual=false;
       const settings=$('settingsDialog');
       if(settings&&!settings.open){settings.showModal();$('tokenInput')?.focus();}
+    }
+    $('onboardTokenSettings').onclick=()=>{
+      if(auth?.authenticated&&auth?.token_required){skipToken();return;}
+      openSettings();
     };
+    $('onboardTokenOpenSettings').onclick=openSettings;
     $('onboardGuideClose').onclick=()=>finishGuide(false);
     $('onboardGuideStart').onclick=()=>finishGuide(true);
     $('onboardGuideDetails').onclick=()=>{finishGuide(true);window.NOVAConnect?.openGuide?.();};
