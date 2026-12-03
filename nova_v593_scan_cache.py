@@ -81,4 +81,4 @@ class VerifiedScanCache:
             market.daily_integrity['scan_cache']={'state':'BYPASS','age_seconds':None}
         return market
 
-CACHE=VerifiedScanCache()
+CACHE=VerifiedScanCache(ttl=900)  # prior-day verified inputs only; same date/phase and account
