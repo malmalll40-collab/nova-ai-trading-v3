@@ -42,7 +42,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          endpoint='https://nova-ai-trading-v3-mobile.onrender.com/api/research/daily-archive/scheduled-v2'
+          endpoint='https://nova-ai-trading-v3-mobile.onrender.com/api/research/daily-archive/scheduled-v3'
           # A main-branch workflow change triggers catch-up after the new server is live.
           # The versioned POST-only route returns 405 to GET, unlike the old deployment.
           ready=false
