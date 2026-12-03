@@ -138,8 +138,16 @@ def self_test():
         else:raise AssertionError("late or backdated record")
     ds=EXPECTED[EXPECTED.index(p["feature_day"]):EXPECTED.index(p["decision_day"])+H+1]
     bars={(d,"000001"):dict(open=100,high=110,low=99,close=105,delta=0,shares=1000,volume=100) for d in ds}
-    bars[(p["decision_day"],"000001")]["open"]=80
-    assert observed_outcome(p,"000001",ds,bars,60)["net_pct"]<5
+    # Make the already-passed decision-day open very different, but keep
+    # the synthetic bar internally valid. It must not become the entry.
+    b=bars[(p["decision_day"],"000001")]
+    b.update(open=80,low=79)
+    got=observed_outcome(p,"000001",ds,bars,60)
+    expected=100*(105/100*(1-.006)/(1+.006)-1)
+    assert got["state"]=="KNOWN" and abs(got["net_pct"]-expected)<1e-9
+    b["low"]=99
+    assert observed_outcome(p,"000001",ds,bars,60)["state"]=="UNKNOWN"
+    b["low"]=79
     assert observed_outcome(p,"000001",ds[:-1],bars,60)["state"]=="PENDING"
     bars.pop((p["feature_day"],"000001"))
     assert observed_outcome(p,"000001",ds,bars,60)["state"]=="UNKNOWN"
