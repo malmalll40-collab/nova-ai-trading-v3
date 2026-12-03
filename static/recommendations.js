@@ -4,7 +4,6 @@
   const $ = id=>document.getElementById(id);
   const preview=Boolean(window.NOVA_PREVIEW_DATA);
   let timer=null, busy=false, submitting=false, retryAt=0,lastPoll=0,reconnecting=false,revision=0,pollAgain=false,mutating=false;
-  const autoAttempt={full:null,pattern:null};
   const POLL_MS=8000, STATUS_TIMEOUT_MS=25000;
   function statusDeadline(){
     const controller=new AbortController();
@@ -84,7 +83,7 @@
       target.replaceChildren();
       if(res.scan_profile!=='pattern')nums.hidden=true;
       const warning=document.createElement('p');warning.className='recommend-empty';
-      warning.textContent=freshnessText(res.freshness_guard,res.research_freshness)+' · 신규 매수 보류. 아래는 이전 거래일 기준 참고 결과이며 현재 매수 추천이 아닙니다. 최신 자료 확보 후 다시 계산합니다.';
+      warning.textContent=freshnessText(res.freshness_guard,res.research_freshness)+' · 신규 매수 보류. 아래는 이전 거래일 기준 참고 결과이며 현재 매수 추천이 아닙니다. 최신 자료 확보 후 검색 버튼을 눌러 다시 계산할 수 있습니다.';
       target.append(warning);renderHistorical(target,res);return;
     }
     if(res.scan_profile==='pattern'){
@@ -225,7 +224,8 @@
     const elapsed=Number.isFinite(d.result?.elapsed_seconds)?' · '+d.result.elapsed_seconds+'초':'';
     const msg=({queued:'독립 검색 대기 · 앞선 검색 완료 후 자동 시작',cancelling:'취소 처리 중',cancelled:'검색 취소 완료 · 미완료 결과 제외',finalizing:'최종 결과 저장 중',failed:d.error?.message||'검색 실패',complete:'검색 완료'+elapsed+syncMessage(d.result?.research_sync),idle:'검색 대기'})[d.status]||d.progress?.message||'검색 중';
     const fresh=freshnessText(d.freshness_guard,d.research_freshness);
-    const wait=(fresh?' · '+fresh:'')+(lost?' · 이전 검색의 완료 여부 미확인(서버 재시작 또는 작업 변경). 필요하면 다시 검색하세요.':'')+(other&&!active?' · 다른 검색 실행 중에도 독립 요청 가능':'');
+    const manualRefresh=d.status==='complete'&&d.freshness_guard?.refresh_due?' · 최신 자료 확인은 검색 버튼으로 직접 실행하세요.':'';
+    const wait=manualRefresh+(fresh?' · '+fresh:'')+(lost?' · 이전 검색의 완료 여부 미확인(서버 재시작 또는 작업 변경). 필요하면 다시 검색하세요.':'')+(other&&!active?' · 다른 검색 실행 중에도 독립 요청 가능':'');
     setSearchState(active?'running':d.status==='complete'?'complete':d.status==='failed'?'failed':d.status==='cancelled'?'cancelled':'idle',{profile:p,message:msg+wait,progress:d.progress,interrupted:lost});
     if(p==='full'){status(msg+wait,lost);}
     else if($('patternStatus'))$('patternStatus').textContent=(active&&d.status==='running'?'검색 진행 중 · '+msg:msg)+wait;
@@ -241,23 +241,6 @@
       if(d.status==='complete'&&!matches)$(pre+'Status').textContent='이전 검색 조건과 다릅니다. 새 검색을 실행하세요.'+wait;
     }
   }
-  function nextRefresh(p,d){
-    if(!viewOpen()||!['complete','failed'].includes(d.status)||!d.job_id)return null;
-    const o=options(p), f=d.freshness_guard||{}, archive=d.research_freshness||{};
-    if(o.market!==d.market||o.depth!==d.depth)return null;
-    const source=o.source==='auto'?d.auto_source:o.source;
-    if(!source||source==='krx'&&!d.krx_configured||source==='fsc'&&!d.fsc_configured)return null;
-    if(o.source!=='auto'&&source!==d.source)return null;
-    const target=f.latest_completed_day;
-    if(!target||f.expected_by_source?.[source]!==target)return null;
-    const changed=source!==d.source||Boolean(f.refresh_due)||(d.status==='failed'&&archive.latest_day===target);
-    if(!changed)return null;
-    // One refresh per target/source/settings/archive revision per browser tab.
-    const key=[target,source,o.market,o.depth,archive.latest_day||'unknown'].join(':');
-    try{if(sessionStorage.getItem('nova-scan-refresh-'+p)===key)return null;}catch{}
-    if(autoAttempt[p]===key)return null;
-    return key;
-  }
   async function fetchState(){
     if(preview){for(const p of ['full','pattern']){const b=$(prefix(p)+'Scan');if(b)b.disabled=true;const s=$(prefix(p)+'Status');if(s)s.textContent='체험판에서는 실제 검색을 실행하지 않습니다.';}return;}
     if(Date.now()<retryAt)return;
@@ -265,7 +248,6 @@
     if(busy)return;
     busy=true;const requestRevision=revision;
     const deadline=statusDeadline();lastPoll=Date.now();
-    let refresh=null;
     try{
       const r=await fetch('/api/recommendations/status?profile=all',{headers:headers(),cache:'no-store',signal:deadline.signal});
       if(requestRevision!==revision||mutating){pollAgain=true;return;}
@@ -286,9 +268,6 @@
       retryAt=0;reconnecting=false;
       states.forEach(([p,d])=>applyState(p,{...d,research_freshness:data.research_freshness}));
       startPoll();
-      if(!submitting&&!states.some(([,d])=>activeStates.includes(d.status))){
-        for(const [p] of states){const key=nextRefresh(p,jobs[p]);if(key){refresh=[p,key];break;}}
-      }
     }catch(e){
       if(requestRevision!==revision||mutating){pollAgain=true;return;}
       $('recommendNumbers').hidden=true;
@@ -309,7 +288,6 @@
       reconnecting=!loginRequired;
       if(loginRequired)stopPoll();else startPoll();
     }finally{deadline.close();busy=false;if(pollAgain&&!mutating){pollAgain=false;void fetchState();}}
-    if(refresh&&viewOpen()&&!submitting){const [p,key]=refresh;autoAttempt[p]=key;try{sessionStorage.setItem('nova-scan-refresh-'+p,key);}catch{};await scan(p);}
   }
   async function scan(p='full'){
     if(preview||submitting||mutating||$(prefix(p)+'Scan')?.disabled)return;
