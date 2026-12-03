@@ -96,3 +96,33 @@ def test_stale_exact_date_search_evaluates_both_profiles_as_reference(monkeypatc
         assert ref['pattern']['rows'][0]['symbol']=='005930.KS'
         assert len(ref['strict_rows'])==int(profile=='full')
     assert seen==[('005930.KS',day)]*2
+
+
+def test_archive_status_poll_never_waits_for_database(monkeypatch):
+    import threading
+    started=threading.Event();release=threading.Event();finished=threading.Event()
+    calls=[]
+    def blocked():
+        calls.append(1);started.set()
+        try:
+            assert release.wait(3)
+            return {'state':'CURRENT','latest_day':'20261203','expected_day':'20261203','missing_days':0,'affects_recommendation':False}
+        finally:finished.set()
+    monkeypatch.setattr(f,'_archive_snapshot',None)
+    monkeypatch.setattr(f,'_archive_inflight',False)
+    monkeypatch.setattr(f,'_archive_checked',0.)
+    monkeypatch.setattr(f,'archive_status',blocked)
+    try:
+        first=f.cached_archive_status()
+        assert first['state']=='CHECKING' and first['refresh_pending']
+        assert started.wait(1)
+        for _ in range(5):assert f.cached_archive_status()['refresh_pending']
+        assert calls==[1]
+    finally:
+        release.set()
+        assert finished.wait(2)
+        # Join the exact short-lived worker before monkeypatch teardown.
+        for worker in threading.enumerate():
+            if worker.name=='nova-archive-status-read':worker.join(2)
+    assert f.cached_archive_status()['latest_day']=='20261203'
+    assert not f.cached_archive_status()['refresh_pending']
