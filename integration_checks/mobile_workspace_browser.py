@@ -271,6 +271,15 @@ def connected_chart(page, url, sample):
     page.locator('[data-terminal-period="1d"]').click()
     expect(page.locator('#terminalTicker')).to_contain_text('일봉')
     expect(page.locator('#terminalPrice')).to_contain_text('원')
+    before=list(period_requests)
+    page.locator('#tvCompareOpen').click()
+    expect(page.locator('#tvCompareStatus')).to_have_attribute('data-state','ready',timeout=15000)
+    expect(page.locator('#tvCompareChart canvas').first).to_be_visible()
+    assert_dialog_fits(page,'#tvCompareDialog')
+    assert before==period_requests, 'Compare chart must not request new prices'
+    page.locator('#tvCompareClose').click()
+    expect(page.locator('#tvCompareDialog')).to_be_hidden()
+    expect(page.locator('#terminalPrice')).to_contain_text('원')
     fail_history['value']=True
     page.locator('[data-terminal-period="1w"]').click()
     expect(page.locator('#candleStatus')).to_contain_text('이전 조회 봉 유지 · 최신 확인 실패')
