@@ -6,6 +6,7 @@ import pandas as pd
 from research_krx_archive import manifest, chunk, MANIFEST_SHA, SOURCE, TOTAL
 from research_energy_pro.feature_bridge import FIELDS, build
 from research_energy_pro.selector import select, draft_receipt, canonical
+from krx_publication import split_sessions, local
 KST=timezone(timedelta(hours=9))
 SEED='65f04eed245d764cde4cbf8ac42e1a6b775ee6895dffdc80f873b459f0b1af81'
 CAL='e30ea541f099591aefa24f9116af2a2e58fb92aa4753498a10b05abf60250056'
@@ -91,10 +92,24 @@ def coverage_in_transaction(c,days):
     found=c.execute('SELECT day FROM nova_volume_stage.snapshot WHERE day=ANY(%s::date[]) ORDER BY day',(required,)).fetchall()
     return coverage(days,[r[0].strftime('%Y%m%d') for r in found])
 
+def analysis_publication(now):
+    eligible,deferred=split_sessions(now,[date.fromisoformat(d) for d in EXPECTED])
+    return [d.strftime('%Y%m%d') for d in eligible],[d.strftime('%Y%m%d') for d in deferred]
+
+def publication_guard(day,now):
+    if day=='20261127':return
+    eligible,deferred=analysis_publication(now)
+    if day not in eligible:
+        raise StageCoverageError(dict(status='NOT_YET_PUBLISHED' if day in deferred else 'NOT_PUBLICATION_ELIGIBLE',
+            day=day, latest_published_day=eligible[-1] if eligible else '20261127',
+            not_yet_published_days=deferred, missing_stage_sessions=[],metadata_only=True,
+            prospective_receipt=False,orders_enabled=False))
+
 def coverage_report(dsn,day):
     if day!='20261127' and (day not in EXPECTED or day<='20261130' or date.fromisoformat(day)>=datetime.now(KST).date()):
         raise ValueError('completed configured session required')
     check_files()
+    publication_guard(day,datetime.now(KST))
     with conn(dsn,'nova_research') as c:
         identity(c,'nova_research')
         seed=bytes(c.execute("SELECT body FROM nova_energy_pro_draft.private_seed WHERE id='index_20261125'").fetchone()[0])
@@ -102,6 +117,7 @@ def coverage_report(dsn,day):
         return dict(day=day,**coverage_in_transaction(c,days))
 
 def source(dsn,day):
+    publication_guard(day,datetime.now(KST))
     with conn(dsn,'nova_research') as c:
         identity(c,'nova_research')
         seed=bytes(c.execute("SELECT body FROM nova_energy_pro_draft.private_seed WHERE id='index_20261125'").fetchone()[0])
@@ -166,6 +182,12 @@ def test():
     try:coverage(['20261126'],['20261127'])
     except ValueError:pass
     else:raise AssertionError('unexpected metadata accepted')
+    eligible,deferred=analysis_publication(datetime(2026,12,4,7,59,tzinfo=KST))
+    assert eligible[-1]=='20261202' and deferred==['20261203']
+    try:publication_guard('20261203',datetime(2026,12,4,7,59,tzinfo=KST))
+    except StageCoverageError as e:assert e.report['status']=='NOT_YET_PUBLISHED' and not e.report['missing_stage_sessions']
+    else:raise AssertionError('unreleased analysis allowed')
+    publication_guard('20261203',datetime(2026,12,4,8,0,tzinfo=KST))
     print('SYNTHETIC_GUARDS_OK')
 def main():
     p=argparse.ArgumentParser();p.add_argument('--test',action='store_true');p.add_argument('--verify',action='store_true');a=p.parse_args()
