@@ -90,13 +90,38 @@ def report_in_transaction(cur,conn):
         pass
     return result
 
+EXPLANATION_SHA='a5219532c4c8cb345e17908cade0845b1625fce34508cddd553eff2732195ade'
+
+def checked_explanations(row,pro_rows):
+    if not row:raise ValueError('EXPLANATION_NOT_READY')
+    body,h=row
+    if not isinstance(body,str) or len(body.encode())>262144 or h!=EXPLANATION_SHA or hashlib.sha256(body.encode()).hexdigest()!=h:raise ValueError('EXPLANATION_HASH')
+    p=json.loads(body)
+    if p['id']!='PRO-EXPLANATION-20261127-V1' or p['cutoff']!=CUTOFF or p['kind']!='HISTORICAL_RESEARCH_ONLY' or p['pro_checksum']!=PRO_CHECKSUM or p['horizon']!=5 or p['fee_bps_per_side']!=60 or any(p[k] is not False for k in ('orders_enabled','decision_changed','stock_probability_available','price_verified','independent_holdout')):raise ValueError('EXPLANATION_ID')
+    entries=p['entries']
+    keys={(r['day'],r['symbol']) for r in entries}
+    if len(entries)!=PRO_COUNT or len(keys)!=PRO_COUNT or keys!={(r['day'],r['symbol']) for r in pro_rows}:raise ValueError('EXPLANATION_MEMBERSHIP')
+    # Entire content is pinned to the verified immutable projection hash.
+    if any(r['decision_changed'] is not False or r['stock_probability'] is not None for r in entries):raise ValueError('EXPLANATION_POLICY')
+    return entries
+
 def read_report(dsn):
     # Reuse the connection pattern of the working historical chart endpoint.
     # No startup options (some poolers reject these); timeout set inside transaction.
     from research_krx_archive import tx
     with tx(dsn) as cur:
         cur.execute("SET LOCAL statement_timeout='4s'")
-        return report_in_transaction(cur,cur.connection)
+        result=report_in_transaction(cur,cur.connection)
+        result.update(pro_explanation_status='UNAVAILABLE',pro_explanations=[])
+        if result['pro_status']=='READY':
+            try:
+                with cur.connection.transaction():
+                    cur.execute("SELECT body,sha256 FROM nova_ai_pro_v3.explanation_v1 WHERE id='PRO-EXPLANATION-20261127-V1'")
+                    result['pro_explanations']=checked_explanations(cur.fetchone(),result['pro_rows'])
+                    result['pro_explanation_status']='READY'
+            except Exception:
+                pass
+        return result
 
 def window_signals(cur,symbol,dates):
     result=report_in_transaction(cur,cur.connection)
