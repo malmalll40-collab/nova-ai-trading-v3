@@ -208,3 +208,34 @@ test('timeout or network loss keeps rapid polling until status reconnects',async
   assert.equal(h.el('recommendCancel').disabled,false);
   assert.ok(h.requests.every(x=>x.url.includes('/status')));
 });
+
+test('both loading panels preserve independent confirmed progress during outage',async()=>{
+  const h=harness();
+  h.setResponse('full',{status:'running',fsc_configured:true,job_id:'0123456789abcdef',progress:{phase:'deep',done:11,total:48}});
+  h.setResponse('pattern',{status:'queued',fsc_configured:true,job_id:'abcdef0123456789',progress:{phase:'provider'}});
+  await h.window.NOVAScanner.load();
+  assert.equal(h.el('recommendScanCount').textContent,'11 / 48');
+  assert.equal(h.el('patternScanState').dataset.state,'running');
+  h.setNetworkFailure(true);await h.window.NOVAScanner.load();
+  assert.equal(h.el('recommendScanState').dataset.state,'reconnecting');
+  assert.equal(h.el('patternScanState').dataset.state,'reconnecting');
+  assert.equal(h.el('recommendScanCount').textContent,'11 / 48');
+  assert.equal(h.el('recommendProgressFill').style.width,'23%');
+  assert.equal(h.el('patternScan').disabled,true);
+  h.setResponse('full',{status:'running',fsc_configured:true,job_id:'0123456789abcdef',progress:{phase:'deep',done:12,total:48}});
+  h.setNetworkFailure(false);await h.window.NOVAScanner.load();
+  assert.equal(h.el('recommendScanCount').textContent,'12 / 48');
+  assert.equal(h.el('recommendScanState').dataset.state,'running');
+  assert.equal(h.el('patternScanState').dataset.state,'running');
+  assert.ok(h.requests.every(x=>x.url.includes('/status')));
+});
+test('pattern loading starts immediately and displays real progress',async()=>{
+  const h=harness();
+  h.setResponse('pattern',{status:'running',fsc_configured:true,job_id:'abcdef0123456789',progress:{phase:'deep',done:8,total:24}});
+  const task=h.el('patternScan').onclick();
+  assert.equal(h.el('patternScanState').dataset.state,'starting');
+  await task;
+  assert.equal(h.el('patternScanState').dataset.state,'running');
+  assert.equal(h.el('patternScanCount').textContent,'8 / 24');
+  assert.equal(h.el('patternProgressFill').style.width,'33%');
+});
