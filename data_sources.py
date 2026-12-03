@@ -383,6 +383,37 @@ def kis_ohlc(rows:list[dict],mode:str)->pd.DataFrame:
     return clean_bars(d)
 
 
+def recover_scan_cutoff(api,code,bars,cutoff,now):
+    """One same-endpoint recent query, past dates only. No alternate source.
+    Require exact overlapping adjusted OHLCV and no other new dates; retain
+    original raw later-session evidence and let the regular-minute guard decide.
+    """
+    if not 0<(now.date()-cutoff).days<=6 or not bars.index.is_unique or not bars.index.is_monotonic_increasing:
+        return bars
+    if any(pd.Timestamp(t).date()>now.date() for t in bars.index):
+        return bars
+    try:
+        recent=api.period_bars(code,'1d',now=datetime.combine(cutoff,datetime.min.time(),tzinfo=KST),recent_only=True)
+    except Exception:
+        return bars
+    fields=['Open','High','Low','Close','Volume']
+    try:
+        target=pd.Timestamp(cutoff)
+        if recent.empty or not recent.index.is_unique or not recent.index.is_monotonic_increasing or target not in recent.index or target in bars.index or recent.index[-1]!=target:
+            return bars
+        if set(recent.index)-set(bars.index)!={target}:return bars
+        overlap=recent.index.intersection(bars.index)
+        if len(overlap)<5:return bars
+        a=bars.loc[overlap,fields].to_numpy(dtype=float);b=recent.loc[overlap,fields].to_numpy(dtype=float)
+        if not np.isfinite(a).all() or not np.array_equal(a,b):return bars
+        row=recent.loc[[target],fields]
+        o,h,l,c,v=row.iloc[0].to_numpy(dtype=float)
+        if not np.isfinite([o,h,l,c,v]).all() or not 0<l<=min(o,c)<=max(o,c)<=h or v<=0 or not float(v).is_integer():return bars
+        return pd.concat([bars,row]).sort_index()
+    except (KeyError,TypeError,ValueError,IndexError):
+        return bars
+
+
 def kis_data(ticker:str, mode:str, key:str,secret:str,*,scan_asof:str|None=None)->MarketData:
     normalized=ticker_format(ticker)
     if not re.fullmatch(r'\d{6}\.(KS|KQ)',normalized):
@@ -405,13 +436,15 @@ def kis_data(ticker:str, mode:str, key:str,secret:str,*,scan_asof:str|None=None)
         from daily_settlement_guard import verify_latest_kis_daily
         if scan_asof is not None:
             from scan_freshness import assess_scan_sessions
-            coverage=assess_scan_sessions(bars.index,scan_asof,now=now)
             cutoff=datetime.strptime(scan_asof,'%Y%m%d').date()
+            if pd.Timestamp(cutoff) not in bars.index:
+                bars=recover_scan_cutoff(api,code,bars,cutoff,now)
+            coverage=assess_scan_sessions(bars.index,scan_asof,now=now)
             # Keep raw coverage evidence before truncation; do not let a later unsettled bar veto yesterday.
             bars=bars.loc[[pd.Timestamp(t).date()<=cutoff for t in bars.index]].copy()
             if bars.empty or pd.Timestamp(bars.index[-1]).date()!=cutoff:
                 raise RuntimeError('SCAN_ASOF_BAR_MISSING')
-            bars,integrity=verify_latest_kis_daily(bars,api=api,code=code,symbol=normalized,now=now)
+            bars,integrity=verify_latest_kis_daily(bars,api=api,code=code,symbol=normalized,now=now,scan_fast=True)
             integrity=dict(integrity or {},scan_asof=scan_asof,raw_scan_freshness=coverage)
             if integrity.get('verified') is not True or integrity.get('regular_volume_verified') is not True or integrity.get('latest_date')!=cutoff.isoformat():
                 integrity['signal_hold']=True
