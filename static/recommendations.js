@@ -3,7 +3,7 @@
 (()=>{
   const $ = id=>document.getElementById(id);
   const preview=Boolean(window.NOVA_PREVIEW_DATA);
-  let timer=null, busy=false, submitting=false, retryAt=0,lastPoll=0,reconnecting=false,revision=0,pollAgain=false,mutating=false,submittingProfile=null;
+  let timer=null, busy=false, submitting=false, retryAt=0,lastPoll=0,reconnecting=false,revision=0,pollAgain=false,mutating=false;
   const autoAttempt={full:null,pattern:null};
   const POLL_MS=8000, STATUS_TIMEOUT_MS=25000;
   function statusDeadline(){
@@ -268,6 +268,7 @@
     let refresh=null;
     try{
       const r=await fetch('/api/recommendations/status?profile=all',{headers:headers(),cache:'no-store',signal:deadline.signal});
+      if(requestRevision!==revision||mutating){pollAgain=true;return;}
       if(!r.ok){
         if(r.status===429){
           const seconds=Number(r.headers?.get('Retry-After'));
@@ -312,27 +313,29 @@
   }
   async function scan(p='full'){
     if(preview||submitting||mutating||$(prefix(p)+'Scan')?.disabled)return;
-    submitting=true;mutating=true;revision++;submittingProfile=p;
+    submitting=true;mutating=true;revision++;
     setSearchState('starting',{profile:p,message:'검색 요청을 서버에 전달하고 있습니다.'});
     $(prefix(p)+'Status').textContent='검색 요청 중…';
     for(const q of ['full','pattern'])$(prefix(q)+'Scan').disabled=true;
+    const deadline=statusDeadline();
     try{
-      const r=await fetch('/api/recommendations/run',{method:'POST',headers:{...headers(),'Content-Type':'application/json'},body:JSON.stringify(options(p)),cache:'no-store'});
+      const r=await fetch('/api/recommendations/run',{method:'POST',headers:{...headers(),'Content-Type':'application/json'},body:JSON.stringify(options(p)),cache:'no-store',signal:deadline.signal});
       const d=await r.json();if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:d.detail?.message||'검색 실패');
       clearInterruption(p);remember(p,null);
       applyState(p,d);startPoll();
     }catch(e){$(prefix(p)+'Status').textContent='검색 요청 결과 미확인 · 상태 재확인: '+e.message;reconnecting=true;}
-    finally{submitting=false;mutating=false;submittingProfile=null;revision++;pollAgain=false;if(busy)pollAgain=true;else await fetchState();}
+    finally{deadline.close();submitting=false;mutating=false;revision++;pollAgain=false;if(busy)pollAgain=true;else await fetchState();}
   }
   async function cancel(p){
     const d=jobs[p];if(mutating||!d.job_id||!['queued','running'].includes(d.status))return;
     mutating=true;revision++;
     $(prefix(p)+'Cancel').disabled=true;
+    const deadline=statusDeadline();
     try{
-      const r=await fetch('/api/recommendations/cancel',{method:'POST',headers:{...headers(),'Content-Type':'application/json'},body:JSON.stringify({profile:p,job_id:d.job_id}),cache:'no-store'});
+      const r=await fetch('/api/recommendations/cancel',{method:'POST',headers:{...headers(),'Content-Type':'application/json'},body:JSON.stringify({profile:p,job_id:d.job_id}),cache:'no-store',signal:deadline.signal});
       const v=await r.json();if(!r.ok)throw Error(v.detail||'취소 실패');applyState(p,v);startPoll();
     }catch(e){$(prefix(p)+'Status').textContent=e.message;reconnecting=true;}
-    finally{mutating=false;revision++;pollAgain=false;if(busy)pollAgain=true;else await fetchState();}
+    finally{deadline.close();mutating=false;revision++;pollAgain=false;if(busy)pollAgain=true;else await fetchState();}
   }
   async function diagnose(){
     const btn=$('recommendDiagnose'),out=$('recommendDiagnosis');
