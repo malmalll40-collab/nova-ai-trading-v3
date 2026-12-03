@@ -5,6 +5,7 @@ independent exchange-calendar reconciliation).
 """
 from datetime import datetime, time as walltime
 import os
+import re
 import threading
 import time
 from zoneinfo import ZoneInfo
@@ -58,6 +59,7 @@ def published_sessions(source,now=None,count=10):
 
 def assess(result,source,now=None):
     t=targets(now);actual=(result or {}).get('data_date')
+    if not isinstance(actual,str) or not re.fullmatch(r'\d{8}',actual):actual=None
     target=t['completed'];expected=t.get(source)
     if not t['calendar_verified'] or not expected:state='CALENDAR_UNKNOWN'
     elif actual is None:state='NO_RESULT'
@@ -67,6 +69,7 @@ def assess(result,source,now=None):
     else:state='STALE'
     return {'state':state,'basis_day':actual,'latest_completed_day':target,
             'provider_expected_day':expected,'source':source,
+            'expected_by_source':{k:t[k] for k in ('krx','fsc')},
             'calendar_verified':t['calendar_verified'],
             'allow_current_buy':state=='CURRENT',
             'refresh_due':bool(target and expected==target and actual and actual<target),
