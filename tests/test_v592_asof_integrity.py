@@ -76,3 +76,37 @@ def test_raw_coverage_not_lost_after_cutoff(monkeypatch):
     r=server._payload('005930.KS','스윙','kis',15,asof_date='20261125',scan_profile='full')
     assert r['is_stale'] and r['scan_freshness']['state']=='PROVIDER_BEHIND_SESSIONS'
     assert r['final_actionable_signal'] is None
+
+
+def test_exact_cutoff_recovery_preserves_later_coverage(monkeypatch):
+    calls=broker_fixture(monkeypatch,missing=True)
+    original=ds.KIS
+    class Recovery(original):
+        def period_bars(self,code,period,*,now,recent_only):
+            assert period=='1d' and recent_only and now.date().isoformat()=='2026-11-25'
+            calls.append('retry')
+            idx=pd.bdate_range(end='2026-11-25',periods=15)
+            return pd.DataFrame({'Open':100.,'High':105.,'Low':99.,'Close':102.,'Volume':1000.},index=idx)
+    monkeypatch.setattr(ds,'KIS',Recovery)
+    d=ds.kis_data('005930.KS','스윙','fixture','fixture',scan_asof='20261125')
+    assert d.daily_integrity['verified'] and not d.daily_integrity['signal_hold']
+    assert d.daily_integrity['raw_scan_freshness']['session_gap']==1
+    assert calls==['retry','2026-11-25']
+
+def test_recovery_rejects_changed_adjusted_overlap(monkeypatch):
+    broker_fixture(monkeypatch,missing=True)
+    original=ds.KIS
+    class Conflict(original):
+        def period_bars(self,*a,**kw):
+            idx=pd.bdate_range(end='2026-11-25',periods=15)
+            return pd.DataFrame({'Open':100.,'High':105.,'Low':99.,'Close':101.,'Volume':1000.},index=idx)
+    monkeypatch.setattr(ds,'KIS',Conflict)
+    with pytest.raises(RuntimeError,match='SCAN_ASOF_BAR_MISSING'):
+        ds.kis_data('005930.KS','스윙','fixture','fixture',scan_asof='20261125')
+
+def test_guard_rejection_is_not_missing_native_bar(monkeypatch):
+    m=fixture(monkeypatch)
+    m.daily_integrity={'signal_hold':True,'verified':False,'scan_asof':'20261125','state':'UNVERIFIED'}
+    m.bars=m.bars.loc[[pd.Timestamp(t).date().isoformat()<'2026-11-25' for t in m.bars.index]]
+    with pytest.raises(RuntimeError,match='KIS_DAILY_SETTLEMENT_HOLD'):
+        server._payload('005930.KS','스윙','kis',15,asof_date='20261125',scan_profile='full')
