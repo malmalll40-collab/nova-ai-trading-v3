@@ -6,6 +6,9 @@ on:
       - 'tests/test_daily_krx_archive.py'
       - '.github/workflows/daily-krx-archive.yml'
       - 'server.py'
+  push:
+    branches: [main]
+    paths: ['.github/workflows/daily-krx-archive.yml']
   schedule:
     - cron: '10 10,13 * * *'
   workflow_dispatch:
@@ -33,14 +36,22 @@ jobs:
       contents: read
       id-token: write
     runs-on: ubuntu-latest
-    timeout-minutes: 14
+    timeout-minutes: 20
     steps:
       - name: Wake server, request short-lived identity, collect and verify
         shell: bash
         run: |
           set -euo pipefail
-          endpoint='https://nova-ai-trading-v3-mobile.onrender.com/api/research/daily-archive/scheduled'
-          curl --silent --show-error --fail --max-time 120 'https://nova-ai-trading-v3-mobile.onrender.com/' -o /dev/null
+          endpoint='https://nova-ai-trading-v3-mobile.onrender.com/api/research/daily-archive/scheduled-v2'
+          # A main-branch workflow change triggers catch-up after the new server is live.
+          # The versioned POST-only route returns 405 to GET, unlike the old deployment.
+          ready=false
+          for attempt in $(seq 1 30); do
+            code="$(curl --silent --max-time 20 -o /dev/null -w '%{http_code}' "$endpoint" || true)"
+            if [ "$code" = 405 ]; then ready=true; break; fi
+            sleep 10
+          done
+          if [ "$ready" != true ]; then echo 'Versioned collector endpoint unavailable'; exit 1; fi
           token="$(curl --fail --silent --show-error --max-time 20 \
             -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
             --get --data-urlencode "audience=$endpoint" \
