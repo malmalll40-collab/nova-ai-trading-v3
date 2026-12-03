@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="/static/workspace.css?v=__NOVA_APP_VERSION__">
   <link rel="stylesheet" href="/static/terminal.css?v=__NOVA_APP_VERSION__">
   <title>NOVA | AI Trading Mobile v__NOVA_APP_VERSION__</title>
+  <link rel="stylesheet" href="/static/onboarding.css?v=__NOVA_APP_VERSION__">
 </head>
 <body>
   <!-- Menu icons by Lucide. Licenses: /static/icons/lucide-LICENSE.txt -->
@@ -576,7 +577,7 @@
       <section id="view-guide" class="guide-root panel-view" aria-labelledby="guideTitle" hidden>
         <div class="guide-hero">
           <span class="eyebrow">NOVA QUICK GUIDE · 차트 중심 모바일</span>
-          <h2 id="guideTitle">사용방법</h2>
+          <h2 id="guideTitle">사용방법</h2><div class="guide-shortcuts"><button type="button" id="showTokenGuide">서버 접근 토큰 안내</button><button type="button" id="showQuickGuide">추천 사용방법 팝업</button></div>
           <p>상단 로그인 상태를 확인하고 하단 차트·추천·관심·재무·공시·종목뉴스를 이용하세요. 과거 검증과 AI 연구실은 우측 상단 더보기에서 열 수 있습니다.</p>
           <div class="guide-shortcuts" aria-label="기능 바로가기">
             <button type="button" data-guide-target="analyze">종목 분석 ↗</button>
@@ -671,6 +672,37 @@
     <button type="button" class="nav-item" data-view="news"><span class="nav-icon"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#ui-newspaper"></use></svg></span><span>종목뉴스</span></button>
   </div>
 </nav>
+  <dialog id="onboardToken" class="settings-dialog nova-onboard" aria-labelledby="onboardTokenTitle">
+    <div class="onboard-head"><span class="onboard-brand">NOVA AI TRADING</span><button type="button" id="onboardTokenClose" class="icon-button" aria-label="안내 닫기">✕</button></div>
+    <div class="onboard-body">
+      <div class="onboard-step">STEP 01 / 02</div>
+      <h2 id="onboardTokenTitle">NOVA에 오신 것을 환영합니다</h2>
+      <p>실제 주식 분석 서비스를 이용하려면 서버 접근 토큰을 등록해 주세요.</p>
+      <ol class="onboard-steps">
+        <li>서버 관리자에게 받은 접근 토큰을 준비하세요.</li>
+        <li>아래 설정 버튼 또는 상단 로그인 상태를 누르세요.</li>
+        <li>서버 접근 토큰 입력 후 <b>로그인 / 설정 적용</b>을 누르세요.</li>
+      </ol>
+      <div class="onboard-note">개인 기기에서만 30일 로그인 유지를 선택하세요. 접근 토큰은 증권사 API 키가 아니며 다른 사람과 공유하지 마세요.</div>
+    </div>
+    <div class="onboard-actions"><button type="button" id="onboardTokenSettings" class="primary-button wide">서버 접근 토큰 설정하기</button><button type="button" id="onboardTokenLater" class="secondary-button">나중에 설정하기</button></div>
+  </dialog>
+  <dialog id="onboardGuide" class="settings-dialog nova-onboard" aria-labelledby="onboardGuideTitle">
+    <div class="onboard-head"><span class="onboard-brand">NOVA QUICK GUIDE</span><button type="button" id="onboardGuideClose" class="icon-button" aria-label="안내 닫기">✕</button></div>
+    <div class="onboard-body">
+      <div class="onboard-step">STEP 02 / 02</div><h2 id="onboardGuideTitle">NOVA 추천 사용방법</h2>
+      <ol class="onboard-steps onboard-guide-list">
+        <li><b>전체시장 검색</b><span>추천 → 전체 시장 → 48종목 균형 검색. 엄격 조건 충족 후보와 관심 후보를 구분하세요.</span></li>
+        <li><b>신호패턴 검색</b><span>반복 매수 신호와 상승 패턴을 비교합니다. 연구 점수는 실제 상승 확률이 아닙니다.</span></li>
+        <li><b>종목 상세 분석</b><span>일봉 스윙, 주·월봉 추세, 거래량과 신호 근거를 확인하세요.</span></li>
+        <li><b>위험 검토</b><span>재무·공시, 뉴스, 과거 검증과 데이터 기준일을 확인하세요. 이전 참고는 신규 매수신호가 아닙니다.</span></li>
+        <li><b>관심종목 등록</b><span>완료봉과 신호 변화를 지속 관찰하세요.</span></li>
+      </ol>
+      <div class="onboard-note">AI 분석은 참고용이며 수익을 보장하지 않습니다. 자동 주문은 실행하지 않습니다.</div>
+      <label class="toggle-row onboard-optout"><input type="checkbox" id="onboardGuideNever"><span>다시 보지 않기</span></label>
+    </div>
+    <div class="onboard-actions"><button type="button" id="onboardGuideStart" class="primary-button wide">NOVA 시작하기</button><button type="button" id="onboardGuideDetails" class="secondary-button">자세한 사용방법 보기</button></div>
+  </dialog>
   <dialog id="settingsDialog" class="settings-dialog"><form method="dialog"><div class="modal-head"><h3>연결 및 분석 설정</h3><button type="submit" class="icon-button" aria-label="닫기">✕</button></div><div class="modal-body"><label class="field-label" for="sourceSelect">시세 공급원</label><select id="sourceSelect" class="field-input"><option value="kis">한국투자증권 KIS REST (서버 키 필요)</option><option value="demo">DEMO · 가상 시계열</option></select><p class="field-help" id="sourceHint">시세 반영이 늦거나 조회에 실패할 수 있습니다.</p><label class="field-label" for="costInput">왕복 거래비용 가정</label><div class="cost-wrap"><input type="range" id="costInput" min="0" max="100" step="5" value="15"><span id="costDisplay">편도 15bp</span></div><label class="field-label" for="tokenInput">서버 접근 토큰 (처음 한 번 입력)</label>
 <input type="password" id="tokenInput" class="field-input" autocomplete="off" placeholder="처음 로그인할 때만 입력">
 <label class="toggle-row auth-remember"><input type="checkbox" id="rememberDevice" checked><span>이 기기에서 30일 로그인 유지</span></label>
@@ -684,6 +716,7 @@
   <script src="/static/v5_dashboard.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/terminal.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/workspace.js?v=__NOVA_APP_VERSION__" defer></script>
+  <script src="/static/onboarding.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/app.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/journal.js" defer></script>
   <script src="/static/monitor.js" defer></script>

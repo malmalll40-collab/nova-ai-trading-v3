@@ -1,0 +1,38 @@
+/* First-visit guides: isolated from the analysis and settings layout. */
+.nova-onboard.settings-dialog{width:min(440px,calc(100vw - 28px));max-height:calc(100dvh - 32px);padding:0;border:1px solid #34465e;border-radius:18px;background:#101827;color:#e2e8f0;overflow:auto;box-shadow:0 24px 80px #0008}
+.nova-onboard::backdrop{background:rgba(3,8,18,.76)}
+.onboard-head{display:flex;justify-content:space-between;align-items:center;padding:16px 20px 4px}
+.onboard-brand,.onboard-step{font-size:11px;font-weight:700;letter-spacing:.09em;color:#93b4e7}
+.onboard-body{padding:10px 20px 16px}
+.onboard-body h2{font-size:21px;line-height:1.35;margin:7px 0 12px;color:#f1f5f9;word-break:keep-all}
+.onboard-body p{font-size:14px;line-height:1.55;margin:0 0 14px}
+.onboard-steps{list-style:none;padding:0;margin:0 0 16px;counter-reset:onboard}
+.onboard-steps li{position:relative;padding:9px 0 9px 37px;line-height:1.5;font-size:13px;counter-increment:onboard;word-break:keep-all}
+.onboard-steps li::before{content:counter(onboard);position:absolute;left:0;top:10px;width:26px;height:26px;border-radius:9px;background:#203d62;color:#bfdbfe;display:grid;place-items:center;font-weight:700}
+.onboard-guide-list li b{display:block;color:#f1f5f9;font-size:14px}
+.onboard-guide-list li span{display:block;color:#bcc9dc;margin-top:2px}
+.onboard-note{background:#1e293b;border-radius:10px;padding:12px;font-size:12px;line-height:1.55;color:#cbd5e1}
+.onboard-actions{display:grid;gap:8px;padding:0 20px 20px}
+.onboard-actions button{min-height:44px;width:100%}
+.onboard-actions .primary-button{background:#2563eb;color:#fff}
+.onboard-actions .secondary-button{color:#cbd5e1;background:#1e293b}
+.onboard-optout{margin-top:12px;font-size:13px}
+.nova-onboard button:focus-visible,.nova-onboard input:focus-visible{outline:2px solid #93c5fd;outline-offset:3px}
+@media(max-height:550px){.nova-onboard.settings-dialog{max-height:calc(100dvh - 16px)}.onboard-head{padding-top:10px}.onboard-body{padding-top:4px}.onboard-steps li{padding-top:5px;padding-bottom:5px}.onboard-steps li::before{top:5px}}
+
+/* Explicit border-box and fixed viewport bounds override older workspace dialog rules. */
+dialog.nova-onboard.settings-dialog {
+  box-sizing:border-box;
+  position:fixed;
+  inset:0;
+  margin:auto;
+  min-width:0;
+  min-height:0;
+  width:min(440px,calc(100vw - 28px));
+  max-width:calc(100vw - 28px);
+  max-height:calc(100vh - 24px);
+  max-height:calc(100dvh - 24px);
+  overflow-y:auto;
+  overflow-x:hidden;
+}
+dialog.nova-onboard.settings-dialog *{box-sizing:border-box;min-width:0}
