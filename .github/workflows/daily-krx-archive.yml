@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'forward_shadow/daily_*.py'
+      - 'forward_shadow/collector.py'
       - 'tests/test_daily_krx_archive.py'
       - '.github/workflows/daily-krx-archive.yml'
       - 'server.py'
@@ -59,5 +60,5 @@ jobs:
           echo "::add-mask::$token"
           curl --silent --show-error --fail-with-body --max-time 600 \
             -X POST -H "Authorization: Bearer $token" "$endpoint" -o /tmp/nova-daily.json
-          jq '{state,latest_day,added_days,missing_days,added_stock_rows,error,orders_enabled}' /tmp/nova-daily.json
+          jq '{state,latest_day,added_days,missing_days,added_stock_rows,error,provider_failure,orders_enabled}' /tmp/nova-daily.json
           jq -e '.state == "COMPLETE" or .state == "PARTIAL" or .state == "ALREADY_ATTEMPTED" or .state == "OUTSIDE_WINDOW"' /tmp/nova-daily.json >/dev/null
