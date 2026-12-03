@@ -6,13 +6,14 @@
   const read=k=>{try{return localStorage.getItem(k)}catch{return null}};
   const remember=()=>{try{localStorage.setItem(KEY,'1')}catch{}};
   // Captured before app.js migrates the settings of a new browser.
-  const legacy=read('nova3-config')!==null;
-  let finished=read(KEY)==='1'||legacy,auth=null,ready=false,tokenShown=false,guideShown=false,manual=false;
+  const marker=read(KEY),legacy=marker===null&&read('nova3-config')!==null;
+  if(marker===null&&!window.NOVA_PREVIEW_DATA){try{localStorage.setItem(KEY,legacy?'1':'new')}catch{}}
+  let finished=marker==='1'||legacy,auth=null,ready=false,tokenShown=false,guideShown=false,manual=false;
   function close(id){const d=$(id);if(d?.open)d.close();}
   function open(id){const d=$(id);if(!d||d.open||$('settingsDialog')?.open||$('onboardToken')?.open||$('onboardGuide')?.open)return false;d.showModal();return true;}
   function guide(force=false){
-    if(force){manual=true;return open('onboardGuide');}
-    if(!finished&&!guideShown&&open('onboardGuide'))guideShown=true;
+    if(force){const shown=open('onboardGuide');if(shown)manual=true;return shown;}
+    if(!finished&&!guideShown&&open('onboardGuide')){guideShown=true;manual=false;}
   }
   function reconcile(){
     if(!ready||window.NOVA_PREVIEW_DATA||!auth||$('settingsDialog')?.open)return;
@@ -53,7 +54,7 @@
     $('onboardToken').addEventListener('cancel',e=>{e.preventDefault();skipToken();});
     $('onboardGuide').addEventListener('cancel',e=>{e.preventDefault();finishGuide(false);});
     $('settingsDialog')?.addEventListener('close',()=>{if(auth?.authenticated||auth&&!auth.token_required)reconcile();});
-    $('showTokenGuide').onclick=()=>{manual=true;open('onboardToken');};
+    $('showTokenGuide').onclick=()=>{if(open('onboardToken'))manual=true;};
     $('showQuickGuide').onclick=()=>guide(true);
     reconcile();
   }
