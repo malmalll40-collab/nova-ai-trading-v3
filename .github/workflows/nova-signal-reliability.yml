@@ -1,0 +1,51 @@
+name: NOVA signal reliability research
+on:
+  pull_request:
+    branches: [main]
+    paths: ['research_energy_pro/signal_reliability.py','.github/workflows/nova-signal-reliability.yml']
+  push:
+    branches: [main]
+    paths: ['research_energy_pro/signal_reliability.py','.github/workflows/nova-signal-reliability.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nova-signal-reliability-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: python -m pip install 'numpy==2.3.5' 'pandas==2.2.3' 'psycopg[binary]>=3,<4'
+      - run: python -m research_energy_pro.signal_reliability --self-test
+  replay:
+    needs: test
+    if: github.event_name != 'pull_request' && github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: nova-collection
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: python -m pip install 'numpy==2.3.5' 'pandas==2.2.3' 'psycopg[binary]>=3,<4'
+      - name: Read frozen history once and compare reliability
+        env:
+          NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
+        run: python -m research_energy_pro.signal_reliability > signal-reliability.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nova-signal-reliability
+          path: signal-reliability.json
+          if-no-files-found: error
+          retention-days: 14
