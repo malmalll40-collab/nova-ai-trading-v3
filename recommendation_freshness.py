@@ -75,19 +75,54 @@ def assess(result,source,now=None):
             'refresh_due':bool(target and expected==target and actual and actual<target),
             'checked_at':clock(now).isoformat(timespec='seconds')}
 
+def historical_allowed(f,now=None):
+    if f['state'] not in ('STALE','WAIT_PUBLICATION') or not f['calendar_verified']:return False
+    try:
+        day=datetime.strptime(f['basis_day'],'%Y%m%d').date()
+        today=clock(now).date()
+        return 0<=(today-day).days<=6 and bool(get_krx_calendar(day).is_session(day.isoformat()))
+    except Exception:return False
+
+def historical_rows(rows,day):
+    # Separate display-only records; never publish an actionable BUY or stale targets.
+    keys=('symbol','name','market','asof','rank','passed_count','financial_gate',
+          'last_completed_bar','reference','risk_reward','technical_review',
+          'selection_lane','validation','reason','rank_basis','price_data_source')
+    out=[]
+    for row in rows or []:
+        if not isinstance(row,dict) or row.get('asof')!=day:continue
+        item={k:row[k] for k in keys if k in row}
+        item.update(signal='HOLD',not_actionable=True,historical_only=True,classification='PREVIOUS_REFERENCE')
+        out.append(item)
+    return out
+
 def project(result,source,now=None):
     if not isinstance(result,dict):return result
     f=assess(result,source,now)
     out=dict(result,freshness_guard=f)
     if not f['allow_current_buy']:
-        # Do not expose stale lists through API, dashboard or pattern overlay.
-        # Diagnostic counts and source date remain visible.
+        ref=None
+        if historical_allowed(f,now):
+            old=result.get('historical_reference')
+            day=f['basis_day']
+            if isinstance(old,dict) and old.get('basis_day')==day:
+                ref=old
+            else:
+                pattern=result.get('signal_pattern_research')
+                if not isinstance(pattern,dict) or pattern.get('asof')!=day or pattern.get('research_only') is not True:
+                    pattern=None
+                ref={'basis_day':day,'not_actionable':True,'historical_only':True,
+                    'strict_rows':historical_rows(result.get('recommendations'),day),
+                    'interest_rows':historical_rows(result.get('interest_candidates'),day),
+                    'pattern':pattern}
         out.update(recommendations=[],recommended_count=0,interest_candidates=[],
                    interest_count=0,interest_eligible_total=0,interest_only=False,
-                   signal_pattern_research=None,
+                   signal_pattern_research=None,historical_reference=ref,
                    scan_assessment={'status':'DATA_LIMITED','reason':'FRESHNESS_HOLD'},
                    freshness_hold=True)
-    else:out['freshness_hold']=False
+    else:
+        out['freshness_hold']=False
+        out.pop('historical_reference',None)
     return out
 
 def cache_allowed(result,source,now=None):
