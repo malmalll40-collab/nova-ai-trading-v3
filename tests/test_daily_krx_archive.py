@@ -49,3 +49,21 @@ def test_catchup_push_identity_is_main_workflow_only():
     assert o.identity(claims)
     for changes in ({'ref':'refs/heads/other'},{'workflow_ref':'other'},{'event_name':'pull_request'},{'aud':o.AUDIENCE.replace('scheduled-v3','scheduled')}):
         assert not o.identity({**claims,**changes})
+
+
+def test_provider_failure_is_allowlisted_and_backward_compatible(monkeypatch):
+    from datetime import date
+    for state,category in {**a.c.ProviderUnavailable.STATES,'untrusted raw response secret':'UNKNOWN_PROVIDER_STATE'}.items():
+        monkeypatch.setattr(a.c,'read_one',lambda *args:(state,None))
+        with pytest.raises(ValueError,match='^PROVIDER_RESPONSE_UNAVAILABLE$') as exc:
+            a.c.get_payload(None,'stk_bydd_trd','20261203','not-a-real-key')
+        assert isinstance(exc.value,a.c.ProviderUnavailable)
+        assert exc.value.category==category
+        safe={'day':'20261203','service':'stk_bydd_trd','category':category}
+        assert a.safe_provider_failure(safe)==safe
+    assert a.safe_provider_failure({'day':'20261203','service':'stk_bydd_trd','category':'raw secret'}) is None
+    assert a.safe_provider_failure({'day':'20261203','service':'invalid','category':'AUTH_DENIED'}) is None
+    assert a.safe_provider_failure({'day':'bad date','service':'stk_bydd_trd','category':'AUTH_DENIED'}) is None
+    assert a.safe_provider_failure(None) is None
+    monkeypatch.setattr(a.c,'read_one',lambda *args:('success',{'OutBlock_1':[]}))
+    assert json.loads(a.c.get_payload(None,'stk_bydd_trd','20261203','not-a-real-key'))=={'OutBlock_1':[]}
