@@ -36,3 +36,12 @@ dialog.nova-onboard.settings-dialog {
   overflow-x:hidden;
 }
 dialog.nova-onboard.settings-dialog *{box-sizing:border-box;min-width:0}
+
+/* Token guide: override global terminal/workspace muted colors; preserve other dialogs. */
+#onboardToken [hidden]{display:none!important}
+#onboardToken .onboard-body p{color:#e2e8f0}
+#onboardToken .onboard-note,#onboardToken .onboard-body p.onboard-note{background:#1e293b;color:#e2e8f0;border:1px solid #475569}
+#onboardToken .onboard-steps li{color:#e2e8f0}
+#onboardToken .onboard-steps li::before{background:#24466d;color:#dbeafe}
+#onboardToken .onboard-actions .secondary-button{background:#26364c;color:#f1f5f9;border:1px solid #64748b;opacity:1}
+#onboardToken .onboard-optout{color:#e2e8f0}

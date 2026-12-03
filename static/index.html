@@ -677,16 +677,16 @@
     <div class="onboard-body">
       <div class="onboard-step">STEP 01 / 02</div>
       <h2 id="onboardTokenTitle">NOVA에 오신 것을 환영합니다</h2>
-      <p>실제 주식 분석 서비스를 이용하려면 서버 접근 토큰을 등록해 주세요.</p><p id="onboardTokenStatus" class="onboard-note" role="status" hidden></p>
-      <ol class="onboard-steps">
+      <p id="onboardTokenIntro">실제 주식 분석 서비스를 이용하려면 서버 접근 토큰을 등록해 주세요.</p><p id="onboardTokenStatus" class="onboard-note" role="status" hidden></p>
+      <ol class="onboard-steps" id="onboardTokenSteps">
         <li>서버 관리자에게 받은 접근 토큰을 준비하세요.</li>
-        <li>아래 설정 버튼 또는 상단 로그인 상태를 누르세요.</li>
+        <li>아래 <b>서버 접근 토큰 설정하기</b> 버튼을 누르세요.</li>
         <li>서버 접근 토큰 입력 후 <b>로그인 / 설정 적용</b>을 누르세요.</li>
       </ol>
       <div class="onboard-note">개인 기기에서만 30일 로그인 유지를 선택하세요. 접근 토큰은 증권사 API 키가 아니며 다른 사람과 공유하지 마세요.</div>
       <label class="toggle-row onboard-optout"><input type="checkbox" id="onboardTokenDay"><span>하루 동안 표시하지 않기</span></label>
     </div>
-    <div class="onboard-actions"><button type="button" id="onboardTokenSettings" class="primary-button wide">서버 접근 토큰 설정하기</button><button type="button" id="onboardTokenLater" class="secondary-button">나중에 설정하기</button></div>
+    <div class="onboard-actions"><button type="button" id="onboardTokenSettings" class="primary-button wide">서버 접근 토큰 설정하기</button><button type="button" id="onboardTokenOpenSettings" class="secondary-button" hidden>서버 접근 토큰 설정 열기</button><button type="button" id="onboardTokenLater" class="secondary-button">나중에 설정하기</button></div>
   </dialog>
   <dialog id="onboardGuide" class="settings-dialog nova-onboard" aria-labelledby="onboardGuideTitle">
     <div class="onboard-head"><span class="onboard-brand">NOVA QUICK GUIDE</span><button type="button" id="onboardGuideClose" class="icon-button" aria-label="안내 닫기">✕</button></div>
