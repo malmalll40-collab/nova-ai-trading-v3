@@ -421,7 +421,9 @@ def _payload(symbol:str,mode:str,source:str,cost_bps:int,asof_date:str|None=None
         if scan_profile is not None:
             from nova_v593_scan_cache import CACHE as verified_cache
             account_scope=hashlib.sha256((key+'\0'+secret).encode()).hexdigest()
-            market=verified_cache.fetch(symbol,asof_date,account_scope,lambda:kis_data(symbol,mode,key,secret,scan_asof=asof_date))
+            from adaptive_scan import scan_phase
+            with scan_phase('input'):
+                market=verified_cache.fetch(symbol,asof_date,account_scope,lambda:kis_data(symbol,mode,key,secret,scan_asof=asof_date))
         else:
             market=kis_data(symbol,mode,key,secret)
         resolved_source='kis'
@@ -468,7 +470,10 @@ def _payload(symbol:str,mode:str,source:str,cost_bps:int,asof_date:str|None=None
         market.bars, completed_session = completed_swing_bars(market.bars)
         if len(market.bars)<65:
             raise ValueError('확정 거래일 기준 완료봉이 65개 미만입니다. 분석을 보류합니다.')
-    f=feature_frame(market.bars,mode)
+    if scan_profile is not None:
+        from adaptive_scan import scan_compute,scan_phase
+        with scan_compute():f=feature_frame(market.bars,mode)
+    else:f=feature_frame(market.bars,mode)
     if scan_profile is None:
         higher_trend = (summarize_higher_trends(market.bars, '005930.KS' if market.synthetic else market.symbol, now=datetime.now(KST), historical=asof_date is not None)
                         if mode == '스윙' else None)
@@ -488,13 +493,16 @@ def _payload(symbol:str,mode:str,source:str,cost_bps:int,asof_date:str|None=None
     stale = integrity_hold or (bool(scan_freshness['stale']) if scan_freshness is not None
              else bool(completed_session['stale']) if completed_session is not None
              else live_price_stale)
-    fgate, fnote, fyear = _get_financial_state(market.symbol, mode) if not market.synthetic else ('NOT_APPLIED', '가상 데이터', None)
     if scan_profile is not None:
         from nova_v588_scan_projection import project
-        return project(f,cfg,market=market,source=resolved_source,stale=stale,asof=asof_date,
-            financial_gate=fgate,finance_note=fnote,scan_freshness=scan_freshness,profile=scan_profile,
-            decision=decide,quality=quality_gate,stats=signal_performance,policy=resolve_final_signal,
-            safe_float=_safe_float)
+        with scan_phase('financial'):
+            fgate, fnote, fyear = _get_financial_state(market.symbol,mode)
+        with scan_compute():
+            return project(f,cfg,market=market,source=resolved_source,stale=stale,asof=asof_date,
+                financial_gate=fgate,finance_note=fnote,scan_freshness=scan_freshness,profile=scan_profile,
+                decision=decide,quality=quality_gate,stats=signal_performance,policy=resolve_final_signal,
+                safe_float=_safe_float)
+    fgate, fnote, fyear = _get_financial_state(market.symbol, mode) if not market.synthetic else ('NOT_APPLIED', '가상 데이터', None)
     policy = resolve_final_signal(q['strict_signal'], mode=mode, symbol=market.symbol,
                                   financial_gate=fgate, finance_reason=fnote,
                                   stale=stale, is_demo=market.synthetic)
@@ -1858,12 +1866,14 @@ def _scan_worker(market: str, job_id: str, provider: str, api_key: str, depth: i
                    completed_at=datetime.now(timezone.utc).isoformat(timespec='seconds'),
                    completed_monotonic=time.monotonic())
     except MarketScanError as err:
+        logging.getLogger('uvicorn.error').info('NOVA_SCAN_STOP profile=%s depth=%s code=%s elapsed_seconds=%.2f progress=%s',profile,depth,err.code,time.monotonic()-started,state.get('progress'))
         with SCAN_LOCK:
             if state.get('job_id')==job_id:
                 state.update(status='cancelled' if err.code=='cancelled' else 'failed',result=None,
                   error={'code':err.code,'message':str(err)},
                   completed_at=datetime.now(timezone.utc).isoformat(timespec='seconds'))
-    except Exception:
+    except Exception as err:
+        logging.getLogger('uvicorn.error').warning('NOVA_SCAN_STOP profile=%s depth=%s error_type=%s elapsed_seconds=%.2f',profile,depth,type(err).__name__,time.monotonic()-started)
         with SCAN_LOCK:
             if state.get('job_id')==job_id:
                 state.update(status='failed',result=None,
