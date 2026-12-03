@@ -12,18 +12,23 @@
  chart.priceScale('volume').applyOptions({scaleMargins:{top:.8,bottom:0}});
  candles.priceScale().applyOptions({scaleMargins:{top:.08,bottom:.23}});
  const ma=chart.addSeries(L.LineSeries,{color:'#e8bc71',lineWidth:1,priceLineVisible:false,lastValueVisible:false});
+ const markers=L.createSeriesMarkers(candles,[]);
  let active='1d';
  function show(period){
  const rows=data[period];if(!Array.isArray(rows)||rows.length<2)throw Error('예시 주기 없음');
- const start=performance.now(),points=rows.map(r=>{
- const time=r[0].length===10?r[0]:Math.floor(Date.parse(r[0])/1000);
- if(typeof time==='number'&&!Number.isFinite(time)||!r.slice(1,6).every(Number.isFinite)||r[3]>Math.min(r[1],r[4])||r[2]<Math.max(r[1],r[4]))throw Error('예시 봉 오류');
- return {time,open:r[1],high:r[2],low:r[3],close:r[4],vol:r[5]};
- });
- candles.setData(points.map(({vol,...p})=>p));volume.setData(points.map(p=>({time:p.time,value:p.vol,color:p.close>=p.open?'#b35157':'#4e80b4'})));
- ma.setData(points.flatMap((p,i)=>i<19?[]:[{time:p.time,value:points.slice(i-19,i+1).reduce((a,b)=>a+b.close,0)/20}]));
+ const start=performance.now();
+ const x={dates:rows.map(r=>r[0]),partial:rows.map(r=>r[6]===1),display_only:rows.map(()=>false)};
+ ['open','high','low','close','volume'].forEach((k,i)=>x[k]=rows.map(r=>r[i+1]));
+ // Fixture EMA only. Real integration uses existing NOVA EMA arrays unchanged.
+ let value=null;x.ema20=x.close.map((v,i)=>{value=value===null?v:2/21*v+19/21*value;return i<19?null:value;});
+ const points=window.NOVAChartAdapter.project(x,period);
+ chart.applyOptions({timeScale:{timeVisible:period.endsWith('분'),tickMarkFormatter:t=>typeof t==='number'?new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(t*1000)):null},
+ localization:{timeFormatter:t=>typeof t==='number'?new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(t*1000)):typeof t==='string'?t:[t.year,t.month,t.day].map((n,i)=>i?String(n).padStart(2,'0'):n).join('-')}});
+ candles.setData(points.candles);volume.setData(points.volume);ma.setData(points.ema20);
+ markers.setMarkers(points.markers);
+ status.dataset.pending=String(points.markers.length);
  chart.timeScale().fitContent();active=period;
- status.textContent=period+' · '+points.length+'봉 · 가상 데이터 · 데이터 전달 '+(performance.now()-start).toFixed(1)+'ms (화면 전체 로딩시간 아님)';
+ status.textContent=period+' · '+points.candles.length+'봉 · 가상 데이터 · 데이터 전달 '+(performance.now()-start).toFixed(1)+'ms (화면 전체 로딩시간 아님)';
  status.dataset.state='ready';status.dataset.period=period;
  }
  chart.subscribeCrosshairMove(p=>{const bar=p.seriesData.get(candles);hover.textContent=bar?'시가 '+bar.open+' · 고가 '+bar.high+' · 저가 '+bar.low+' · 종가 '+bar.close:'십자선으로 가격 확인';});
