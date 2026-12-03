@@ -1,0 +1,48 @@
+name: NOVA Hybrid X v1 research
+on:
+  pull_request:
+    branches: [main]
+    paths: ['research_tradingview/hybrid_x.py','.github/workflows/nova-hybrid-x.yml']
+  push:
+    branches: [main]
+    paths: ['.github/workflows/nova-hybrid-x.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: python -m pip install 'numpy==2.3.5' 'pandas==2.2.3' 'psycopg[binary]>=3,<4'
+      - run: python -m research_tradingview.hybrid_x --self-test
+  compare:
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: nova-collection
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: python -m pip install 'numpy==2.3.5' 'pandas==2.2.3' 'psycopg[binary]>=3,<4'
+      - run: python -m research_tradingview.hybrid_x --self-test
+      - name: Read-only Hybrid X comparison
+        shell: bash
+        env:
+          NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
+        run: python -m research_tradingview.hybrid_x | tee hybrid-x-v1.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nova-hybrid-x-v1
+          path: hybrid-x-v1.json
