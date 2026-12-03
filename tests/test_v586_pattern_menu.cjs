@@ -10,9 +10,9 @@ function harness(){
   };
   const idle={status:'idle',fsc_configured:true};let states={full:idle,pattern:idle},networkFailure=false,rateLimited=false,clock=100000;
   const window={addEventListener:(k,cb)=>handlers[k]=cb,NOVAConnect:{currentView:()=> 'recommendations'},NOVAPatternResearch:{render:(target,res)=>target.append(res.signal_pattern_research)}};
-  vm.runInNewContext(fs.readFileSync('static/recommendations.js','utf8'),{window,document:{getElementById:el,createElement:el,addEventListener(){},hidden:false},sessionStorage:{getItem(){return null;}},AbortController,setTimeout(){return 2;},clearTimeout(){},setInterval(){return 1;},clearInterval(){},fetch:async(url,options)=>{requests.push({url,options});if(networkFailure)throw Error('offline');if(rateLimited)return {ok:false,status:429,headers:{get:()=> '20'}};if(url.includes('profile=all'))return {ok:true,json:async()=>({profiles:states})};const p=url.includes('?profile=')?url.split('=')[1]:JSON.parse(options?.body||'{}').profile||'full';return {ok:true,json:async()=>states[p]};},Intl,Date:{now:()=>clock}});
+  vm.runInNewContext(fs.readFileSync('static/recommendations.js','utf8'),{window,document:{getElementById:el,createElement:el,addEventListener(){},hidden:false},sessionStorage:{getItem(){return null;}},AbortController,setTimeout(){return 2;},clearTimeout(){},setInterval(cb){handlers.tick=cb;return 1;},clearInterval(){},fetch:async(url,options)=>{requests.push({url,options});if(networkFailure)throw Error('offline');if(rateLimited)return {ok:false,status:429,headers:{get:()=> '20'}};if(url.includes('profile=all'))return {ok:true,json:async()=>({profiles:states})};const p=url.includes('?profile=')?url.split('=')[1]:JSON.parse(options?.body||'{}').profile||'full';return {ok:true,json:async()=>states[p]};},Intl,Date:{now:()=>clock}});
   handlers.DOMContentLoaded();
-  return {el,window,requests,setResponse:(p,x)=>states[p]=x,setNetworkFailure:x=>networkFailure=x,setRateLimited:x=>rateLimited=x,advance:ms=>clock+=ms};
+  return {el,window,requests,setResponse:(p,x)=>states[p]=x,setNetworkFailure:x=>networkFailure=x,setRateLimited:x=>rateLimited=x,advance:ms=>clock+=ms,tick:()=>handlers.tick?.()};
 }
 test('pattern controls are always visible before search and initialize without network traffic',()=>{
   const html=fs.readFileSync('static/index.html','utf8');
@@ -194,4 +194,17 @@ test('stale results show separate reference rows and historical pattern, not cur
   assert.equal(h.el('em').textContent,'이전 참고 · 매수 보류');
   assert.ok(h.el('patternResults').children.some(n=>n.eligible_total===1));
   assert.equal(h.el('button').textContent,'최신 개별 종목 분석 열기 ›');
+});
+
+test('timeout or network loss keeps rapid polling until status reconnects',async()=>{
+  const h=harness();
+  h.setResponse('full',{status:'running',active_profile:'full',fsc_configured:true,job_id:'0123456789abcdef'});
+  await h.window.NOVAScanner.load();
+  h.setNetworkFailure(true);await h.window.NOVAScanner.load();
+  const n=h.requests.length;
+  h.setNetworkFailure(false);h.advance(8000);h.tick();
+  await new Promise(r=>setImmediate(r));
+  assert.equal(h.requests.length,n+1);
+  assert.equal(h.el('recommendCancel').disabled,false);
+  assert.ok(h.requests.every(x=>x.url.includes('/status')));
 });
