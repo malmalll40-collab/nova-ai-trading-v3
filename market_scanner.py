@@ -485,7 +485,7 @@ def run_market_scan(*, market: str, api_key: str, analyze: Callable[[str],dict],
     def report(done,workers,eta):
         if progress:progress({'phase':'deep','done':done,'total':len(top),
             'workers':workers,'eta_seconds':eta,
-            'message':f'전체 {len(whole)}종목 중 1차 후보 {len(selected)}종목, 심층 분석 {done}/{len(top)} · 동시 {workers}종목'+
+            'message':f'전체 {len(whole)}종목 중 1차 후보 {len(selected)}종목, 심층 분석 {done}/{len(top)} · 동시 처리 {workers}종목'+
             (f' · 남은 시간 약 {max(1,round(eta/60))}분' if eta is not None else '')})
     for i,row,detail,error in analyze_ordered(top,load,checkpoint,cap=parallel_cap,on_progress=report,metrics=performance):
         try:
