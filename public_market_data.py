@@ -25,24 +25,9 @@ SUCCESS_CODES = {'00', '0', '000', 'NORMAL_SERVICE'}
 
 
 def published_dates(now: datetime):
-    """Do not request yesterday until the next business day 13:00 KST.
-
-    Weekday heuristic only; holidays are handled by retrying earlier dates.
-    """
-    local = now.astimezone(KST)
-    day = local.date()
-    # Always start with the preceding trading weekday.  On days before
-    # 13:00 the preceding weekday is not guaranteed to be published yet.
-    day -= timedelta(days=1)
-    while day.weekday() >= 5:
-        day -= timedelta(days=1)
-    if local.hour < 13:
-        day -= timedelta(days=1)
-    for _ in range(8):
-        while day.weekday() >= 5:
-            day -= timedelta(days=1)
-        yield day.strftime('%Y%m%d')
-        day -= timedelta(days=1)
+    """Calendar-aware T+1 publication schedule (not proof of publication)."""
+    from recommendation_freshness import published_sessions
+    yield from published_sessions('fsc',now,count=8)
 
 
 def _date(v):
