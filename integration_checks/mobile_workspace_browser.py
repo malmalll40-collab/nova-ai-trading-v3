@@ -251,6 +251,80 @@ def connected_chart(page, url):
     assert {'5분','15분','1w','1mo','1d'}.issubset(period_requests)
     assert len(decisions)==1, 'Display period controls must not run a new stock decision'
 
+def onboarding(browser, mobile, url, errors):
+    page=browser.new_page(**mobile)
+    page.on('pageerror',lambda exc:errors.append(str(exc)))
+    logged={'value':False}
+    requests=[]
+    page.route('**/api/auth/status',lambda route:route.fulfill(json={'authenticated':logged['value'],'token_required':True}))
+    page.route('**/api/analysis?**',lambda route:route.fulfill(status=503,json={'detail':'fixture'}))
+    def login(route):
+        data=route.request.post_data_json
+        requests.append(data['token']=='fixture-onboarding-only')
+        if not requests[-1]:
+            route.fulfill(status=401,json={'detail':'토큰 불일치'})
+            return
+        logged['value']=True
+        route.fulfill(json={'authenticated':True})
+    page.route('**/api/auth/login',login)
+    page.goto(url,wait_until='domcontentloaded')
+    expect(page.locator('#onboardToken')).to_be_visible()
+    expect(page.locator('#onboardGuide')).to_be_hidden()
+    for width,height in ((320,480),(384,832),(1366,768)):
+        page.set_viewport_size({'width':width,'height':height})
+        assert page.locator('#onboardToken').evaluate('(d)=>d.getBoundingClientRect().width<=innerWidth && d.getBoundingClientRect().height<=innerHeight')
+    page.set_viewport_size({'width':384,'height':832})
+    page.locator('#onboardTokenSettings').click()
+    expect(page.locator('#tokenInput')).to_be_focused()
+    page.locator('#tokenInput').fill('wrong-fixture')
+    page.locator('#saveSettings').click()
+    expect(page.locator('#saveSettings')).to_be_enabled()
+    expect(page.locator('#settingsDialog')).to_be_visible()
+    expect(page.locator('#onboardGuide')).to_be_hidden()
+    page.locator('#tokenInput').fill('fixture-onboarding-only')
+    page.locator('#saveSettings').click()
+    expect(page.locator('#onboardGuide')).to_be_visible()
+    expect(page.locator('#settingsDialog')).to_be_hidden()
+    assert requests==[False,True]
+    assert page.evaluate("!JSON.stringify(localStorage).includes('fixture-onboarding-only')")
+    page.set_viewport_size({'width':320,'height':480})
+    assert page.locator('#onboardGuide').evaluate('(d)=>d.getBoundingClientRect().width<=innerWidth && d.getBoundingClientRect().height<=innerHeight')
+    page.locator('#onboardGuideNever').check()
+    page.locator('#onboardGuideStart').click()
+    expect(page.locator('#onboardGuide')).to_be_hidden()
+    page.reload(wait_until='domcontentloaded')
+    expect(page.locator('#authBadge')).to_have_attribute('data-state','authenticated')
+    expect(page.locator('#onboardToken')).to_be_hidden()
+    expect(page.locator('#onboardGuide')).to_be_hidden()
+    open_view(page,'guide')
+    page.locator('#showQuickGuide').click()
+    expect(page.locator('#onboardGuide')).to_be_visible()
+    page.locator('#onboardGuideDetails').click()
+    expect(page.locator('#guideTitle')).to_be_visible()
+    page.locator('#showTokenGuide').click()
+    expect(page.locator('#onboardToken')).to_be_visible()
+    page.locator('#onboardTokenClose').click()
+    expect(page.locator('#onboardToken')).to_be_hidden()
+    page.close()
+    # New public device needs only the quick guide; skipping does not authorize.
+    public=browser.new_page(**mobile)
+    public.on('pageerror',lambda exc:errors.append(str(exc)))
+    public.route('**/api/auth/status',lambda route:route.fulfill(json={'authenticated':True,'token_required':False}))
+    public.goto(url,wait_until='domcontentloaded')
+    expect(public.locator('#onboardGuide')).to_be_visible()
+    expect(public.locator('#onboardToken')).to_be_hidden()
+    public.locator('#onboardGuideStart').click()
+    public.close()
+    offline=browser.new_page(**mobile)
+    offline.on('pageerror',lambda exc:errors.append(str(exc)))
+    offline.route('**/api/auth/status',lambda route:route.fulfill(status=503,json={'detail':'fixture unavailable'}))
+    offline.goto(url,wait_until='domcontentloaded')
+    expect(offline.locator('#authBadge')).to_have_attribute('data-state','unknown')
+    expect(offline.locator('#onboardToken')).to_be_hidden()
+    expect(offline.locator('#onboardGuide')).to_be_hidden()
+    offline.close()
+
+
 def main():
     url = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8765/'
     if urlparse(url).hostname not in ('127.0.0.1', 'localhost', '::1'):
@@ -261,12 +335,15 @@ def main():
         mobile = dict(locale='ko-KR', timezone_id='Asia/Seoul', has_touch=True,
                       viewport={'width':384,'height':832}, service_workers='block', reduced_motion='reduce')
         errors = []
+        onboarding(browser,mobile,url,errors)
         demo = browser.new_page(**mobile)
+        demo.add_init_script("localStorage.setItem('nova-onboard-v1-seen','1')")
         demo.on('pageerror', lambda exc: errors.append(str(exc)))
         demo.goto(url, wait_until='domcontentloaded')
         demo_chart(demo, output)
         demo.close()
         page = browser.new_page(**mobile)
+        page.add_init_script("localStorage.setItem('nova-onboard-v1-seen','1')")
         page.on('pageerror', lambda exc: errors.append(str(exc)))
         page.goto(url, wait_until='domcontentloaded')
         public_chart(page)
@@ -274,12 +351,13 @@ def main():
         independent_searches(page)
         research_and_settings(page)
         connected = browser.new_page(**mobile)
+        connected.add_init_script("localStorage.setItem('nova-onboard-v1-seen','1')")
         connected.on('pageerror', lambda exc: errors.append(str(exc)))
         connected_chart(connected, url)
         assert not errors, errors
         browser.close()
     print(json.dumps({'route_viewports':54,'independent_profiles':2,'report_picker':'all reports',
-                      'demo_chart':'passed','public_chart':'passed','authenticated_fixture':'passed','uncaught_errors':0}))
+                      'demo_chart':'passed','public_chart':'passed','authenticated_fixture':'passed','onboarding':'passed','uncaught_errors':0}))
 
 
 if __name__ == '__main__':
