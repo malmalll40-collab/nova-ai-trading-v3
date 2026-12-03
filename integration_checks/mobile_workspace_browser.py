@@ -251,6 +251,14 @@ def connected_chart(page, url):
     assert {'5분','15분','1w','1mo','1d'}.issubset(period_requests)
     assert len(decisions)==1, 'Display period controls must not run a new stock decision'
 
+def assert_dialog_fits(page, selector):
+    # A viewport change can be delivered one animation frame after set_viewport_size.
+    page.wait_for_function("""selector => {
+        const d=document.querySelector(selector), r=d.getBoundingClientRect();
+        return d.open && r.width>0 && r.height>0 && r.left>=-1 && r.top>=-1 &&
+               r.right<=innerWidth+1 && r.bottom<=innerHeight+1;
+    }""",arg=selector,timeout=3000)
+
 def onboarding(browser, mobile, url, errors):
     page=browser.new_page(**mobile)
     page.on('pageerror',lambda exc:errors.append(str(exc)))
@@ -272,7 +280,7 @@ def onboarding(browser, mobile, url, errors):
     expect(page.locator('#onboardGuide')).to_be_hidden()
     for width,height in ((320,480),(384,832),(1366,768)):
         page.set_viewport_size({'width':width,'height':height})
-        assert page.locator('#onboardToken').evaluate('(d)=>d.getBoundingClientRect().width<=innerWidth && d.getBoundingClientRect().height<=innerHeight')
+        assert_dialog_fits(page,'#onboardToken')
     page.set_viewport_size({'width':384,'height':832})
     page.locator('#onboardTokenSettings').click()
     expect(page.locator('#tokenInput')).to_be_focused()
@@ -288,7 +296,7 @@ def onboarding(browser, mobile, url, errors):
     assert requests==[False,True]
     assert page.evaluate("!JSON.stringify(localStorage).includes('fixture-onboarding-only')")
     page.set_viewport_size({'width':320,'height':480})
-    assert page.locator('#onboardGuide').evaluate('(d)=>d.getBoundingClientRect().width<=innerWidth && d.getBoundingClientRect().height<=innerHeight')
+    assert_dialog_fits(page,'#onboardGuide')
     page.locator('#onboardGuideNever').check()
     page.locator('#onboardGuideStart').click()
     expect(page.locator('#onboardGuide')).to_be_hidden()
