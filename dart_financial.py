@@ -170,13 +170,16 @@ class DARTClient:
         self._registry={}
         self._registry_until=0
         self._registry_lock=threading.Lock()
+        # Shared cached client's requests.Session must not be used concurrently.
+        self._http_lock=threading.Lock()
 
     def _call(self, resource:str, **params) -> dict:
         # Fixed resource path only; no user-specified URL (SSRF guard).
         if resource not in ('company.json','list.json','fnlttSinglAcntAll.json'):
             raise ValueError('Unsupported DART resource')
         try:
-            resp=self.session.get(f'{API}/{resource}',params={'crtfc_key':self.key,**params},timeout=(5,15))
+            with self._http_lock:
+                resp=self.session.get(f'{API}/{resource}',params={'crtfc_key':self.key,**params},timeout=(5,15))
             resp.raise_for_status()
             data=resp.json()
         except (requests.RequestException,ValueError) as exc:
@@ -196,7 +199,8 @@ class DARTClient:
         with self._registry_lock:
             if self._registry and time.monotonic()<self._registry_until:return self._registry
             try:
-                resp=self.session.get(f'{API}/corpCode.xml',params={'crtfc_key':self.key},timeout=(5,25))
+                with self._http_lock:
+                    resp=self.session.get(f'{API}/corpCode.xml',params={'crtfc_key':self.key},timeout=(5,25))
                 resp.raise_for_status()
                 registry=_parse_registry(resp.content)
             except requests.RequestException:
