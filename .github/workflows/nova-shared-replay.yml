@@ -1,0 +1,48 @@
+name: NOVA shared historical replay
+on:
+  pull_request:
+    branches: [main]
+    paths: ['research_tradingview/**', '.github/workflows/nova-shared-replay.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nova-shared-replay-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: python -m pip install 'numpy==2.3.5' 'pandas==2.2.3' 'psycopg[binary]>=3,<4'
+      - run: python -m research_tradingview.shared_replay --self-test
+  compare:
+    needs: smoke
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    environment: nova-collection
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: python -m pip install 'numpy==2.3.5' 'pandas==2.2.3' 'psycopg[binary]>=3,<4'
+      - name: One verified archive load, four historical diagnostics
+        env:
+          NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
+        run: python -m research_tradingview.shared_replay > shared-replay.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nova-shared-historical-replay
+          path: shared-replay.json
+          if-no-files-found: error
+          retention-days: 14
