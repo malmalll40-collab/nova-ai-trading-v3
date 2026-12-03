@@ -1,0 +1,86 @@
+name: NOVA TradingView research lab
+on:
+  pull_request:
+    branches: [main]
+    paths: ['research_tradingview/**','experiments/tradingview/**','.github/workflows/nova-tradingview-lab.yml']
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/nova-tradingview-lab.yml']
+permissions:
+  contents: read
+jobs:
+  prototype:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: python -m pip install 'numpy==2.3.5' 'pandas==2.2.3' playwright
+      - run: python -m research_tradingview.indicators
+      - name: Build isolated same-origin chart experiment
+        run: |
+          npm pack lightweight-charts@5.0.9 --ignore-scripts
+          tar -xzf lightweight-charts-5.0.9.tgz
+          cp package/dist/lightweight-charts.standalone.production.js experiments/tradingview/
+          cp package/LICENSE experiments/tradingview/
+          curl --fail --silent --show-error --location --max-time 30 https://raw.githubusercontent.com/tradingview/lightweight-charts/v5.0.9/NOTICE -o experiments/tradingview/NOTICE
+          grep -q 'TradingView' experiments/tradingview/NOTICE
+          cp static/chart-example.json experiments/tradingview/
+          node --check experiments/tradingview/lab.js
+      - run: python -m playwright install --with-deps chromium
+      - name: Test real chart library at mobile and desktop widths
+        run: |
+          python -m http.server 8123 --directory experiments/tradingview > /tmp/nova-tv.log 2>&1 &
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright, expect
+          with sync_playwright() as p:
+              browser=p.chromium.launch()
+              for width,height in ((384,832),(1366,768)):
+                  page=browser.new_page(viewport={"width":width,"height":height})
+                  errors=[]
+                  page.on("pageerror",lambda e:errors.append(str(e)))
+                  page.goto("http://localhost:8123")
+                  expect(page.locator("#status")).to_have_attribute("data-state","ready")
+                  for period in ("1w","1mo","5분","1d"):
+                      page.locator(f'[data-period="{period}"]').click()
+                      expect(page.locator("#status")).to_have_attribute("data-period",period)
+                      expect(page.locator("#status")).to_have_attribute("data-state","ready")
+                  assert page.locator("#chart canvas").count()>0
+                  assert not errors,errors
+                  page.screenshot(path=f"experiments/tradingview/preview-{width}.png")
+                  page.close()
+              browser.close()
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nova-tradingview-chart-lab
+          path: experiments/tradingview/
+  historical-research:
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: nova-collection
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: python -m pip install 'numpy==2.3.5' 'pandas==2.2.3' 'psycopg[binary]>=3,<4'
+      - run: python -m research_tradingview.indicators
+      - name: Read-only historical comparison
+        shell: bash
+        env:
+          NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
+        run: python -m research_tradingview.replay | tee tradingview-research.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tradingview-historical-research
+          path: tradingview-research.json
