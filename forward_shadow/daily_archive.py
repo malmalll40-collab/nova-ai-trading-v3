@@ -53,13 +53,16 @@ def slot(now):
     if now.time()<walltime(19):return None
     return now.date().isoformat()+('-late' if now.time()>=walltime(22) else '-early')
 
-def resume_slot(stamp, previous, identity):
-    # Fresh authenticated identity may continue only a clean, finished partial.
-    # Never retry an ambiguous dispatch or provider failure within the same slot.
+def resume_slot(stamp, previous, identity, retry_used=False):
+    # Continue clean partials. A finished provider-read failure can receive one
+    # additional authenticated attempt per slot; never retry RUNNING or other errors.
     if previous is None:return stamp
     state,summary=previous
     if state=='PARTIAL' and isinstance(summary,dict) and summary.get('error') is None and summary.get('missing_days'):
         return stamp+'-resume-'+identity
+    if (not retry_used and state=='FAILED' and isinstance(summary,dict)
+            and summary.get('error')=='PROVIDER_RESPONSE_UNAVAILABLE' and summary.get('missing_days')):
+        return stamp+'-resume-provider-retry'
     return None
 
 def encode(payloads):
@@ -127,7 +130,9 @@ def run(dsn,key,identity,now,admit):
         setup(cur)
         cur.execute('SELECT pg_advisory_xact_lock(%s)',(RUN_LOCK,))
         cur.execute(f"SELECT status,summary FROM {NS}.run WHERE slot=%s OR slot LIKE %s ORDER BY started_at DESC LIMIT 1",(stamp,stamp+'-resume-%'))
-        stamp=resume_slot(stamp,cur.fetchone(),identity)
+        previous=cur.fetchone()
+        cur.execute(f'SELECT 1 FROM {NS}.run WHERE slot=%s',(stamp+'-resume-provider-retry',))
+        stamp=resume_slot(stamp,previous,identity,retry_used=cur.fetchone() is not None)
         if stamp is None:return {'state':'ALREADY_ATTEMPTED','orders_enabled':False}
         cur.execute(f"INSERT INTO {NS}.run(slot,identity,status) VALUES (%s,%s,'RUNNING') ON CONFLICT DO NOTHING",(stamp,identity))
         if cur.rowcount!=1:return {'state':'ALREADY_ATTEMPTED','orders_enabled':False}
@@ -177,6 +182,7 @@ def run(dsn,key,identity,now,admit):
 
 @router.post('/scheduled')
 @router.post('/scheduled-v2')
+@router.post('/scheduled-v3')
 def scheduled(request:Request):
     from . import daily_oidc
     from forward_shadow.scheduler import admitted

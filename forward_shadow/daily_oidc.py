@@ -6,7 +6,7 @@ import time
 import jwt
 
 ISSUER='https://token.actions.githubusercontent.com'
-AUDIENCE='https://nova-ai-trading-v3-mobile.onrender.com/api/research/daily-archive/scheduled-v2'
+AUDIENCE='https://nova-ai-trading-v3-mobile.onrender.com/api/research/daily-archive/scheduled-v3'
 REPO='malmalll40-collab/nova-ai-trading-v3'
 WORKFLOW=REPO+'/.github/workflows/daily-krx-archive.yml@refs/heads/main'
 EXPECTED={'repository':REPO,'repository_id':'1450967919','repository_owner_id':'349713062',
