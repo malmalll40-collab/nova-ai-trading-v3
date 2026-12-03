@@ -179,6 +179,8 @@ class DARTClient:
             raise ValueError('Unsupported DART resource')
         try:
             with self._http_lock:
+                from adaptive_scan import check_scan_cancel
+                check_scan_cancel()
                 resp=self.session.get(f'{API}/{resource}',params={'crtfc_key':self.key,**params},timeout=(5,15))
             resp.raise_for_status()
             data=resp.json()
@@ -200,6 +202,8 @@ class DARTClient:
             if self._registry and time.monotonic()<self._registry_until:return self._registry
             try:
                 with self._http_lock:
+                    from adaptive_scan import check_scan_cancel
+                    check_scan_cancel()
                     resp=self.session.get(f'{API}/corpCode.xml',params={'crtfc_key':self.key},timeout=(5,25))
                 resp.raise_for_status()
                 registry=_parse_registry(resp.content)
