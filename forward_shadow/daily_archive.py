@@ -1,0 +1,192 @@
+"""Independent, append-only official KRX daily archive. No trading or training.
+Original 3-year archive stays immutable. Scheduled ingestion uses the existing
+provider credentials, validates all four responses, and records gaps separately.
+"""
+from contextlib import contextmanager
+from datetime import date, datetime, time as walltime, timedelta
+import gzip
+import hashlib
+import json
+import os
+import threading
+import time
+from zoneinfo import ZoneInfo
+import requests
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse
+from forward_shadow import collector as c
+from krx_calendar_verified import get_krx_calendar
+
+KST=ZoneInfo('Asia/Seoul')
+BASE=date(2026,11,25)
+BASE_COUNTS={'KOSPI':935,'KOSDAQ':1837}
+NS='nova_krx_daily_v1'
+MAX_DAYS=3
+GUARD=256*1024*1024
+HEADROOM=16*1024*1024
+MAX_RAW=64*1024*1024
+LOCK=601576110
+LOCAL=threading.Lock()
+router=APIRouter(prefix='/api/research/daily-archive')
+
+def expected_days(end):
+    if end<=BASE:return []
+    start=BASE+timedelta(days=1)
+    out=[]
+    for year in range(start.year,end.year+1):
+        a=max(start,date(year,1,1));b=min(end,date(year,12,31))
+        cal=get_krx_calendar(a)
+        if cal.first_session.date()>a or cal.last_session.date()<b:
+            cal=get_krx_calendar(b)
+        if cal.first_session.date()>a or cal.last_session.date()<b:
+            raise ValueError('CALENDAR_RANGE')
+        out.extend(x.strftime('%Y%m%d') for x in cal.sessions_in_range(a.isoformat(),b.isoformat()))
+    if out!=sorted(set(out)):raise ValueError('CALENDAR_INVALID')
+    return out
+
+def gaps(expected,saved):
+    return [d for d in expected if d not in saved]
+
+def slot(now):
+    now=now.astimezone(KST)
+    if now.time()<walltime(19):return None
+    return now.date().isoformat()+('-late' if now.time()>=walltime(22) else '-early')
+
+def encode(payloads):
+    raw=c.canonical({s:json.loads(b) for s,b in payloads.items()})
+    if not 0<len(raw)<=MAX_RAW:raise ValueError('BUNDLE_SIZE')
+    return gzip.compress(raw,compresslevel=4,mtime=0),hashlib.sha256(raw).hexdigest()
+
+def verify(packed,digest,day):
+    import io
+    with gzip.GzipFile(fileobj=io.BytesIO(packed)) as f:raw=f.read(MAX_RAW+1)
+    if not 0<len(raw)<=MAX_RAW or hashlib.sha256(raw).hexdigest()!=digest:
+        raise ValueError('BUNDLE_HASH')
+    p=json.loads(raw)
+    if set(p)!=set(c.SERVICES):raise ValueError('BUNDLE_SERVICES')
+    for service,body in p.items():c.parse_payload(c.canonical(body),day)
+    return p
+
+@contextmanager
+def tx(dsn):
+    import psycopg
+    with psycopg.connect(dsn,connect_timeout=8) as db,db.cursor() as cur:
+        cur.execute("SET LOCAL statement_timeout='20s'")
+        cur.execute("SET LOCAL lock_timeout='3s'")
+        yield cur
+
+def setup(cur):
+    cur.execute(f'CREATE SCHEMA IF NOT EXISTS {NS}')
+    cur.execute(f"""CREATE TABLE IF NOT EXISTS {NS}.daily
+        (day text PRIMARY KEY, body bytea NOT NULL, digest text NOT NULL,
+         stock_rows integer NOT NULL CHECK(stock_rows>0), summary jsonb NOT NULL,
+         stored_at timestamptz NOT NULL DEFAULT now())""")
+    cur.execute(f"""CREATE TABLE IF NOT EXISTS {NS}.run
+        (slot text PRIMARY KEY, identity text UNIQUE NOT NULL,
+         started_at timestamptz NOT NULL DEFAULT now(), finished_at timestamptz,
+         status text NOT NULL, summary jsonb)""")
+
+def status(cur,days):
+    cur.execute(f'SELECT day,stock_rows,summary FROM {NS}.daily ORDER BY day')
+    rows=cur.fetchall()
+    saved={d:m for d,n,m in rows}
+    missing=gaps(days,saved)
+    unexpected=sorted(set(saved)-set(days))
+    for d,n,m in rows:
+        if m.get('day')!=d or set(m.get('market_counts',{}))!={'KOSPI','KOSDAQ'} or sum(m['market_counts'].values())!=n:
+            raise ValueError('SAVED_METADATA')
+    return {'base_through':BASE.isoformat(),'expected_sessions':len(days),
+        'stored_sessions':len(saved),'added_stock_rows':sum(n for _,n,_ in rows),
+        'latest_day':max(saved,default=BASE.strftime('%Y%m%d')),
+        'missing_days':missing,'unexpected_days':unexpected,
+        'calendar_basis':'XKRX; not independently verified',
+        'training_ready':False,'orders_enabled':False},saved
+
+def budget(cur,extra):
+    cur.execute('SELECT pg_try_advisory_xact_lock(%s)',(LOCK,))
+    if cur.fetchone()!=(True,):raise ValueError('ARCHIVE_BUSY')
+    cur.execute('SELECT pg_database_size(current_database())')
+    if cur.fetchone()[0]+extra+HEADROOM>GUARD:raise ValueError('STORAGE_GUARD')
+
+def run(dsn,key,identity,now,admit):
+    stamp=slot(now)
+    if not stamp:return {'state':'OUTSIDE_WINDOW','orders_enabled':False}
+    if not dsn or not key:raise ValueError('CONFIGURATION_MISSING')
+    days=expected_days(now.astimezone(KST).date())
+    with tx(dsn) as cur:
+        setup(cur)
+        cur.execute(f"INSERT INTO {NS}.run(slot,identity,status) VALUES (%s,%s,'RUNNING') ON CONFLICT DO NOTHING",(stamp,identity))
+        if cur.rowcount!=1:return {'state':'ALREADY_ATTEMPTED','orders_enabled':False}
+    added=[];error=None
+    try:
+        with tx(dsn) as cur:before,saved=status(cur,days)
+        if before['unexpected_days']:raise ValueError('CALENDAR_CONFLICT')
+        with requests.Session() as session:
+            for day in before['missing_days'][:MAX_DAYS]:
+                if not admit():raise ValueError('ADMISSION_BLOCKED')
+                with tx(dsn) as cur:budget(cur,2*1024*1024)
+                prior=max((d for d in saved if d<day),default=None)
+                counts=saved[prior]['market_counts'] if prior else BASE_COUNTS
+                payloads={}
+                for service in c.SERVICES:
+                    if not admit():raise ValueError('ADMISSION_BLOCKED')
+                    payloads[service]=c.get_payload(session,service,day,key)
+                    time.sleep(5)
+                _,summary=c.convert(payloads,day,counts)
+                packed,digest=encode(payloads)
+                verify(packed,digest,day)
+                n=sum(summary['market_counts'].values())
+                with tx(dsn) as cur:
+                    budget(cur,len(packed))
+                    cur.execute(f'INSERT INTO {NS}.daily(day,body,digest,stock_rows,summary) VALUES (%s,%s,%s,%s,%s::jsonb) ON CONFLICT DO NOTHING',
+                        (day,packed,digest,n,json.dumps(summary)))
+                    inserted=cur.rowcount==1
+                    cur.execute(f'SELECT body,digest FROM {NS}.daily WHERE day=%s',(day,))
+                    got=cur.fetchone()
+                    if not got or got[1]!=digest:raise ValueError('IMMUTABLE_DAY_CONFLICT')
+                    verify(bytes(got[0]),got[1],day)
+                if inserted:added.append(day)
+                saved[day]=summary
+    except Exception as exc:
+        allowed={'CALENDAR_CONFLICT','ADMISSION_BLOCKED','ARCHIVE_BUSY','STORAGE_GUARD','PROVIDER_RESPONSE_UNAVAILABLE','IMMUTABLE_DAY_CONFLICT'}
+        error=str(exc) if isinstance(exc,ValueError) and str(exc) in allowed else 'VALIDATION_OR_STORAGE_FAILED'
+    with tx(dsn) as cur:
+        report,_=status(cur,days)
+        state='PARTIAL' if report['missing_days'] else 'COMPLETE'
+        if error:state='FAILED'
+        report.update(state=state,added_days=added,error=error)
+        cur.execute(f'UPDATE {NS}.run SET status=%s,finished_at=now(),summary=%s::jsonb WHERE slot=%s',
+                    (state,json.dumps(report),stamp))
+    return report
+
+@router.post('/scheduled')
+def scheduled(request:Request):
+    from . import daily_oidc
+    from forward_shadow.scheduler import admitted
+    if os.getenv('NOVA_DAILY_ARCHIVE_ENABLED')!='1':raise HTTPException(503,'DAILY_ARCHIVE_DISABLED')
+    auth=request.headers.get('Authorization','')
+    if not auth.startswith('Bearer '):raise HTTPException(401,'UNAUTHORIZED')
+    try:identity=daily_oidc.authenticate(auth[7:])
+    except ValueError:raise HTTPException(401,'UNAUTHORIZED') from None
+    if not LOCAL.acquire(blocking=False):raise HTTPException(409,'DAILY_ARCHIVE_BUSY')
+    try:
+        report=run(os.getenv('DATABASE_URL','').strip(),os.getenv('KRX_API_KEY','').strip(),identity,datetime.now(KST),admitted)
+        return JSONResponse(report,headers={'Cache-Control':'no-store'})
+    except Exception:raise HTTPException(503,'DAILY_ARCHIVE_UNAVAILABLE') from None
+    finally:LOCAL.release()
+
+@router.get('/status')
+def read_status(request:Request):
+    from research_krx_archive_api import auth
+    auth(request)
+    try:
+        now=datetime.now(KST)
+        end=now.date() if now.time()>=walltime(19) else now.date()-timedelta(days=1)
+        with tx(os.getenv('DATABASE_URL','').strip()) as cur:
+            setup(cur)
+            report,_=status(cur,expected_days(end))
+            cur.execute(f'SELECT status,started_at,finished_at FROM {NS}.run ORDER BY started_at DESC LIMIT 1')
+            last=cur.fetchone()
+        report['last_run']=None if last is None else {'status':last[0],'started_at':last[1].isoformat(),'finished_at':last[2].isoformat() if last[2] else None}
+        return JSONResponse(report,headers={'Cache-Control':'no-store'})
+    except Exception:raise HTTPException(503,'DAILY_ARCHIVE_UNAVAILABLE') from None
