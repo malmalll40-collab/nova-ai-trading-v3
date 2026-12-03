@@ -3,7 +3,7 @@
 (()=>{
   const $ = id=>document.getElementById(id);
   const preview=Boolean(window.NOVA_PREVIEW_DATA);
-  let timer=null, busy=false, submitting=false, retryAt=0,lastPoll=0;
+  let timer=null, busy=false, submitting=false, retryAt=0,lastPoll=0,reconnecting=false;
   const autoAttempt={full:null,pattern:null};
   const POLL_MS=8000, STATUS_TIMEOUT_MS=15000;
   function statusDeadline(){
@@ -49,7 +49,7 @@
     if(!f)return '';
     const labels={CURRENT:'최신 완료 거래일 일치',STALE:'최신 자료 대기 · 이전 기준일 참고',WAIT_PUBLICATION:'공급원 최신 자료 공개 대기 · 신규 매수 보류',CALENDAR_UNKNOWN:'거래일 달력 미확인 · 신호 보류',DATE_INVALID:'기준일 오류 · 신호 보류',NO_RESULT:'추천 기준일 미확인'};
     let msg='추천: '+(labels[f.state]||'미확인')+' · 사용 '+dateLabel(f.basis_day)+' / 최신 완료 '+dateLabel(f.latest_completed_day)+' / 공급원 예정 '+dateLabel(f.provider_expected_day);
-    if(archive)msg+=' · 연구 DB '+dateLabel(archive.latest_day)+(Number.isInteger(archive.missing_days)?' / 누락 '+archive.missing_days+'거래일':' / 확인 불가')+' (추천과 별도)';
+    if(archive)msg+=' · 연구 DB '+dateLabel(archive.latest_day)+(archive.refresh_pending?' / 확인 중':Number.isInteger(archive.missing_days)?' / 누락 '+archive.missing_days+'거래일':' / 확인 불가')+' (추천과 별도)';
     return msg;
   }
   function renderHistorical(target,res){
@@ -276,7 +276,7 @@
       window.NOVAWorkspace?.needsLogin(false);
       if(!data.profiles?.full||!data.profiles?.pattern)throw Error('검색 상태 응답 확인 실패');
       const states=Object.entries(data.profiles).filter(([p])=>p==='full'||p==='pattern');
-      retryAt=0;
+      retryAt=0;reconnecting=false;
       states.forEach(([p,d])=>applyState(p,{...d,research_freshness:data.research_freshness}));
       startPoll();
       if(!submitting&&!states.some(([,d])=>activeStates.includes(d.status))){
@@ -295,6 +295,7 @@
       status(e.name==='AbortError'?'상태 조회 시간 초과 · 검색 중단 여부 미확인 · 자동 재연결':e.message,true);
       for(const p of ['full','pattern']){const pre=prefix(p);$(pre+'Scan').disabled=true;$(pre+'Cancel').disabled=true;}
       if($('patternStatus'))$('patternStatus').textContent=explanation;
+      reconnecting=!loginRequired;
       if(loginRequired)stopPoll();else startPoll();
     }finally{deadline.close();busy=false;}
     if(refresh&&viewOpen()&&!submitting){const [p,key]=refresh;autoAttempt[p]=key;try{sessionStorage.setItem('nova-scan-refresh-'+p,key);}catch{};await scan(p);}
@@ -345,7 +346,7 @@
     finally{btn.disabled=false;}
   }
   function stopPoll(){if(timer){clearInterval(timer);timer=null;}}
-  function startPoll(){if(timer)return;timer=setInterval(()=>{if(viewOpen()){if(Object.values(jobs).some(d=>activeStates.includes(d.status))||Date.now()-lastPoll>=60000)fetchState();}else stopPoll();},POLL_MS);}
+  function startPoll(){if(timer)return;timer=setInterval(()=>{if(viewOpen()){if(reconnecting||Object.values(jobs).some(d=>activeStates.includes(d.status))||Date.now()-lastPoll>=60000)fetchState();}else stopPoll();},POLL_MS);}
   function onViewChange(next){
     if(next!=='recommendations'){stopPoll();return;}
     fetchState();
