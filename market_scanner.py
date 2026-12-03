@@ -401,8 +401,7 @@ def run_market_scan(*, market: str, api_key: str, analyze: Callable[[str],dict],
                     progress: Callable[[dict],None]|None=None, now: datetime|None=None,
                     client:KRXClient|None=None, depth: int = MAX_DEEP,
                     auxiliary_flow:Callable[[str],dict|None]|None=None, pattern_only:bool=False,
-                    check_cancel:Callable[[],None]|None=None, current_guard:bool=False,
-                    parallel_cap:int=1):
+                    check_cancel:Callable[[],None]|None=None, current_guard:bool=False):
     """Run complete KRX universe snapshot and explicit limited deep investigation."""
     if type(pattern_only) is not bool or (pattern_only and analyze_asof is None):
         raise MarketScanError('invalid_profile','신호패턴 검색은 기준일 분석이 필요합니다.')
@@ -478,18 +477,12 @@ def run_market_scan(*, market: str, api_key: str, analyze: Callable[[str],dict],
         lane=row['selection_lane'];result['selection_lanes'][lane]=result['selection_lanes'].get(lane,0)+1
     from nova_v584_pattern_scan import candidate as pattern_candidate, finish as pattern_finish
     pattern_rows=[];pattern_exclusions={}
-    from adaptive_scan import analyze_ordered
-    performance={}
-    def load(row):
-        return analyze_asof(row['symbol'],asof) if analyze_asof else analyze(row['symbol'])
-    def report(done,workers,eta):
-        if progress:progress({'phase':'deep','done':done,'total':len(top),
-            'workers':workers,'eta_seconds':eta,
-            'message':f'전체 {len(whole)}종목 중 1차 후보 {len(selected)}종목, 심층 분석 {done}/{len(top)} · 동시 처리 {workers}종목'+
-            (f' · 남은 시간 약 {max(1,round(eta/60))}분' if eta is not None else '')})
-    for i,row,detail,error in analyze_ordered(top,load,checkpoint,cap=parallel_cap,on_progress=report,metrics=performance):
+    for i,row in enumerate(top):
+        checkpoint()
+        if progress: progress({'phase':'deep','done':i,'total':len(top),
+            'message':f'전체 {len(whole)}종목 중 1차 후보 {len(selected)}종목, 심층 분석 {i}/{len(top)}'})
         try:
-            if error is not None:raise error
+            detail=(analyze_asof(row['symbol'],asof) if analyze_asof else analyze(row['symbol']))
             if isinstance(detail,dict):
                 detail=dict(detail,scan_expected_asof=evaluation_asof)
                 state=((detail.get('scan_freshness') or {}).get('scan_cache') or {}).get('state')
@@ -570,7 +563,6 @@ def run_market_scan(*, market: str, api_key: str, analyze: Callable[[str],dict],
         result['rejection_summary'][reason]=result['rejection_summary'].get(reason,0)+1
         code=failure.get('reason_code') or 'UNKNOWN'
         result['rejection_codes'][code]=result['rejection_codes'].get(code,0)+1
-    result['parallel_execution']=performance
     result['analyzed_fraction']=round(len(top)/len(selected),3) if selected else 0.0
     result['incomplete']=result['deep_failed']>0
     result['signal_pattern_research']=pattern_finish(pattern_rows,pattern_exclusions,asof=asof,target=len(top))
