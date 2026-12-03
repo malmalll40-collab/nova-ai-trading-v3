@@ -114,6 +114,13 @@ def self_test():
         try:explain(f)
         except ValueError:pass
         else:raise AssertionError("invalid explanation")
+    import pandas as pd
+    z=report(ds,pd.DataFrame([f for a in fs.values() for f in a.values()]),
+        {d:{"pro":["000001"]} for d in ds},{d:[("pro",r) for r in a.values()] for d,a in rs.items()})
+    assert z["phases"]["all"]["explained"]==40
+    assert z["phases"]["all"]["patterns"]["range+cmf"]["clean"]==40
+    assert z["phases"]["all"]["pattern_evidence_coverage"]=={"INSUFFICIENT":35,"DESCRIPTIVE_HISTORY":5}
+    assert z["decision_changed"] is False and z["stock_probability_available"] is False
     print("PRO_EXPLANATION_VOTE_PARITY_EMBARGO_AND_SUPPORT_OK")
 
 if __name__=="__main__":self_test()
