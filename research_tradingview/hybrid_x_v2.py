@@ -122,8 +122,8 @@ def summarize(selected,days,bars,fee,period):
             adverse_per_slot_pct=100*m["adverse_conservative"]/slots if slots else None)
     return out
 
-def run(dsn):
-    raw,ix,days=load(dsn)
+def run(dsn, *, snapshot=None):
+    raw,ix,days=load(dsn) if snapshot is None else snapshot
     top,eligible=top_pools(raw,ix,days);base=selections(top,days)
     parity=dict(raw_rows=len(raw),sessions=len(days),eligible=eligible,top300=len(top))
     for key in ("atr","energy","pro","exploratory_pair","missing_pro_features"):parity[key]=sum(len(v[key]) for v in base.values())
