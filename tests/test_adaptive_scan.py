@@ -83,3 +83,60 @@ def test_sequential_and_parallel_rank_outputs_identical(monkeypatch,pattern_only
     five=m.run_market_scan(**kw,parallel_cap=5)
     one.pop('parallel_execution');five.pop('parallel_execution')
     assert one==five
+
+def test_default_cap_two_and_configuration(monkeypatch):
+    monkeypatch.delenv('NOVA_SCAN_MAX_WORKERS',raising=False)
+    assert a.configured_cap()==2
+    monkeypatch.setenv('NOVA_SCAN_MAX_WORKERS','5')
+    assert a.configured_cap()==5
+    monkeypatch.setenv('NOVA_SCAN_MAX_WORKERS','bad')
+    assert a.configured_cap()==1
+
+def test_rolling_refills_before_slowest_candidate_finishes():
+    slow=threading.Event();third=threading.Event()
+    def work(row):
+        if row==0:
+            assert third.wait(2),'batch barrier still blocking'
+            slow.set()
+        if row==2:
+            assert not slow.is_set()
+            third.set()
+        return row
+    result=list(a.analyze_ordered(list(range(6)),work,lambda:None,cap=2,
+                                 sample=lambda:None,error_count=lambda:0))
+    assert all(e is None for _,_,_,e in result)
+    assert [v for _,_,v,_ in result]==list(range(6))
+
+def test_scan_kis_serial_and_compute_overlap(monkeypatch):
+    monkeypatch.setattr(a,'_NEXT_START',0.)
+    monkeypatch.setattr(a,'MIN_INTERVAL',.005)
+    lock=threading.Lock();active=0;peak=0;arrivals=[]
+    cpu_started=threading.Event();io_during_cpu=threading.Event()
+    def work(row):
+        nonlocal active,peak
+        if row==1:assert cpu_started.wait(2)
+        with a.scan_transport():
+            with lock:
+                active+=1;peak=max(peak,active);arrivals.append(time.monotonic())
+            time.sleep(.015)
+            with lock:active-=1
+            if row==1 and cpu_started.is_set():io_during_cpu.set()
+        with a.scan_compute():
+            if row==0:
+                cpu_started.set()
+                assert io_during_cpu.wait(2)
+        return row
+    metrics={}
+    result=list(a.analyze_ordered([0,1],work,lambda:None,cap=2,metrics=metrics,
+                                 sample=lambda:None,error_count=lambda:0))
+    assert all(e is None for _,_,_,e in result)
+    assert peak==1 and len(arrivals)==2
+    assert arrivals[1]-arrivals[0]>=.019
+    assert metrics['kis_calls']==2 and metrics['completed']==2
+    assert metrics['compute_seconds']>0 and metrics['kis_transport_seconds']>0
+
+def test_no_extra_transport_wait_outside_scan(monkeypatch):
+    monkeypatch.setattr(a,'_NEXT_START',time.monotonic()+100)
+    with a.scan_transport():pass
+    with a.scan_compute():pass
+

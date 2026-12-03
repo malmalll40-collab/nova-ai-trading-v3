@@ -74,3 +74,11 @@ def test_slow_loader_not_reused_past_ttl():
     ticks=iter([0.,0.,6.])
     cache.fetch('005930.KS',ASOF,'a',sample,now=NOW,clock=lambda:next(ticks))
     assert not cache._entries
+
+def test_production_cache_reuses_verified_previous_day_for_15_minutes_only():
+    from nova_v593_scan_cache import CACHE
+    assert CACHE.ttl==900
+    cache=VerifiedScanCache(ttl=CACHE.ttl)
+    for t,state in [(0.,'MISS'),(899.,'HIT'),(900.,'MISS')]:
+        result=cache.fetch('005930.KS',ASOF,'fixture',sample,now=NOW,clock=lambda:t)
+        assert result.daily_integrity['scan_cache']['state']==state
