@@ -17,7 +17,7 @@ _NEXT_START=0.0
 MIN_INTERVAL=.25
 
 def configured_cap():
-    try:return max(1,min(MAX_WORKERS,int(os.getenv('NOVA_SCAN_MAX_WORKERS','2'))))
+    try:return max(1,min(MAX_WORKERS,int(os.getenv('NOVA_SCAN_MAX_WORKERS','5'))))
     except (ValueError,TypeError):return 1
 
 @contextmanager
