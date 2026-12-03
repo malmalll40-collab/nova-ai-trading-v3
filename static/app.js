@@ -282,17 +282,24 @@ function pwaStatus(){
   setText('installStatus',installed?'홈 화면 앱 모드로 실행 중입니다.':window.isSecureContext?'외부 Chrome/삼성 인터넷에서 열린 HTTPS 페이지의 메뉴에서 설치하세요.':'HTTPS 주소에서 다시 접속하세요.');
 }
 
+function setAuthBadge(state,label){const b=$('authBadge');if(b)b.dataset.state=state;setText('authBadgeText',label);}
+let authCheckGeneration=0, lastAuthCheck=0;
 async function checkAuthStatus(){
-  if(PREVIEW){setText('authState','오프라인 체험판 · 서버 인증 없음');return null;}
+  const generation=++authCheckGeneration;lastAuthCheck=Date.now();
+  if(PREVIEW){setAuthBadge('preview','체험판');setText('authState','오프라인 체험판 · 서버 인증 없음');return null;}
+  setAuthBadge('checking','로그인 확인 중');
   try{
     const token=safeSession.get('nova3-token');
     const r=await fetch('/api/auth/status',{cache:'no-store',credentials:'same-origin',headers:token?{Authorization:'Bearer '+token}:{}});
     if(!r.ok)throw new Error('접속 확인 실패');
-    const d=await r.json();authReady=d.authenticated;
+    const d=await r.json();if(generation!==authCheckGeneration)return null;
+    if(typeof d.authenticated!=='boolean'||typeof d.token_required!=='boolean')throw Error('인증 응답 오류');
+    authReady=d.authenticated;
+    setAuthBadge(!d.token_required?'public':d.authenticated?'authenticated':'required',!d.token_required?'인증 불필요':d.authenticated?'로그인 완료':'로그인 필요');
     window.NOVAWorkspace?.needsLogin(d.token_required===true&&!d.authenticated);
     setText('authState',!d.token_required?'서버 접근 토큰 필요 없음':d.authenticated?'✓ 로그인 유지 중 · 토큰 재입력 불필요':'로그아웃 상태 · 서버 접근 토큰을 한 번 입력하세요.');
     return d;
-  }catch{setText('authState','서버에 연결할 수 없어 인증 상태를 확인하지 못했습니다.');return null;}
+  }catch{if(generation===authCheckGeneration){authReady=false;setAuthBadge('unknown','로그인 확인 불가');setText('authState','서버에 연결할 수 없어 인증 상태를 확인하지 못했습니다.');}return null;}
 }
 async function saveLoginAndSettings(){
   const btn=$('saveSettings');btn.disabled=true;
@@ -319,12 +326,13 @@ async function saveLoginAndSettings(){
     if(view==='recommendations')window.NOVAScanner?.load();
     window.NOVAFlow?.onViewChange(view);
     if(view==='analyze')analyze();
-  }catch(err){setText('authState',err.message);showMessage(err.message,'error');}
+  }catch(err){void checkAuthStatus();setText('authState',err.message);showMessage(err.message,'error');}
   finally{btn.disabled=false;}
 }
 async function logoutDevice(){
   if(PREVIEW)return;
-  try{await fetch('/api/auth/logout',{method:'POST',credentials:'same-origin',cache:'no-store'});}catch{}
+  ++authCheckGeneration;setAuthBadge('checking','로그아웃 확인 중');
+  try{const r=await fetch('/api/auth/logout',{method:'POST',credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error('logout failed');}catch{setAuthBadge('unknown','로그아웃 확인 불가');setText('authState','로그아웃 실패 · 연결 후 다시 시도하세요.');return;}
   safeSession.remove('nova3-token');$('tokenInput').value='';authReady=false;
   analysisGeneration++;
   if(pending){pending.abort();pending=null;document.querySelector('#searchForm button').disabled=false;}
@@ -332,9 +340,8 @@ async function logoutDevice(){
   window.NOVACandles?.clearTerminal('로그아웃','차트');
   selectView(view);
   void window.NOVACandles?.showExample();
-  checkAuthStatus();
+  await checkAuthStatus();
   if(view==='recommendations')window.NOVAScanner?.load();
-  setText('authState','로그아웃 완료 · 다음 분석 전에 토큰을 입력하세요.');
   showMessage('이 기기에서 로그아웃했습니다.','');
 }
 function compareIcon(signal){return ICON[signal]??'—';}
@@ -946,7 +953,7 @@ function init(){
       selectView('analyze');showMessage('먼저 종목을 분석한 뒤 이 메뉴를 확인해 주세요.');
     }else selectView(target);
     if(b.hasAttribute('data-focus-symbol'))window.NOVAWorkspace?.focusSymbol();
-    if(b.hasAttribute('data-open-results'))window.NOVAWorkspace?.selectScan('v6FullResults');
+    if(b.hasAttribute('data-open-results'))window.NOVAWorkspace?.selectScan(b.dataset.openResults||'fullMarketMenu');
     window.scrollTo({top:0,behavior:'smooth'});
   });
   document.querySelectorAll('[data-guide-action="settings"]').forEach(b=>b.onclick=()=>$('settingsDialog').showModal());
@@ -961,6 +968,8 @@ function init(){
     safeStore.set('nova3-watch',watchlist);updateWatchButton();window.NOVAMonitor?.afterChange();
   };
   $('settingsButton').onclick=()=>$('settingsDialog').showModal();
+  $('authBadge').onclick=()=>{$('settingsDialog').showModal();void checkAuthStatus();};
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastAuthCheck>30000)void checkAuthStatus();});
   $('costInput').oninput=()=>setText('costDisplay',`편도 ${$('costInput').value}bp`);
   $('saveSettings').onclick=saveLoginAndSettings;
   $('logoutButton').onclick=logoutDevice;

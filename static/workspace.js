@@ -4,9 +4,8 @@
   const byId = id => document.getElementById(id);
   const all = selector => [...document.querySelectorAll(selector)];
   const scanGroups = {
-    fullMarketMenu: ['fullMarketMenu'],
-    patternMenu: ['patternMenu'],
-    v6FullResults: ['v6FullResults', 'v6PatternResults'],
+    fullMarketMenu: ['fullMarketMenu', 'v6FullResults'],
+    patternMenu: ['patternMenu', 'v6PatternResults'],
     popularPanel: ['popularPanel', 'workspaceFlow']
   };
   let activeScan = 'fullMarketMenu';
