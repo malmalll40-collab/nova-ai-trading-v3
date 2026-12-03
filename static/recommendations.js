@@ -66,7 +66,7 @@
     if(res.scan_profile==='pattern'){
       const target=$('patternResults');if(!target)return;
       target.replaceChildren();
-      const meta=document.createElement('p');meta.className='recommend-status';meta.textContent=freshnessText(res.freshness_guard,res.research_freshness);target.append(meta);
+      if(res.freshness_guard){const meta=document.createElement('p');meta.className='recommend-status';meta.textContent=freshnessText(res.freshness_guard,res.research_freshness);target.append(meta);}
       try{window.NOVAPatternResearch.render(target,res);}catch{target.textContent='신호패턴 화면 표시 실패';}
       return;
     }
