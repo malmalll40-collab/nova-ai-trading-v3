@@ -8,6 +8,7 @@ from research_energy_pro.historical_replay import load,top_pools,selections,hist
 from research_energy_pro.manual_outcome import outcome
 from research_energy_pro.adaptive import score
 from research_energy_pro.regime_policy_v2 import wilson
+from research_energy_pro.signal_explanation import report as explanation_report, self_test as explanation_test
 
 H=5
 FEE=60
@@ -125,11 +126,13 @@ def run(dsn):
     late=[d for d in ds[:-H] if d>="20260101"]
     return dict(status="SIGNAL_RELIABILITY_RESEARCH_ONLY",cutoff=CUTOFF,parity=parity,
         periods={k:evaluate(ds,rows,tr,v) for k,v in (("all",ds[:-H]),("early_purged",early),("2026_reviewed",late))},
+        explanation=explanation_report(ds,top,s,rows),
         thresholds=dict(min_signals=MIN_SIGNALS,min_days=MIN_DAYS,high_lower=.30,high_risk_upper=.50,moderate_mean=.30,shrink_prior=SHRINK_PRIOR),
         horizon=H,fee_bps_per_side=FEE,independent_holdout=False,prospective_receipt=False,orders_enabled=False,live_adoption=False,
         note="Exploratory past-only disjoint-group Laplace estimate of conservative clean event, not a calibrated stock-specific probability. Wilson descriptive; overlapping outcomes not independent. Unknown counted as nonclean and adverse. Brier compared only on common rated observations. Two-slot opportunity average not portfolio return.")
 
 def self_test():
+    explanation_test()
     from datetime import date,timedelta
     ds=[(date(2026,1,1)+timedelta(days=i)).strftime("%Y%m%d") for i in range(50)]
     rows={}
