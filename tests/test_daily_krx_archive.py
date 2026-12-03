@@ -33,6 +33,10 @@ def test_resume_clean_partial_only():
     identity='a'*64
     assert a.resume_slot(stamp,None,identity)==stamp
     assert a.resume_slot(stamp,('PARTIAL',{'error':None,'missing_days':['20261201']}),identity)==stamp+'-resume-'+identity
+    failed=('FAILED',{'error':'PROVIDER_RESPONSE_UNAVAILABLE','missing_days':['20261203']})
+    assert a.resume_slot(stamp,failed,identity)==stamp+'-resume-provider-retry'
+    assert a.resume_slot(stamp,failed,identity,retry_used=True) is None
+    assert a.resume_slot(stamp,('FAILED',{'error':'STORAGE_GUARD','missing_days':['20261203']}),identity) is None
     for previous in [('RUNNING',None),('COMPLETE',{'missing_days':[]}),
                      ('FAILED',{'error':'PROVIDER_RESPONSE_UNAVAILABLE'}),
                      ('PARTIAL',{'error':'PROVIDER_RESPONSE_UNAVAILABLE','missing_days':['20261201']}),
@@ -43,5 +47,5 @@ def test_catchup_push_identity_is_main_workflow_only():
     from forward_shadow import daily_oidc as o
     claims={**o.EXPECTED,'event_name':'push','iss':o.ISSUER,'aud':o.AUDIENCE,'jti':'fresh'}
     assert o.identity(claims)
-    for changes in ({'ref':'refs/heads/other'},{'workflow_ref':'other'},{'event_name':'pull_request'},{'aud':o.AUDIENCE.replace('scheduled-v2','scheduled')}):
+    for changes in ({'ref':'refs/heads/other'},{'workflow_ref':'other'},{'event_name':'pull_request'},{'aud':o.AUDIENCE.replace('scheduled-v3','scheduled')}):
         assert not o.identity({**claims,**changes})
