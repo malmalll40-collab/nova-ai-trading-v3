@@ -20,6 +20,9 @@ _CACHE_LOCK=threading.RLock()
 _REGULAR_CACHE={}
 _REGULAR_DIAGNOSTICS={}
 _REGULAR_LOCK=threading.RLock()
+# Bounded lock stripes: serialize duplicate keys, not all symbols.
+_REGULAR_KEY_LOCKS=tuple(threading.RLock() for _ in range(64))
+def _regular_key_lock(key):return _REGULAR_KEY_LOCKS[hash(key)%len(_REGULAR_KEY_LOCKS)]
 _CACHE_TTL=300
 _FIELDS=('Open','High','Low','Close')
 
@@ -71,21 +74,23 @@ def regular_reference(api, code, day):
 
 def cached_regular_reference(api, code, day, *, force=False):
     key=(code,day.isoformat())
-    with _REGULAR_LOCK:
-        rec=_REGULAR_CACHE.get(key)
-        if not force and rec and time.monotonic()-rec[0]<_CACHE_TTL:
-            return rec[1]
-        _REGULAR_DIAGNOSTICS.pop(key,None)
+    with _regular_key_lock(key):
+        with _REGULAR_LOCK:
+            rec=_REGULAR_CACHE.get(key)
+            if not force and rec and time.monotonic()-rec[0]<_CACHE_TTL:
+                return rec[1]
+            _REGULAR_DIAGNOSTICS.pop(key,None)
         result=regular_reference(api,code,day)
-        if len(_REGULAR_CACHE)>=256:_REGULAR_CACHE.clear()
-        _REGULAR_CACHE[key]=(time.monotonic(),result)
+        with _REGULAR_LOCK:
+            if len(_REGULAR_CACHE)>=256:_REGULAR_CACHE.clear()
+            _REGULAR_CACHE[key]=(time.monotonic(),result)
         return result
 
 
 def discard_failed_regular_reference(code, day):
     """Invalidate only a negative cache entry for an explicit collector retry."""
     key=(code,day.isoformat())
-    with _REGULAR_LOCK:
+    with _regular_key_lock(key),_REGULAR_LOCK:
         rec=_REGULAR_CACHE.get(key)
         if rec is not None and rec[1] is None:
             _REGULAR_CACHE.pop(key,None)
