@@ -196,10 +196,9 @@ def public_chart(page):
     expect(page.locator('#workspaceQuery')).to_be_hidden()
 
 
-def connected_chart(page, url):
+def connected_chart(page, url, sample):
     # Use the server's synthetic analysis as a schema fixture. Brokerage is never contacted.
-    origin = url.rstrip('/')
-    sample = page.request.get(origin+'/api/analysis', params={'symbol':'DEMO','source':'demo','mode':'스윙'}).json()
+    sample = dict(sample)
     symbol = '005930.KS'
     sample.update(symbol=symbol, source='kis', requested_source='kis', is_demo=False, is_stale=False)
     base_chart = sample['chart']
@@ -314,6 +313,37 @@ def onboarding(browser, mobile, url, errors):
     page.locator('#onboardTokenClose').click()
     expect(page.locator('#onboardToken')).to_be_hidden()
     page.close()
+    # Existing signed-in device, including devices marked as completed in v1.
+    existing=browser.new_page(**mobile)
+    existing.on('pageerror',lambda exc:errors.append(str(exc)))
+    existing.add_init_script("localStorage.setItem('nova3-config',JSON.stringify({source:'kis',mode:'스윙',cost:15,auto:false}));localStorage.setItem('nova-onboard-v1-seen','1')")
+    signed_in={'value':True}
+    login_posts=[]
+    existing.route('**/api/auth/status',lambda route:route.fulfill(json={'authenticated':signed_in['value'],'token_required':True}))
+    existing.route('**/api/auth/login',lambda route:(login_posts.append(1),route.fulfill(status=500,json={'detail':'unexpected login'})))
+    existing.route('**/api/analysis?**',lambda route:route.fulfill(status=503,json={'detail':'fixture'}))
+    existing.goto(url,wait_until='domcontentloaded')
+    expect(existing.locator('#onboardToken')).to_be_visible()
+    expect(existing.locator('#onboardTokenStatus')).to_contain_text('토큰을 다시 입력할 필요가 없습니다')
+    expect(existing.locator('#onboardGuide')).to_be_hidden()
+    expect(existing.locator('#onboardTokenSettings')).to_have_text('로그인 완료 · 다음 안내')
+    existing.locator('#onboardTokenSettings').click()
+    expect(existing.locator('#onboardGuide')).to_be_visible()
+    expect(existing.locator('#settingsDialog')).to_be_hidden()
+    existing.locator('#onboardGuideStart').click()
+    existing.reload(wait_until='domcontentloaded')
+    expect(existing.locator('#authBadge')).to_have_attribute('data-state','authenticated')
+    expect(existing.locator('#onboardToken')).to_be_hidden()
+    expect(existing.locator('#onboardGuide')).to_be_hidden()
+    assert not login_posts
+    signed_in['value']=False
+    existing.reload(wait_until='domcontentloaded')
+    expect(existing.locator('#onboardToken')).to_be_visible()
+    expect(existing.locator('#onboardTokenSettings')).to_have_text('서버 접근 토큰 설정하기')
+    expect(existing.locator('#onboardTokenStatus')).to_be_hidden()
+    existing.locator('#onboardTokenLater').click()
+    expect(existing.locator('#onboardGuide')).to_be_hidden()
+    existing.close()
     # New public device needs only the quick guide; skipping does not authorize.
     public=browser.new_page(**mobile)
     public.on('pageerror',lambda exc:errors.append(str(exc)))
@@ -343,15 +373,21 @@ def main():
         mobile = dict(locale='ko-KR', timezone_id='Asia/Seoul', has_touch=True,
                       viewport={'width':384,'height':832}, service_workers='block', reduced_motion='reduce')
         errors = []
+        fixture_client=playwright.request.new_context()
+        response=fixture_client.get(url.rstrip('/')+'/api/analysis',params={'symbol':'DEMO','source':'demo','mode':'스윙'})
+        assert response.ok, f'Synthetic analysis fixture unavailable: HTTP {response.status}'
+        sample=response.json()
+        assert 'chart' in sample, 'Synthetic analysis schema missing chart'
+        fixture_client.dispose()
         onboarding(browser,mobile,url,errors)
         demo = browser.new_page(**mobile)
-        demo.add_init_script("localStorage.setItem('nova-onboard-v1-seen','1')")
+        demo.add_init_script("localStorage.setItem('nova-onboard-v2-seen','1')")
         demo.on('pageerror', lambda exc: errors.append(str(exc)))
         demo.goto(url, wait_until='domcontentloaded')
         demo_chart(demo, output)
         demo.close()
         page = browser.new_page(**mobile)
-        page.add_init_script("localStorage.setItem('nova-onboard-v1-seen','1')")
+        page.add_init_script("localStorage.setItem('nova-onboard-v2-seen','1')")
         page.on('pageerror', lambda exc: errors.append(str(exc)))
         page.goto(url, wait_until='domcontentloaded')
         public_chart(page)
@@ -359,9 +395,9 @@ def main():
         independent_searches(page)
         research_and_settings(page)
         connected = browser.new_page(**mobile)
-        connected.add_init_script("localStorage.setItem('nova-onboard-v1-seen','1')")
+        connected.add_init_script("localStorage.setItem('nova-onboard-v2-seen','1')")
         connected.on('pageerror', lambda exc: errors.append(str(exc)))
-        connected_chart(connected, url)
+        connected_chart(connected, url, sample)
         assert not errors, errors
         browser.close()
     print(json.dumps({'route_viewports':54,'independent_profiles':2,'report_picker':'all reports',
