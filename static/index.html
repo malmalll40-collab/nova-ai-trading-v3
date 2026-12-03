@@ -492,7 +492,15 @@
           <select id="patternSource" class="field-input"><option value="auto">자동 선택 (최신 KRX 우선)</option><option value="fsc">금융위원회 일별 시세 (T+1)</option><option value="krx">KRX 일별매매정보 (장 마감)</option></select><p class="small muted">두 검색을 독립적으로 요청·취소할 수 있습니다. API 보호를 위해 앞선 작업이 실행 중이면 대기 후 자동 시작합니다.</p>
               <p class="note">시장·공급원·심층 분석 범위를 별도로 선택합니다. 엄격 매수·관심 후보 및 부가 백테스트는 실행하지 않습니다.</p></details><div class="scan-actions"><button type="button" id="patternScan" class="primary-button recommend-run" disabled>신호패턴 종목 검색</button>
               <button type="button" id="patternCancel" class="recommend-diag-button" disabled>검색 취소</button></div>
-              <p id="patternStatus" class="recommend-status" role="status" aria-live="polite">검색 기능 연결 대기 · 계속 이 상태라면 페이지를 새로고침하세요.</p>
+              <div id="patternScanState" class="recommend-scan-state" data-state="idle" role="status" aria-live="polite" aria-atomic="true">
+            <div class="recommend-scan-head">
+              <span id="patternScanIcon" class="recommend-scan-icon" aria-hidden="true">○</span>
+              <div class="recommend-scan-copy"><strong id="patternScanLabel">검색 대기</strong><small id="patternScanDetail">검색 버튼을 누르면 진행 상황이 표시됩니다.</small></div>
+              <span id="patternScanCount" class="recommend-scan-count" hidden></span>
+            </div>
+            <div id="patternProgressTrack" class="recommend-progress-track" role="progressbar" aria-label="AI 신호패턴 심층 분석 진행률" aria-valuemin="0" aria-valuemax="100"><span id="patternProgressFill" class="recommend-progress-fill"></span></div>
+          </div>
+          <p id="patternStatus" class="recommend-status" role="status" aria-live="polite">검색 기능 연결 대기 · 계속 이 상태라면 페이지를 새로고침하세요.</p>
 
             </div>
           </section>
