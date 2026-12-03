@@ -461,12 +461,18 @@ def run_market_scan(*, market: str, api_key: str, analyze: Callable[[str],dict],
         'realtime':False,'method':label + f' 전체 일별 스냅샷 1차(거래대금/시총 활동률 분산) → 최대 {depth}개 후보 NOVA 스윙/재무/과거별도검증 심층 선별',
         'risk_note':'매수 후보는 미래 수익 확률이 아니며 투자 주문을 실행하지 않습니다. 1차 선별을 통과한 전체 종목을 심층 분석한 것은 아닙니다.',
         'persistence':'Render 프로세스 메모리에만 저장; 서버 재시작 시 결과 소멸'}
+    evaluation_asof=expected_asof
     if current_guard:
-        from recommendation_freshness import assess,project
-        if not assess(result,result['data_source_id'],moment)['allow_current_buy']:
-            result.update(deep_target=0,incomplete=True,scan_profile='pattern' if pattern_only else 'full')
-            checkpoint()
-            return project(result,result['data_source_id'],moment)
+        from recommendation_freshness import assess,project,historical_allowed
+        guard=assess(result,result['data_source_id'],moment)
+        if not guard['allow_current_buy']:
+            if analyze_asof is None or not historical_allowed(guard,moment):
+                result.update(deep_target=0,incomplete=True,scan_profile='pattern' if pattern_only else 'full')
+                checkpoint()
+                return project(result,result['data_source_id'],moment)
+            # Only a verified historical snapshot can be evaluated for reference.
+            # Individual KIS bars must still match this exact date.
+            evaluation_asof=asof
     for row in top:
         lane=row['selection_lane'];result['selection_lanes'][lane]=result['selection_lanes'].get(lane,0)+1
     from nova_v584_pattern_scan import candidate as pattern_candidate, finish as pattern_finish
@@ -478,13 +484,13 @@ def run_market_scan(*, market: str, api_key: str, analyze: Callable[[str],dict],
         try:
             detail=(analyze_asof(row['symbol'],asof) if analyze_asof else analyze(row['symbol']))
             if isinstance(detail,dict):
-                detail=dict(detail,scan_expected_asof=expected_asof)
+                detail=dict(detail,scan_expected_asof=evaluation_asof)
                 state=((detail.get('scan_freshness') or {}).get('scan_cache') or {}).get('state')
                 if state in result['scan_cache_counts']:result['scan_cache_counts'][state]+=1
             result['deep_succeeded']+=1
             # Failures in the research overlay cannot change existing candidates.
             try:
-                p,reason=pattern_candidate(row,detail,asof,expected_asof)
+                p,reason=pattern_candidate(row,detail,asof,evaluation_asof)
                 if p is not None:pattern_rows.append(p)
                 else:pattern_exclusions[reason]=pattern_exclusions.get(reason,0)+1
             except Exception:
@@ -570,7 +576,7 @@ def run_market_scan(*, market: str, api_key: str, analyze: Callable[[str],dict],
     checkpoint()
     if progress:progress({'phase':'complete','done':len(top),'total':len(top),
         'message':(f'신호패턴 분석 완료: {len(pattern_rows)}개 연구 후보' if pattern_only else f'분석 완료: {len(result["recommendations"])}개 매수 후보')+f', 심층 조회 실패 {result["deep_failed"]}개'})
-    return result
+    return project(result,result['data_source_id'],moment) if current_guard else result
 
 
 def classify_krx_response(http_status: int, payload, market: str):
