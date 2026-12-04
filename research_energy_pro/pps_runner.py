@@ -52,6 +52,19 @@ def wait_for_stage(dsn,day,entry):
         print(json.dumps(dict(status='WAITING_STAGE',decision_day=day,missing_stage_sessions=report['missing_stage_sessions'])),flush=True)
         clock.sleep(60)
 
+def preflight_counts(rows,f,selected):
+    # Candidate scarcity is not a feature computation error.
+    if not rows:raise ValueError('PPS_NO_ELIGIBLE_ROWS')
+    if f.code.duplicated().any():raise ValueError('PPS_DUPLICATE_FEATURE_CODE')
+    lookup=f.set_index('code').to_dict('index')
+    checked=[(r,flags(lookup.get(r['code']))) for r in rows]
+    ready=sum(q['status']=='READY' for _,q in checked)
+    candidates=[q for r,q in checked if r['core'] or r['code'] in selected['atr']]
+    candidate_ready=sum(q['status']=='READY' for q in candidates)
+    if not ready:raise ValueError('PPS_NO_READY_ELIGIBLE_FEATURES')
+    if candidates and not candidate_ready:raise ValueError('PPS_NO_READY_CANDIDATE_FEATURES')
+    return dict(eligible_feature_ready=ready,eligible_feature_unavailable=len(rows)-ready,core_or_selected_count=len(candidates),pps_ready=candidate_ready,selection_status='CANDIDATES_PRESENT' if candidates else 'NO_BUY_CANDIDATES')
+
 def preflight(dsn):
     # Frozen previously published session. Never emit a preopen receipt or
     # treat these diagnostic rows as independent observations.
@@ -63,10 +76,9 @@ def preflight(dsn):
     import math
     for r in rows:
         if not math.isfinite(r['range_ratio']):r['range_ratio']=None
-    selected=select(day,rows);lookup=f.set_index('code').to_dict('index')
-    checked=[flags(lookup.get(r['code'])) for r in rows if r['core'] or r['code'] in selected['atr']]
-    if not checked or not any(x['status']=='READY' for x in checked):raise ValueError('no ready PPS features')
-    return dict(status='HISTORICAL_PREFLIGHT_READY',day=day,raw_rows=len(raw),session_count=len(days),eligible_rows=len(rows),core_or_selected_count=len(checked),pps_ready=sum(x['status']=='READY' for x in checked),selected_counts={k:len(selected[k]) for k in ('atr','energy','pro')},source_sha256=h,prospective_receipt=False,orders_enabled=False)
+    selected=select(day,rows)
+    counts=preflight_counts(rows,f,selected)
+    return dict(status='HISTORICAL_PREFLIGHT_READY',day=day,raw_rows=len(raw),session_count=len(days),eligible_rows=len(rows),**counts,selected_counts={k:len(selected[k]) for k in ('atr','energy','pro')},source_sha256=h,prospective_receipt=False,orders_enabled=False)
 
 def capture(dsn,path):
     now=datetime.now(KST);eligible,_=analysis_publication(now)
@@ -87,11 +99,33 @@ def capture(dsn,path):
     path.write_text(canonical(receipt),encoding='utf-8')
     return dict(status='PREOPEN_DRAFT_READY',decision_day=day,entry_day=entry,records=len(receipt['payload']['records']),sha256=receipt['sha256'],prospective_receipt=False,orders_enabled=False)
 
+def self_test():
+    row=dict(code='000001',core=False)
+    f=pd.DataFrame([dict(code='000001',p20=.8,p120=.55,atr_pct=.03,vr=1.2,dist_atr=.5,peer_rs=.8)])
+    out=preflight_counts([row],f,{'atr':[]})
+    assert out['selection_status']=='NO_BUY_CANDIDATES' and out['eligible_feature_ready']==1 and out['pps_ready']==0
+    out=preflight_counts([dict(row,core=True)],f,{'atr':[]})
+    assert out['selection_status']=='CANDIDATES_PRESENT' and out['pps_ready']==1
+    for rows,frame,expected in [([],f,'PPS_NO_ELIGIBLE_ROWS'),([row],f.assign(p120=float('nan')),'PPS_NO_READY_ELIGIBLE_FEATURES'),([row,dict(code='000002',core=True)],f,'PPS_NO_READY_CANDIDATE_FEATURES')]:
+        try:preflight_counts(rows,frame,{'atr':[]})
+        except ValueError as exc:assert str(exc)==expected
+        else:raise AssertionError(expected)
+    print('PPS_PREFLIGHT_ZERO_SIGNAL_SYNTHETIC_OK')
+
 def main():
-    ap=argparse.ArgumentParser();ap.add_argument('--output',default='pps-receipt.json');ap.add_argument('--preflight',action='store_true');args=ap.parse_args()
+    ap=argparse.ArgumentParser();ap.add_argument('--output',default='pps-receipt.json');ap.add_argument('--preflight',action='store_true');ap.add_argument('--test',action='store_true');args=ap.parse_args()
+    if args.test:self_test();return
     try:
         dsn=os.environ['NOVA_VOLUME_RESEARCH_DSN']
         print(json.dumps(preflight(dsn) if args.preflight else capture(dsn,Path(args.output)),allow_nan=False))
     except StageCoverageError as e:print(json.dumps(dict(status='BLOCKED_MISSING_STAGE',detail=e.report,orders_enabled=False)));raise SystemExit(1) from None
-    except Exception as e:print('PPS_BLOCKED',type(e).__name__);raise SystemExit(1) from None
+    except Exception as e:
+        # Emit only whitelisted internal codes and repository-relative stack locations,
+        # never database DSNs, raw values or exception strings from external libraries.
+        import traceback
+        allowed={'PPS_NO_ELIGIBLE_ROWS','PPS_DUPLICATE_FEATURE_CODE','PPS_NO_READY_ELIGIBLE_FEATURES','PPS_NO_READY_CANDIDATE_FEATURES','preopen stage deadline','capture deadline','snapshot missing','archive days','as-of','no ready PPS features','feature bounds','coverage/duplicate','identity','future data forbidden'}
+        code=str(e) if type(e) is ValueError and str(e) in allowed else 'UNCLASSIFIED'
+        locations=[f'{Path(x.filename).name}:{x.lineno}:{x.name}' for x in traceback.extract_tb(e.__traceback__) if 'research_energy_pro' in Path(x.filename).parts or Path(x.filename).name=='research_krx_archive.py']
+        print(json.dumps(dict(status='PPS_BLOCKED',error_type=type(e).__name__,code=code,locations=locations,orders_enabled=False)))
+        raise SystemExit(1) from None
 if __name__=='__main__':main()
