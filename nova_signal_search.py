@@ -59,14 +59,16 @@ def historical(cur):
 
 def combine(days,keys,mode,market,coverage,events):
     missing=[{"day":d,"signal":k} for d in days for k in keys if (d,k) not in coverage]
-    # Never report an unknown lane as zero, even when OR is selected.
-    if missing:return {"status":"INCOMPLETE","rows":[],"missing":missing}
+    # Only show dates with complete coverage of every selected lane.
+    # Never infer absence from unknown lanes, even for OR.
+    complete=[d for d in days if all((d,k) in coverage for k in keys)]
+    if not complete:return {"status":"INCOMPLETE","rows":[],"missing":missing,"verified_days":[]}
     rows=[]
     for (d,s),v in sorted(events.items(),key=lambda x:(x[0][0],x[0][1]),reverse=True):
-        if d not in days or (market=="kospi" and not s.endswith(".KS")) or (market=="kosdaq" and not s.endswith(".KQ")):continue
+        if d not in complete or (market=="kospi" and not s.endswith(".KS")) or (market=="kosdaq" and not s.endswith(".KQ")):continue
         hit=[k for k in keys if k in v]
         if hit and (mode=="any" or len(hit)==len(keys)):rows.append({"day":d,"symbol":s,"signals":hit})
-    return {"status":"READY","rows":rows,"missing":[]}
+    return {"status":"PARTIAL" if missing else "READY","rows":rows,"missing":missing,"verified_days":complete}
 
 def search(dsn,keys,mode,market,day,lookback):
     with tx(dsn) as cur:
@@ -74,7 +76,8 @@ def search(dsn,keys,mode,market,day,lookback):
         days=calendar(cur,datetime.now(KST))
         if not days:raise ValueError("calendar")
         end=day or days[-1]
-        if end not in days or days.index(end)+1<lookback:raise ValueError("date unavailable")
+        if end not in days or days.index(end)+1<lookback:
+            return dict(version=VERSION,status="DATE_UNAVAILABLE",day=end,latest_published=days[-1],days=[],rows=[],missing=[],verified_days=[],signals=list(keys),mode=mode,market=market,research_only=True,orders_enabled=False,inventory_verified=False)
         window=days[days.index(end)+1-lookback:days.index(end)+1]
         covered=set();events={}
         old=[d for d in window if d<=CUTOFF]
@@ -108,7 +111,10 @@ def self_test():
     assert len(combine(ds,ks,"any","all",cv,ev)["rows"])==3
     assert len(combine(ds,ks,"all","all",cv,ev)["rows"])==1
     assert len(combine(ds,ks,"any","kosdaq",cv,ev)["rows"])==1
-    assert combine(ds,ks,"any","all",cv-{(ds[0],"pro")},ev)["status"]=="INCOMPLETE"
+    partial=combine(ds,ks,"any","all",cv-{(ds[0],"pro")},ev)
+    assert partial["status"]=="PARTIAL" and partial["verified_days"]==[ds[1]] and len(partial["rows"])==2
+    assert combine(ds,ks,"any","all",set(),ev)["status"]=="INCOMPLETE"
+    assert len(combine(ds,ks,"all","all",cv-{(ds[0],"pro")},ev)["rows"])==1
     assert combine(ds,ks,"any","all",cv,{})["status"]=="READY"
     assert arguments("pro,atr","all","all","2026-12-03",3)[0]==ks
     for s in ("","atr,atr","fake"):
