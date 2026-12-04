@@ -823,6 +823,18 @@ def signal_search(request: Request, signals: str = 'pro', mode: str = 'any', mar
         raise HTTPException(503,'SIGNAL_SEARCH_DATABASE_UNAVAILABLE') from None
     return JSONResponse(result,headers={'Cache-Control':'private, no-store'})
 
+@app.get('/api/research/pps-daily-chart')
+def pps_daily_chart(request: Request, symbol: str, start: str, end: str):
+    """Private bounded completed-session PPS research history; not a live order signal."""
+    _authorize(request)
+    _limit(request)
+    from nova_pps_daily_chart import args,read_history
+    try:args(symbol,start,end)
+    except ValueError:raise HTTPException(422,'PPS_CHART_ARGUMENTS') from None
+    try:result=read_history(os.getenv('DATABASE_URL','').strip(),symbol,start,end)
+    except Exception:raise HTTPException(503,'PPS_CHART_DATABASE_UNAVAILABLE') from None
+    return JSONResponse(result,headers={'Cache-Control':'private, no-store'})
+
 @app.get('/api/research/energy-history')
 def energy_history(request: Request):
     """Private fixed research dates; independent of the KIS provider."""
