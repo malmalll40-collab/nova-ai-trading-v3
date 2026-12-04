@@ -356,7 +356,7 @@ def connected_chart(page, url, sample):
     symbol = '005930.KS'
     sample.update(symbol=symbol, source='kis', requested_source='kis', is_demo=False, is_stale=False)
     base_chart = sample['chart']
-    period_requests, decisions = [], []
+    period_requests, decisions, pps_requests = [], [], []
     fail_history={'value':False}
     def analysis(route):
         decisions.append(route.request.url)
@@ -368,6 +368,15 @@ def connected_chart(page, url, sample):
             route.fulfill(status=503,json={'detail':'fixture chart outage'})
             return
         route.fulfill(json={'chart':base_chart,'symbol':symbol,'chart_timeframe':p})
+    def pps_history(route):
+        q=parse_qs(urlparse(route.request.url).query)
+        assert q['symbol']==[symbol]
+        a,b=q['start'][0],q['end'][0]
+        from datetime import date
+        assert 0<=(date.fromisoformat(b)-date.fromisoformat(a)).days<370
+        pps_requests.append((a,b))
+        d=b.replace('-','')
+        route.fulfill(json={'version':'NOVA-PPS-DAILY-CHART-V1','status':'AVAILABLE','symbol':symbol,'start':a,'end':b,'source_cutoff':'2026-12-03','covered_days':[d],'rows':[{'day':d,'lanes':['atr'],'score':4,'features':{'p20':.8,'p120':.55,'peer_rs':.8,'atr_pct':.03,'vr':1.2,'dist_atr':.5}}],'research_only':True,'price_verified':False,'orders_enabled':False})
     def minutes(route):
         query = parse_qs(urlparse(route.request.url).query)
         p = query['mode'][0]
@@ -384,6 +393,7 @@ def connected_chart(page, url, sample):
     page.route('**/api/market/session', lambda route:route.fulfill(json={'calendar_verified':True,'is_open':False,'status':'CLOSED'}))
     page.route('**/api/analysis?**', analysis)
     page.route('**/api/chart/history?**', history)
+    page.route('**/api/research/pps-daily-chart?**', pps_history)
     page.route('**/api/chart/analysis-live?**', minutes)
     page.goto(url,wait_until='domcontentloaded')
     expect(page.locator('#terminalTicker')).to_contain_text('005930 · KOSPI')
@@ -405,6 +415,12 @@ def connected_chart(page, url, sample):
     page.locator('[data-terminal-period="1d"]').click()
     expect(page.locator('#terminalTicker')).to_contain_text('일봉')
     expect(page.locator('#terminalPrice')).to_contain_text('원')
+    expect(page.locator('#ppsChartStatus')).to_contain_text('PPS 날짜 신호 1건',timeout=15000)
+    assert pps_requests, 'Ordinary daily chart must request verified PPS history'
+    page.locator('#ppsChartOverlay').uncheck(force=True)
+    expect(page.locator('#ppsChartStatus')).to_have_text('PPS 표시 꺼짐')
+    page.locator('#ppsChartOverlay').check(force=True)
+    expect(page.locator('#ppsChartStatus')).to_contain_text('PPS 날짜 신호 1건')
     before=list(period_requests)
     page.locator('#tvCompareOpen').click()
     expect(page.locator('#tvCompareStatus')).to_have_attribute('data-state','ready',timeout=15000)
