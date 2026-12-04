@@ -1,0 +1,80 @@
+name: NOVA reviewed Dec 3 archive import
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'research_energy_pro/archive_import_dec03.py'
+      - 'research_energy_pro/archive_bridge_dec03.py'
+      - 'integration_checks/archive_import_dec03_postgres.py'
+      - '.github/workflows/nova-archive-import-dec03.yml'
+  push:
+    branches: [main]
+    paths: ['.github/workflows/nova-archive-import-dec03.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nova-archive-import-dec03-${{ github.event_name == 'pull_request' && github.ref || 'production' }}
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NOVA_OPS_DIAGNOSTICS_ON_START: "0"
+      NOVA_CORE541_EVIDENCE_ENABLED: "0"
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: nova_ci
+          POSTGRES_PASSWORD: local_ci_only
+          POSTGRES_DB: nova_research
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U nova_ci -d nova_research"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt 'psycopg[binary]>=3,<4'
+      - run: python -m research_energy_pro.archive_bridge_dec03 --self-test
+      - run: python -m integration_checks.archive_import_dec03_postgres
+  import:
+    needs: test
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: nova-collection
+    env:
+      NOVA_OPS_DIAGNOSTICS_ON_START: "0"
+      NOVA_CORE541_EVIDENCE_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt 'psycopg[binary]>=3,<4'
+      - name: Import exact reviewed date and verify committed digest
+        shell: bash
+        env:
+          NOVA_ARCHIVE_IMPORT_DAY: '20261203'
+          NOVA_ARCHIVE_BRIDGE_SOURCE_DSN: ${{ secrets.NOVA_ARCHIVE_BRIDGE_SOURCE_DSN }}
+          NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
+        run: |
+          set -euo pipefail
+          python -m research_energy_pro.archive_import_dec03 | tee archive-import-receipt.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nova-dec03-archive-import-receipt
+          path: archive-import-receipt.json
+          if-no-files-found: error
+          retention-days: 14
