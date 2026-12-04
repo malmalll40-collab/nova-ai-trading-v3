@@ -1,5 +1,5 @@
 """Read-only PPS cloud capture. Records are drafts until artifact time is verified."""
-import argparse,json,os,time as clock
+import argparse,json,os,time as clock,traceback
 from datetime import date,datetime,time
 from pathlib import Path
 import pandas as pd
@@ -93,5 +93,11 @@ def main():
         dsn=os.environ['NOVA_VOLUME_RESEARCH_DSN']
         print(json.dumps(preflight(dsn) if args.preflight else capture(dsn,Path(args.output)),allow_nan=False))
     except StageCoverageError as e:print(json.dumps(dict(status='BLOCKED_MISSING_STAGE',detail=e.report,orders_enabled=False)));raise SystemExit(1) from None
-    except Exception as e:print('PPS_BLOCKED',type(e).__name__);raise SystemExit(1) from None
+    except Exception as e:
+        # Do not emit exception messages, source lines, locals, absolute paths or DSNs.
+        frames=[dict(file=Path(f.filename).name,function=f.name,line=f.lineno)
+                for f in traceback.extract_tb(e.__traceback__)]
+        print(json.dumps(dict(status='PPS_BLOCKED',error_type=type(e).__name__,
+                              frames=frames,orders_enabled=False)),flush=True)
+        raise SystemExit(1) from None
 if __name__=='__main__':main()
