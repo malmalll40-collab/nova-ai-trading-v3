@@ -483,7 +483,7 @@
 <fieldset id="signalSearchKinds"><legend>검색 신호 선택</legend><label class="candle-research-toggle"><input type="checkbox" value="pro" checked> 상승에너지 PRO</label><label class="candle-research-toggle"><input type="checkbox" value="energy"> 상승에너지</label><label class="candle-research-toggle"><input type="checkbox" value="atr"> 저변동성</label><label class="candle-research-toggle"><input type="checkbox" value="ai"> AI PRO v3 (과거 기록만)</label><button type="button" id="signalSearchAll" class="secondary-button">전체 선택 / 해제</button><p class="note">5-Core, 13역할, 초기·가속·지속형은 전체시장 재현 검증 후 지원 예정입니다.</p></fieldset>
 <label class="field-label" for="signalSearchMode">조합</label><select id="signalSearchMode" class="field-input"><option value="any">OR · 하나 이상</option><option value="all">AND · 같은 날 모두</option></select>
 <label class="field-label" for="signalSearchDay">기준일 (비우면 최신 공개 대상 거래일)</label><input id="signalSearchDay" type="date" class="field-input" min="2024-07-01"><button type="button" id="signalSearchLatest" class="secondary-button">최신 기준일로 검색</button><p class="note" id="signalSearchLatestInfo">검색 시 서버의 최신 공개 대상 거래일을 확인합니다.</p>
-<label class="field-label" for="signalSearchLookback">최근 거래일</label><select id="signalSearchLookback" class="field-input"><option value="1">1일</option><option value="3">3일</option><option value="5">5일</option><option value="10">10일</option><option value="20">20일</option></select>
+<label class="field-label" for="signalSearchLookback">최근 거래일</label><select id="signalSearchLookback" class="field-input"><option value="1">1일</option><option value="3">3일</option><option value="5">5일</option><option value="10">10일</option><option value="20">20일</option><option value="30">30일</option></select>
 <p class="note">시장별 필터는 기존 전체시장 선정 이후 적용합니다. 저변동성·상승에너지·PRO는 기존 거래대금 상위 300개 / 하루 최대 2개 선정 규칙을 유지합니다. 매수 추천 아님.</p><div class="scan-actions"><button type="button" id="signalSearchRun" class="primary-button recommend-run">선택 신호 검색</button><button type="button" id="signalSearchCancel" class="recommend-diag-button" disabled>검색 취소</button></div><p id="signalSearchStatus" class="recommend-status" role="status">검색 대기</p></section>
           <section id="patternMenu" class="recommend-card" aria-labelledby="patternMenuTitle">
             <div class="section-title-row"><div><span class="eyebrow">SIGNAL PATTERN</span><h3 id="patternMenuTitle">AI 신호패턴 추천</h3></div></div>
@@ -740,19 +740,19 @@
   <script src="/static/tradingview-preview.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/ops_diagnostics.js" defer></script>
   <script src="/static/forward_shadow.js?v=__NOVA_APP_VERSION__" defer></script>
-  <script src="/static/candles.js?v=__NOVA_APP_VERSION__" defer></script>
+  <script src="/static/candles.js?v=__NOVA_APP_VERSION__-date4" defer></script>
   <script src="/static/v5_dashboard.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/terminal.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/workspace.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/onboarding.js?v=__NOVA_APP_VERSION__" defer></script>
-  <script src="/static/app.js?v=__NOVA_APP_VERSION__" defer></script>
+  <script src="/static/app.js?v=__NOVA_APP_VERSION__-date4" defer></script>
   <script src="/static/journal.js" defer></script>
   <script src="/static/monitor.js" defer></script>
   <script src="/static/news.js" defer></script>
   <script src="/static/pattern_research.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/atr_research.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/energy_research.js?v=__NOVA_APP_VERSION__" defer></script>
-  <script src="/static/signal_search.js?v=__NOVA_APP_VERSION__-ui3" defer></script>
+  <script src="/static/signal_search.js?v=__NOVA_APP_VERSION__-date4" defer></script>
   <script src="/static/recommendations.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/popular.js" defer></script>
   <script src="/static/recommendation_history.js" defer></script>
