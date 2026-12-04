@@ -9,8 +9,11 @@ on:
       - '.github/workflows/daily-krx-archive.yml'
       - 'server.py'
   schedule:
-    - cron: '30 23 * * 0-4'
-    - cron: '30 2 * * 1-5'
+    # 16:30 and 19:30 KST, after the regular market is closed.
+    # Both use the existing published-late slot; no new retry allowance.
+    # The dedicated research collector retains its morning schedule.
+    - cron: '30 7 * * 1-5'
+    - cron: '30 10 * * 1-5'
   workflow_dispatch:
 permissions:
   contents: read
