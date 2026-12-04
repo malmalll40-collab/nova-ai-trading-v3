@@ -166,27 +166,59 @@ def independent_searches(page):
     expect(page.locator('#terminalNotice')).to_contain_text('이후 30거래일')
     canvas=page.locator('#candleCanvas')
     expect(canvas).to_have_attribute('data-window-count','61')
-    page.locator('#candleZoomIn').click()
-    expect(canvas).to_have_attribute('data-window-count','44')
-    start=canvas.get_attribute('data-window-start')
-    # Exercise the real canvas touch handlers; finger spread zooms in.
-    canvas.evaluate("""el=>{
-      const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
-      const fire=(kind,points)=>el.dispatchEvent(new TouchEvent(kind,{bubbles:true,cancelable:true,touches:points.map((p,i)=>new Touch({identifier:i,target:el,clientX:x+p,clientY:y}))}));
-      fire('touchstart',[-30,30]);fire('touchmove',[-60,60]);fire('touchend',[]);
-    }""")
-    expect(canvas).to_have_attribute('data-window-count','22')
-    start=canvas.get_attribute('data-window-start')
-    canvas.evaluate("""el=>{
-      const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
-      const fire=(kind,dx)=>el.dispatchEvent(new TouchEvent(kind,{bubbles:true,cancelable:true,touches:kind==='touchend'?[]:[new Touch({identifier:0,target:el,clientX:x+dx,clientY:y})]}));
-      fire('touchstart',0);fire('touchmove',60);fire('touchend',0);
-    }""")
-    assert canvas.get_attribute('data-window-start')<start
-    page.locator('#candleZoomOut').click()
-    expect(canvas).to_have_attribute('data-window-count','31')
+    # CDP dispatches native trusted touch input (not JS synthetic events).
+    canvas.scroll_into_view_if_needed()
+    session=page.context.new_cdp_session(page)
+    def center():
+        box=canvas.bounding_box()
+        assert box and box['width']>150 and box['height']>150
+        return box['x']+box['width']/2,box['y']+box['height']/2
+    def touch(kind,points):
+        session.send('Input.dispatchTouchEvent',{'type':kind,'touchPoints':[{'x':x,'y':y,'id':i} for i,x,y in points]})
+    def drag(dx):
+        x,y=center()
+        touch('touchStart',[(0,x,y)])
+        for d in [dx/3,dx*2/3,dx]:
+            touch('touchMove',[(0,x+d,y)])
+        touch('touchEnd',[])
+    first=canvas.get_attribute('data-window-start')
+    last=canvas.get_attribute('data-window-end')
+    original=canvas.evaluate('el=>el.toDataURL()')
+    # Even the first swipe from a fully visible window must change the chart.
+    drag(60)
+    expect(canvas).to_have_attribute('data-window-count','41')
+    assert canvas.get_attribute('data-window-end')<last
+    assert canvas.evaluate('el=>el.toDataURL()')!=original
     page.locator('#candleReset').click()
     expect(canvas).to_have_attribute('data-window-count','61')
+    page.locator('#candleZoomIn').click()
+    expect(canvas).to_have_attribute('data-window-count','44')
+    canvas.scroll_into_view_if_needed()
+    x,y=center()
+    touch('touchStart',[(0,x-30,y),(1,x+30,y)])
+    for d in [40,50,60]:
+        touch('touchMove',[(0,x-d,y),(1,x+d,y)])
+    touch('touchEnd',[])
+    expect(canvas).to_have_attribute('data-window-count','22')
+    start=canvas.get_attribute('data-window-start')
+    drag(45)
+    assert canvas.get_attribute('data-window-start')<start
+    start=canvas.get_attribute('data-window-start')
+    drag(-45)
+    assert canvas.get_attribute('data-window-start')>start
+    # Native pinch inward increases visible candles again.
+    x,y=center()
+    touch('touchStart',[(0,x-60,y),(1,x+60,y)])
+    for d in [50,40,30]:
+        touch('touchMove',[(0,x-d,y),(1,x+d,y)])
+    touch('touchEnd',[])
+    expect(canvas).to_have_attribute('data-window-count','44')
+    page.locator('#candleZoomOut').click()
+    expect(canvas).to_have_attribute('data-window-count','61')
+    expect(page.locator('#chartWindowCount')).to_contain_text('61 / 61봉')
+    page.locator('#candleReset').click()
+    expect(canvas).to_have_attribute('data-window-count','61')
+    session.detach()
     assert calls==[{'symbol':['089860.KS'],'day':['2026-12-03']}]
     page.unroute('**/api/chart/signal-date?**')
     page.unroute('**/api/research/signal-search?**')
