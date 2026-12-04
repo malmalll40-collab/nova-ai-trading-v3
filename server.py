@@ -793,6 +793,19 @@ def chart_archive_date(request: Request, symbol: str, day: str, span: int=60, as
         raise HTTPException(503,'ARCHIVE_DATA_UNAVAILABLE') from None
     return JSONResponse(result,headers={'Cache-Control':'no-store'})
 
+@app.get('/api/chart/signal-date')
+def chart_signal_date(request: Request, symbol: str, day: str):
+    _authorize(request)
+    _limit(request)
+    from nova_signal_chart import args,read_signal_window,DateUnavailable,ArchiveBusy
+    try:args(symbol,day)
+    except ValueError:raise HTTPException(422,'SIGNAL_DATE_ARGUMENTS') from None
+    try:result=read_signal_window(os.getenv('DATABASE_URL','').strip(),symbol,day)
+    except DateUnavailable:raise HTTPException(404,'SIGNAL_DATE_CANDLE_UNAVAILABLE') from None
+    except ArchiveBusy:raise HTTPException(429,'ARCHIVE_QUERY_BUSY') from None
+    except Exception:raise HTTPException(503,'SIGNAL_DATE_DATA_UNAVAILABLE') from None
+    return JSONResponse(result,headers={'Cache-Control':'private, no-store'})
+
 @app.get('/api/research/signal-search')
 def signal_search(request: Request, signals: str = 'pro', mode: str = 'any', market: str = 'all', day: str = '', lookback: int = 1):
     _authorize(request)
