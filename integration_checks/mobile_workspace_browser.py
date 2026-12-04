@@ -96,6 +96,36 @@ def independent_searches(page):
     page.locator('#recommendCancel').click()
     expect(page.locator('#recommendCancel')).to_be_disabled()
     assert posted == [('run', 'full'), ('run', 'pattern'), ('cancel', 'pattern'), ('cancel', 'full')]
+    # A signed-in device no longer has a legacy tab token. Model an HttpOnly
+    # cookie at the transport boundary, then test actual 401 and bearer fallback.
+    page.evaluate("sessionStorage.removeItem('nova3-token')")
+    page.context.add_cookies([{'name':'nova_search_fixture','value':'cookie-only','url':page.url,'httpOnly':True}])
+    signal_requests=[]
+    def selected_signal(route):
+        h=route.request.all_headers()
+        signal_requests.append(('nova_search_fixture=cookie-only' in h.get('cookie',''),h.get('authorization')))
+        if not signal_requests[-1][0] and signal_requests[-1][1]!='Bearer legacy-fixture':
+            route.fulfill(status=401,json={'detail':'fixture unauthenticated'})
+        else:
+            route.fulfill(json={'version':'NOVA-SIGNAL-SEARCH-V1','day':'20261203','latest_published':'20261203','days':['20261203'],'research_only':True,'orders_enabled':False,'status':'READY','rows':[],'missing':[]})
+    page.route('**/api/research/signal-search?**',selected_signal)
+    page.locator('[data-v6-recommend-target="signalSearchMenu"]').click()
+    expect(page.locator('#fullMarketMenu')).to_be_hidden()
+    expect(page.locator('#patternMenu')).to_be_hidden()
+    assert page.evaluate("sessionStorage.getItem('nova3-token')===null && !document.cookie.includes('nova_search_fixture')")
+    page.locator('#signalSearchRun').click()
+    expect(page.locator('#signalSearchStatus')).to_contain_text('검색 완료 · 0건')
+    assert signal_requests==[(True,None)]
+    page.context.clear_cookies(name='nova_search_fixture')
+    page.locator('#signalSearchRun').click()
+    expect(page.locator('#signalSearchStatus')).to_contain_text('로그인 필요 또는 만료')
+    page.evaluate("sessionStorage.setItem('nova3-token','legacy-fixture')")
+    page.locator('#signalSearchRun').click()
+    expect(page.locator('#signalSearchStatus')).to_contain_text('검색 완료 · 0건')
+    assert signal_requests==[(True,None),(False,None),(False,'Bearer legacy-fixture')]
+    page.evaluate("sessionStorage.removeItem('nova3-token')")
+    page.unroute('**/api/research/signal-search?**',selected_signal)
+
     open_view(page, 'home')
     page.locator('[data-open-results="fullMarketMenu"]').first.click()
     expect(page.locator('#v6FullResults')).to_be_visible()
