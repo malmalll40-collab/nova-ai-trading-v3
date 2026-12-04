@@ -25,7 +25,10 @@
      box.append(node('p','기준일 '+p.day+' · 최신 공개 대상 '+p.latest_published+' · '+p.days.length+'거래일 · 연구 전용','note'));
      if(p.status==='INCOMPLETE'){
        $('signalSearchStatus').textContent='선택 신호의 검증 자료 부족 · 0건으로 해석하지 마세요.';
-       box.append(node('p','미확인: '+p.missing.map(x=>x.day+' '+(labels[x.signal]||x.signal)).join(' · '),'note'));return;
+       box.append(node('p','미확인: '+p.missing.map(x=>x.day+' '+(labels[x.signal]||x.signal)).join(' · '),'note'));
+       if(p.missing.some(x=>x.day==='20261130'))box.append(node('p','11월 30일은 기존 연구에서 신호 선정 대상이 아닌 특성 계산 전용 거래일입니다. 해당 날짜를 포함한 기간은 완전한 결과로 표시하지 않습니다.','note'));
+       if(p.missing.some(x=>x.signal==='ai'))box.append(node('p','AI PRO v3는 2025-03-31~2026-11-20의 검증된 과거 재구성 범위만 지원합니다. 최신 조회에서는 AI PRO v3 선택을 해제하세요.','note'));
+       return;
      }
      if(p.status!=='READY')throw Error('status');
      $('signalSearchStatus').textContent='검색 완료 · '+p.rows.length+'건 (종목·신호일 기준)';
