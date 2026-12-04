@@ -55,7 +55,7 @@ def window(now,configured,eligible):
     if not FIRST_DECISION<=day<=LAST_DECISION or not eligible or eligible[-1]!=day:return None
     return day,entry
 def make_receipt(day,entry,rows,feature_frame,source_sha):
-    if not FIRST_DECISION<=day<=LAST_DECISION or entry<=day or len(source_sha)!=64:raise ValueError("protocol scope")
+    if not FIRST_DECISION<=day<=LAST_DECISION or entry<=day or len(source_sha)!=64 or any(c not in '0123456789abcdef' for c in source_sha):raise ValueError("protocol scope")
     s=select(day,rows)
     lookup=feature_frame.set_index('code').to_dict('index')
     records=[]
@@ -82,8 +82,9 @@ def evaluate(receipt,raw,days,created_at):
     if created_at.tzinfo is None or not lower<=created_at<cutoff:raise ValueError("late/unverified artifact")
     i=days.index(day)
     if i+5>=len(days):return dict(status='PENDING',decision_day=day,orders_enabled=False)
-    d=segments(raw,days)
-    subset=d[d.day.isin(days[i:i+6])].set_index(['code','day'])
+    horizon=days[i:i+6]
+    d=segments(raw[raw.BAS_DD.isin(horizon)],horizon)
+    subset=d.set_index(['code','day'])
     outcomes=[]
     for r in p['records']:
         c=r['code'];q=dict(code=c,lanes=r['lanes'],selected_pps=r['selected_pps'],core_pps=r['core_pps'],status='UNKNOWN')
