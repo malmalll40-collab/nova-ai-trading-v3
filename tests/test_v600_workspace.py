@@ -29,9 +29,10 @@ def test_controls_and_results_are_independently_accessible():
     assert not s.select_one('[data-v6-recommend-target="v6FullResults"]')
     assert s.select_one('[data-v6-recommend-target="signalSearchMenu"]')['aria-controls']=='signalSearchMenu v6SignalSearchResults'
     assert s.select_one('#signalSearchMenu #signalSearchRun') and s.select_one('#v6SignalSearchResults #signalSearchResults')
-    assert s.select_one('script[src*="/static/signal_search.js?"]')['src'].endswith('-ui3')
-    assert "signal-search-ui3" in Path('static/sw.js').read_text()
-    assert "['/static/signal_search.js','/static/terminal.css'].includes(path)?'-ui3':''" in Path('static/sw.js').read_text()
+    assert s.select_one('script[src*="/static/signal_search.js?"]')['src'].endswith('-date4')
+    assert "signal-search-date4" in Path('static/sw.js').read_text()
+    assert "['/static/signal_search.js','/static/app.js','/static/candles.js'].includes(path)?'-date4'" in Path('static/sw.js').read_text()
+    assert [o['value'] for o in s.select('#signalSearchLookback option')]==['1','3','5','10','20','30']
     assert s.select_one('#terminalSettings').name=='section'
     assert s.select_one('#authBadge[data-state="checking"]')
     assert s.select_one('#guideWorkflowTitle')
