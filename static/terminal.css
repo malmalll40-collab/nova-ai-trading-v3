@@ -57,10 +57,12 @@ html,body { background:var(--bg); }
 .terminal-periods button[aria-pressed="true"] { color:#ffe1b0; background:#392c1d; }
 #chartViewport { position:relative; margin:0; }
 #chartPanel .candle-canvas { display:block; width:100%; height:clamp(255px,calc(100svh - 418px),570px); min-height:0; background:var(--bg); border:0; border-radius:0; }
-.terminal-expand { position:absolute; inset:2px 0 auto auto; z-index:1; }
-#chartExpand { min-height:30px; padding:2px 6px; width:auto; font-size:11px; font-weight:500; color:var(--muted); border:0; background:var(--bg); }
-#chartViewport.chart-expanded { position:fixed; inset:0; z-index:70; padding:8px; background:var(--bg); }
-#chartPanel #chartViewport.chart-expanded .candle-canvas { height:100%; }
+.terminal-expand { position:static; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; padding:4px 0 8px; align-items:center; }
+.terminal-expand .secondary-button { width:100%; margin:0; min-height:44px; padding:6px 8px; font-size:12px; white-space:normal; }
+#chartExpand { font-weight:600; color:var(--muted); }
+#chartViewport.chart-expanded { position:fixed; inset:0; z-index:70; padding:8px; background:var(--bg); display:flex; flex-direction:column; overflow:hidden; }
+#chartViewport.chart-expanded .terminal-expand { flex:0 0 auto; }
+#chartPanel #chartViewport.chart-expanded .candle-canvas { flex:1 1 0; height:0; min-height:0; }
 .terminal-history { display:grid; grid-template-columns:1.16fr 1fr 1fr; margin-top:4px; border-block:1px solid #565152; align-items:center; }
 .terminal-history .secondary-button { position:relative; margin:0; min-height:54px; width:100%; padding:4px 2px; font-size:clamp(13px,3.6vw,17px); background:none; border:none; border-radius:0; white-space:nowrap; color:var(--text); }
 .terminal-history button + button::before { content:""; position:absolute; left:0; top:30%; height:40%; width:1px; background:var(--line); }
@@ -95,7 +97,7 @@ html,body { background:var(--bg); }
 .workspace-editing-symbol[data-workspace-view="analyze"] #workspaceQuery :is(.mode-row,.mode-note) { display:block; }
 .terminal-example.terminal-archive .terminal-guest { display:none; }
 .terminal-no-result.terminal-archive[data-workspace-view="analyze"] #terminalSettings { display:block; }
-#chartExpand { min-height:44px; padding:0 5px 14px; }
+#chartExpand { min-height:44px; }
 
 /* Small-screen direct navigation and separate server-confirmed login state. */
 .terminal-auth-row{display:flex;justify-content:flex-end;align-items:center;min-height:32px;border-bottom:1px solid var(--line)}
