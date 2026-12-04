@@ -440,12 +440,12 @@
      }
      if(id!==serial||ctrl.signal.aborted)return false;
      const identity=byId('chartStockIdentity');if(identity&&savedIdentity===null)savedIdentity=identity.textContent;
-     historical={symbol,asof,day:r.selected_day,signals:validateWindowSignals(r.signals,r.chart.dates),replay:validateReplay(r.replay,r.chart),atrDates:validateAtrDates(r,r.chart.dates)};datePending=false;timeframe='1d';
+     historical={symbol,asof,day:r.selected_day,signalNotice:signal?'신호 발생일 '+day+' · '+signal.labels.join(' + ')+' · 검색 기록 기준 / 이후 가격 숨김':'',signals:validateWindowSignals(r.signals,r.chart.dates),replay:validateReplay(r.replay,r.chart),atrDates:validateAtrDates(r,r.chart.dates)};datePending=false;timeframe='1d';
      const tf=byId('candleTimeframe');if(tf)tf.value='1d';
      if(identity)identity.textContent=symbol+' · 과거 일봉 조회';
      current={symbol,chart:r.chart,chart_timeframe:'1d',mode:'스윙',is_demo:false};
      document.body?.classList?.add('terminal-archive');
-     if(byId('terminalNotice'))byId('terminalNotice').textContent=signal?'신호 발생일 '+day+' · '+signal.labels.join(' + ')+' · 검색 기록 기준 / 이후 가격 숨김':'';
+     if(byId('terminalNotice'))byId('terminalNotice').textContent=historical.signalNotice;
      quoteVisibility(true);const quote=byId('candleArchiveQuote');if(quote)quote.textContent=symbol+' · '+r.selected_day+' 기준 종가 '+fmt(r.chart.close[r.chart.dates.indexOf(r.selected_day)])+'원 · 과거 자료';
      visible=r.chart.dates.length;offset=0;hovered=r.chart.dates.indexOf(r.selected_day);
      resetResearch();
@@ -641,7 +641,8 @@
    const summary=byId('terminalNotice');
    if(summary && !['5분','15분'].includes(timeframe)){
      const note=nav.records==null?'신호 기록 조회 전 · 차트 도구에서 다시 조회할 수 있습니다.':nav.records.length?'':'선택한 유형의 과거 연구 신호가 없습니다.';
-     if(summary.textContent!==note)summary.textContent=note;
+     const message=[historical?.signalNotice,note].filter(Boolean).join(' · ');
+     if(summary.textContent!==message)summary.textContent=message;
    }
    for(const [id,k] of [['signalLatest','latest'],['signalPrevious','previous'],['signalNext','next']]){const el=byId(id);if(el)el.disabled=!nav[k]||!nav.symbol;}
  }
