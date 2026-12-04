@@ -71,6 +71,40 @@ def combine(days,keys,mode,market,coverage,events):
         if hit and (mode=="any" or len(hit)==len(keys)):rows.append({"day":d,"symbol":s,"signals":hit})
     return {"status":"PARTIAL" if missing else "READY","rows":rows,"missing":missing,"verified_days":complete,"usable_days":usable}
 
+def name_map(payloads,day,wanted):
+    """Current saved KRX name only; never infer from a bare code."""
+    from forward_shadow.collector import SERVICES
+    names={};seen=set()
+    for service,(kind,market) in SERVICES.items():
+        if kind!="sto":continue
+        for r in payloads[service]["OutBlock_1"]:
+            code=r.get("ISU_CD");name=r.get("ISU_NM")
+            if not isinstance(code,str) or not re.fullmatch(r"[0-9A-Z]{6}",code) or r.get("BAS_DD")!=day or r.get("MKT_NM")!=market:raise ValueError("name identity")
+            symbol=code+(".KS" if market=="KOSPI" else ".KQ")
+            if symbol in seen:raise ValueError("name duplicate")
+            seen.add(symbol)
+            if symbol in wanted and isinstance(name,str) and 0<len(name.strip())<=70 and name.strip()!=code and not any(ord(ch)<32 for ch in name):
+                names[symbol]=name.strip()
+    return names
+
+def attach_names(cur,result,cutoff):
+    if not result["rows"]:return result
+    wanted={r["symbol"] for r in result["rows"]}
+    try:
+        from forward_shadow.daily_archive import verify
+        with cur.connection.transaction():
+            cur.execute("SELECT day,body,digest FROM nova_krx_daily_v1.daily WHERE day<=%s AND octet_length(body)<=2000000 ORDER BY day DESC LIMIT 1",(cutoff,))
+            row=cur.fetchone()
+            if row:
+                day,packed,h=row
+                names=name_map(verify(bytes(packed),h,day),day,wanted)
+                for r in result["rows"]:
+                    if r["symbol"] in names:r.update(name=names[r["symbol"]],name_asof=day)
+    except Exception:
+        # Optional display metadata must not hide a valid signal.
+        pass
+    return result
+
 def search(dsn,keys,mode,market,day,lookback):
     with tx(dsn) as cur:
         cur.execute("SET LOCAL statement_timeout='5s'")
@@ -102,8 +136,9 @@ def search(dsn,keys,mode,market,day,lookback):
                     for r in p["rows"]:events.setdefault((d,r["symbol"]),set()).update(r["signals"])
             except Exception:
                 pass
-    return dict(version=VERSION,day=end,latest_published=days[-1],days=window,signals=list(keys),mode=mode,market=market,
-        research_only=True,orders_enabled=False,inventory_verified=False,**combine(window,keys,mode,market,covered,events))
+        result=dict(version=VERSION,day=end,latest_published=days[-1],days=window,signals=list(keys),mode=mode,market=market,
+            research_only=True,orders_enabled=False,inventory_verified=False,**combine(window,keys,mode,market,covered,events))
+        return attach_names(cur,result,days[-1])
 
 def self_test():
     ds=["20261202","20261203"];ks=("atr","pro")
@@ -125,5 +160,9 @@ def self_test():
         try:arguments(s,"any","all","",1)
         except ValueError:pass
         else:raise AssertionError("bad selection")
+    from forward_shadow.collector import SERVICES
+    bundle={s:{"OutBlock_1":[dict(BAS_DD=ds[1],MKT_NM=m,ISU_CD="000001",ISU_NM="테스트 코스피" if m=="KOSPI" else "테스트 코스닥")]} for s,(kind,m) in SERVICES.items() if kind=="sto"}
+    assert name_map(bundle,ds[1],{"000001.KQ"})=={"000001.KQ":"테스트 코스닥"}
+    assert not name_map(bundle,ds[1],{"000002.KS"})
     print("SIGNAL_SEARCH_SYNTHETIC_OK")
 if __name__=="__main__":self_test()
