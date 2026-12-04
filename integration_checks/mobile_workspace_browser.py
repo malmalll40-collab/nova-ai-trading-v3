@@ -147,11 +147,13 @@ def independent_searches(page):
     page.unroute('**/api/research/signal-search?**',selected_signal)
     def named_signal(route):
         assert parse_qs(urlparse(route.request.url).query)['lookback']==['30']
-        route.fulfill(json={'version':'NOVA-SIGNAL-SEARCH-V1','day':'20261203','latest_published':'20261203','days':['20261203'],'research_only':True,'orders_enabled':False,'status':'READY','rows':[{'day':'20261203','symbol':'089860.KS','signals':['pro'],'pps_grade':{'grade':'A','research_only':True,'orders_enabled':False},'name':'롯데렌탈','name_asof':'20261203'}],'missing':[]})
+        route.fulfill(json={'version':'NOVA-SIGNAL-SEARCH-V1','day':'20261203','latest_published':'20261203','days':['20261203'],'research_only':True,'orders_enabled':False,'status':'READY','return_order':{'version':'NOVA-PPS-RETURN-ORDER-V1','research_only':True,'orders_enabled':False,'individual_prediction':False,'retrospective':True,'mature_cutoff':'20261126'},'rows':[{'day':'20261203','symbol':'089860.KS','signals':['pro'],'research_rank':1,'return_research':{'status':'AVAILABLE','mean_net_pct':8.47825,'known_n':15,'lane':'pro','cohort':'PPS'},'pps_grade':{'grade':'A','research_only':True,'orders_enabled':False},'name':'롯데렌탈','name_asof':'20261203'}],'missing':[]})
     page.route('**/api/research/signal-search?**',named_signal)
     page.locator('#signalSearchLookback').select_option('30')
     page.locator('#signalSearchRun').click()
     expect(page.locator('#signalSearchResults .recommend-name')).to_have_text('롯데렌탈')
+    expect(page.locator('#signalSearchResults')).to_contain_text('#1 · 과거 평균 +8.48%')
+    expect(page.locator('#signalSearchResults')).to_contain_text('소표본 주의')
     expect(page.locator('#signalSearchResults')).to_contain_text('PPS A · ATR PPS 우선 검증군')
     expect(page.locator('#signalSearchResults .recommend-meta')).to_contain_text('089860.KS')
     calls=[]
@@ -417,6 +419,9 @@ def connected_chart(page, url, sample):
     expect(page.locator('#terminalTicker')).to_contain_text('일봉')
     expect(page.locator('#terminalPrice')).to_contain_text('원')
     expect(page.locator('#ppsChartStatus')).to_contain_text('PPS 날짜 신호 1건',timeout=15000)
+    expect(page.locator('#legacyBuyOverlay')).not_to_be_checked()
+    expect(page.locator('#legacySellOverlay')).not_to_be_checked()
+    expect(page.locator('#fiveCoreOverlay')).to_be_checked()
     assert pps_requests, 'Ordinary daily chart must request verified PPS history'
     page.locator('#ppsChartOverlay').uncheck(force=True)
     expect(page.locator('#ppsChartStatus')).to_have_text('PPS 표시 꺼짐')
