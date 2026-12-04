@@ -3,11 +3,13 @@ on:
   pull_request:
     paths:
       - 'research_energy_pro/pps_historical.py'
+      - 'research_energy_pro/pps_robustness.py'
       - '.github/workflows/pps-historical.yml'
   push:
     branches: [main]
     paths:
       - 'research_energy_pro/pps_historical.py'
+      - 'research_energy_pro/pps_robustness.py'
       - '.github/workflows/pps-historical.yml'
   workflow_dispatch:
 permissions:
