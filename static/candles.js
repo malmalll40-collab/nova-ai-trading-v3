@@ -371,6 +371,26 @@
    const ok=s.ai_v3_status==='READY'&&Array.isArray(ai)&&new Set(ai.map(r=>r?.day)).size===ai.length&&ai.every(r=>r&&s.pro.includes(r.day)&&['LEARNED_FILTER','BASELINE_FALLBACK'].includes(r.mode));
    return {...s,ai_v3_status:ok?'READY':'UNAVAILABLE',ai_v3:ok?ai:[]};
  }
+ const PPS_LANES=['atr','energy','pro','core_eligible_scope'];
+ const PPS_LABELS={atr:'ATR + PPS',energy:'ENERGY + PPS',pro:'ENERGY PRO + PPS',core_eligible_scope:'5-Core 연구 범위 + PPS'};
+ function validatePpsWindow(p,symbol,dates){
+   if(!p||p.symbol!==symbol||p.research_only!==true||p.price_verified!==false||p.orders_enabled!==false||!['READY','PARTIAL','UNAVAILABLE'].includes(p.status)||!Array.isArray(p.covered_days)||!Array.isArray(p.rows))return null;
+   const keys=new Set(dates.map(d=>d.replace(/-/g,''))),covered=new Set(p.covered_days),seen=new Set();
+   if(covered.size!==p.covered_days.length||p.covered_days.some(d=>!keys.has(d))||p.status!==(covered.size===keys.size&&keys.size?'READY':covered.size?'PARTIAL':'UNAVAILABLE'))return null;
+   for(const r of p.rows){
+     if(!r||!covered.has(r.day)||seen.has(r.day)||!Array.isArray(r.lanes)||!r.lanes.length||new Set(r.lanes).size!==r.lanes.length||r.lanes.some(k=>!PPS_LANES.includes(k)))return null;
+     const f=r.features;
+     if(!f||!['p20','p120','atr_pct','vr','dist_atr','peer_rs'].every(k=>Number.isFinite(f[k]))||!['p20','p120','peer_rs'].every(k=>f[k]>=0&&f[k]<=1)||f.atr_pct<=0||f.vr<=0)return null;
+     const score=[f.vr>=1.1,f.atr_pct<=.04,f.peer_rs>=.7,f.dist_atr>=0&&f.dist_atr<=1.5].filter(Boolean).length;
+     if(score!==r.score||r.lanes.some(k=>k==='core_eligible_scope'?!(f.p120>=.9&&score>=3):!(f.p120>1/3&&f.p120<=2/3&&f.p20>2/3&&f.peer_rs>=.7)))return null;
+     seen.add(r.day);
+   }
+   return p;
+ }
+ function ppsAt(x,i){
+   if(window.NOVA_PREVIEW_DATA||!historical||current?.chart!==x||timeframe!=='1d'||!byId('ppsChartOverlay')?.checked||x.partial?.[i]||x.display_only?.[i])return null;
+   return historical.pps?.rows.find(r=>r.day===chartDate(x.dates[i]).replace(/-/g,''))||null;
+ }
  function validateReplay(r,chart){
    if(!r||r.status!=='READY'||r.research_only!==true||r.method!=='KRX_CONTIGUOUS_FIXED_RULES_V1'||!Array.isArray(r.observations)||r.observation_count!==r.observations.length)return null;
    const ix=new Map(chart.dates.map((d,i)=>[d,i]));let last='';
@@ -443,7 +463,7 @@
      }
      if(id!==serial||ctrl.signal.aborted)return false;
      const identity=byId('chartStockIdentity');if(identity&&savedIdentity===null)savedIdentity=identity.textContent;
-     resetArchiveGesture();historical={symbol,asof,day:r.selected_day,signalNotice:signal?'신호 발생일 '+day+' · '+signal.labels.join(' + ')+' · 검색 기록 기준 / 이전 '+r.before+' · 이후 '+r.after+'거래일 · 사후 가격 확인용':'',signals:validateWindowSignals(r.signals,r.chart.dates),replay:validateReplay(r.replay,r.chart),atrDates:validateAtrDates(r,r.chart.dates)};datePending=false;timeframe='1d';
+     resetArchiveGesture();historical={symbol,asof,day:r.selected_day,signalNotice:signal?'신호 발생일 '+day+' · '+signal.labels.join(' + ')+' · 검색 기록 기준 / 이전 '+r.before+' · 이후 '+r.after+'거래일 · 사후 가격 확인용':'',signals:validateWindowSignals(r.signals,r.chart.dates),replay:validateReplay(r.replay,r.chart),atrDates:validateAtrDates(r,r.chart.dates),pps:validatePpsWindow(r.pps_signals,symbol,r.chart.dates)};datePending=false;timeframe='1d';
      const tf=byId('candleTimeframe');if(tf)tf.value='1d';
      if(identity)identity.textContent=symbol+' · 과거 일봉 조회';
      current={symbol,chart:r.chart,chart_timeframe:'1d',mode:'스윙',is_demo:false};
@@ -594,7 +614,7 @@
    byId('candleDateAsOf')?.addEventListener('click',()=>void jumpDate(byId('candleDateJump')?.value,null,true));
    byId('candleDateLatest')?.addEventListener('click',()=>{if(!window.NOVAConnect?.returnFromSignalDate?.())void selectPeriod();});
 
-   for(const id of ['proChartOverlay','aiChartOverlay','legacyBuyOverlay','legacySellOverlay','fiveCoreOverlay','signalExploreKind','riskChartOverlay'])byId(id)?.addEventListener('change',render);
+   for(const id of ['proChartOverlay','aiChartOverlay','legacyBuyOverlay','legacySellOverlay','fiveCoreOverlay','signalExploreKind','riskChartOverlay','ppsChartOverlay'])byId(id)?.addEventListener('change',render);
     for(const [id,d] of [['signalLatest','latest'],['signalPrevious','previous'],['signalNext','next']])byId(id)?.addEventListener('click',()=>navigateSignal(d));
     byId('signalReload')?.addEventListener('click',()=>void window.NOVAEnergyHistory?.load?.(true));
     const expand=byId('chartExpand'),wrap=byId('chartViewport');
@@ -829,6 +849,19 @@
        ctx.fillStyle=color;ctx.fillText(label,width-right+3,pBottom+dy);
      }
    }
+   let ppsMarks=0,ppsCovered=0;
+   const ppsStatus=byId('ppsChartStatus'),ppsEnabled=byId('ppsChartOverlay')?.checked;
+   if(historical&&ppsEnabled){
+     const covered=new Set(historical.pps?.covered_days||[]);
+     for(let i=start;i<end;i++){
+       if(covered.has(chartDate(x.dates[i]).replace(/-/g,'')))ppsCovered++;
+       if(!ppsAt(x,i))continue;
+       ppsMarks++;const xx=bx(i),yy=pBottom+48;
+       ctx.fillStyle='#39dbc9';ctx.fillRect(xx-2.5,yy-2.5,5,5);
+     }
+     ctx.font='10px system-ui';ctx.textAlign='left';ctx.fillStyle='#39dbc9';ctx.fillText('■ PPS',width-right+3,pBottom+48);
+   }
+   if(ppsStatus)ppsStatus.textContent=!ppsEnabled?'PPS 표시 꺼짐':!historical?'PPS는 과거 날짜 조회 / 신호 발생일 차트에서 표시':!ppsCovered?'PPS 연구 기록 미확인 · 0건으로 해석 금지':('PPS 날짜 신호 '+ppsMarks+'건 · 검증 기록 '+ppsCovered+'/'+cnt+'봉 · 가격 미대조 · 실전 미반영'+(ppsCovered<cnt?' · 일부 날짜 미확인':''));
    updateSignalExplorer(x,start,end);
    const energyStatus=byId('energyChartStatus');
    if(energyStatus)energyStatus.textContent='과거 선정일 · 가격 미대조 · 실전 주문 아님'+(energySetups?' · 개별 조건 '+energySetups+'봉':'');
@@ -885,6 +918,8 @@
    const energy=energyAt(x,endIndex);
    if(historical&&!historical.signals&&!window.NOVAEnergyHistory?.loaded?.())byId('candleDetails').textContent+=' · 연구 신호 조회 미확인';
    if(energy.setup||energy.selected||energy.pro||energy.ai)byId('candleDetails').textContent+=(energy.setup?' · 상승에너지 종목별 연구 조건 충족(순위 미검증)':'')+(energy.selected?' · Neon 과거 선정일(가격 미대조)':'')+(energy.pro?' · PRO 과거 연구(실전 미반영)':'')+(energy.ai?' · AI PRO v3 과거 '+(energy.ai==='LEARNED_FILTER'?'ML 필터 통과':'기존 전략 유지')+'(실전 미반영)':'');
+   const pps=ppsAt(x,endIndex);
+   if(pps){const f=pps.features;byId('candleDetails').textContent+=' · '+pps.lanes.map(k=>PPS_LABELS[k]).join(' / ')+' · 120일 위치 '+(100*f.p120).toFixed(2)+'% · 20일 위치 '+(100*f.p20).toFixed(2)+'% · 상대강도 '+(100*f.peer_rs).toFixed(2)+'% · 연구 날짜 표시(가격 미대조)';}
    showResearch(x.display_only?.[endIndex]?null:chartDate(x.dates[endIndex]));
  }
  function setCurrent(data){
