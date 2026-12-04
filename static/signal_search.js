@@ -47,10 +47,28 @@
        $('signalSearchStatus').textContent='부분 검색 · '+p.rows.length+'건 확인 · 전체 신호 검증 '+p.verified_days.length+'/'+p.days.length+'일 · 검색 가능 '+p.usable_days.length+'일';
      }else $('signalSearchStatus').textContent='검색 완료 · '+p.rows.length+'건 (종목·신호일 기준)';
      if(!p.rows.length)box.append(node('p',p.status==='PARTIAL'?'검증된 신호에서 일치 결과 없음 · 미확인 신호는 판단 불가':'확인된 선택 조건 충족 신호 없음','recommend-empty'));
+     const ranking=p.return_order;
+     const ranked=ranking?.version==='NOVA-PPS-RETURN-ORDER-V1'&&ranking.research_only===true&&ranking.orders_enabled===false&&ranking.individual_prediction===false&&ranking.retrospective===true&&ranking.mature_cutoff==='20261126';
+     if(ranked&&p.rows.length)box.append(node('p','과거 5거래일 평균 순수익 높은 순 · 편도 비용 0.15% · 같은 종목의 여러 신호일은 별도 표시 · 2026-11-26까지 성숙 표본, 개별 종목 예상 수익률 아님','note'));
+     let index=0,previous=Infinity,unranked=false;
      for(const x of p.rows){
+       index++;
+       if(ranked){
+         const v=x.return_research;
+         if(x.research_rank!==index||!v||!['AVAILABLE','UNAVAILABLE'].includes(v.status))throw Error('rank');
+         if(v.status==='AVAILABLE'){
+           if(unranked||!Number.isFinite(v.mean_net_pct)||v.mean_net_pct>previous||!Number.isInteger(v.known_n)||v.known_n<1||!['atr','energy','pro','core_eligible_scope'].includes(v.lane)||!['PPS','NOT_PPS','BASELINE_ONLY'].includes(v.cohort))throw Error('rank');
+           previous=v.mean_net_pct;
+         }else{if(v.mean_net_pct!==null||v.known_n!==null)throw Error('unknown');unranked=true;}
+       }
        if(!/^\d{8}$/.test(x.day)||! /^[0-9A-Z]{6}\.K[SQ]$/.test(x.symbol)||!Array.isArray(x.signals)||!x.signals.length||x.signals.some(k=>!keys.includes(k)))throw Error('row');
        const name=typeof x.name==='string'&&x.name.trim()&&x.name.length<=70&&/^\d{8}$/.test(x.name_asof)?x.name.trim():'';
        const card=node('article','','recommend-card');card.append(node('strong',name||'종목명 미확인','recommend-name'),node('p',x.symbol+' · '+(x.symbol.endsWith('.KS')?'코스피':'코스닥')+' · '+x.day+' · '+x.signals.map(k=>labels[k]).join(' + '),'recommend-meta'));
+       if(ranked){
+         const v=x.return_research,ln={atr:'ATR',energy:'ENERGY',pro:'ENERGY PRO',core_eligible_scope:'5-Core 연구 범위'},cn={PPS:'PPS 결합',NOT_PPS:'PPS 미충족',BASELINE_ONLY:'기존 전략 전체 · PPS 미확인'};
+         card.prepend(node('strong',v.status==='AVAILABLE'?'#'+index+' · 과거 평균 '+(v.mean_net_pct>=0?'+':'')+v.mean_net_pct.toFixed(2)+'%':'순위 산정 보류','recommend-meta'));
+         if(v.status==='AVAILABLE')card.append(node('p',ln[v.lane]+' · '+cn[v.cohort]+' · 평가 '+v.known_n+'건'+(v.known_n<30?' · 소표본 주의':'')+' · 과거 집단 평균, 개별 예상 수익 아님','note'));
+       }
        const g=x.pps_grade;
        if(g&&g.research_only===true&&g.orders_enabled===false&&['A','B','C','U'].includes(g.grade)){
          const labels={A:'ATR PPS 우선 검증군',B:'5-Core 범위 PPS 탐색군',C:'기존 후보 · PPS 미충족',U:'검증 자료 부족'};
