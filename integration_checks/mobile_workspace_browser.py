@@ -158,7 +158,7 @@ def independent_searches(page):
         calls.append(parse_qs(urlparse(route.request.url).query))
         from datetime import date,timedelta
         ds=[(date(2026,12,3)+timedelta(days=i)).isoformat() for i in range(-30,31)]
-        route.fulfill(json={'status':'READY','symbol':'089860.KS','requested_day':'2026-12-03','selected_day':'2026-12-03','asof':False,'source':'KRX_ARCHIVE','orders_enabled':False,'research_only':True,'calendar_verified':False,'before':30,'after':30,'chart':{'dates':ds,'open':[100]*61,'high':[110]*61,'low':[95]*61,'close':[105]*61,'volume':[1000]*61,'partial':[False]*61}})
+        route.fulfill(json={'status':'READY','symbol':'089860.KS','requested_day':'2026-12-03','selected_day':'2026-12-03','asof':False,'source':'KRX_ARCHIVE','orders_enabled':False,'research_only':True,'calendar_verified':False,'before':30,'after':30,'pps_signals':{'status':'PARTIAL','symbol':'089860.KS','research_only':True,'price_verified':False,'orders_enabled':False,'covered_days':['20261203'],'rows':[{'day':'20261203','lanes':['atr','energy','pro'],'score':4,'features':{'p20':.8,'p120':.55,'peer_rs':.8,'atr_pct':.03,'vr':1.2,'dist_atr':.5}}]},'chart':{'dates':ds,'open':[100]*61,'high':[110]*61,'low':[95]*61,'close':[105]*61,'volume':[1000]*61,'partial':[False]*61}})
     page.route('**/api/chart/signal-date?**',signal_chart)
     page.locator('#signalSearchResults .recommend-open').click()
     expect(page.locator('#terminalTicker')).to_contain_text('2026-12-03')
@@ -166,6 +166,13 @@ def independent_searches(page):
     expect(page.locator('#terminalNotice')).to_contain_text('이후 30거래일')
     canvas=page.locator('#candleCanvas')
     expect(canvas).to_have_attribute('data-window-count','61')
+    expect(page.locator('#ppsChartStatus')).to_contain_text('PPS 날짜 신호 1건')
+    expect(page.locator('#ppsChartStatus')).to_contain_text('일부 날짜 미확인')
+    expect(page.locator('#candleDetails')).to_contain_text('120일 위치 55.00%')
+    page.locator('#ppsChartOverlay').uncheck(force=True)
+    expect(page.locator('#ppsChartStatus')).to_have_text('PPS 표시 꺼짐')
+    page.locator('#ppsChartOverlay').check(force=True)
+    expect(page.locator('#ppsChartStatus')).to_contain_text('PPS 날짜 신호 1건')
     # CDP dispatches native trusted touch input (not JS synthetic events).
     canvas.scroll_into_view_if_needed()
     session=page.context.new_cdp_session(page)
