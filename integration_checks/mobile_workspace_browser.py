@@ -145,10 +145,25 @@ def independent_searches(page):
     assert signal_requests==[(True,None),(True,None),(False,None),(False,'Bearer legacy-fixture')]
     page.evaluate("sessionStorage.removeItem('nova3-token')")
     page.unroute('**/api/research/signal-search?**',selected_signal)
-    page.route('**/api/research/signal-search?**',lambda route:route.fulfill(json={'version':'NOVA-SIGNAL-SEARCH-V1','day':'20261203','latest_published':'20261203','days':['20261203'],'research_only':True,'orders_enabled':False,'status':'READY','rows':[{'day':'20261203','symbol':'089860.KS','signals':['pro'],'name':'롯데렌탈','name_asof':'20261203'}],'missing':[]}))
+    def named_signal(route):
+        assert parse_qs(urlparse(route.request.url).query)['lookback']==['30']
+        route.fulfill(json={'version':'NOVA-SIGNAL-SEARCH-V1','day':'20261203','latest_published':'20261203','days':['20261203'],'research_only':True,'orders_enabled':False,'status':'READY','rows':[{'day':'20261203','symbol':'089860.KS','signals':['pro'],'name':'롯데렌탈','name_asof':'20261203'}],'missing':[]})
+    page.route('**/api/research/signal-search?**',named_signal)
+    page.locator('#signalSearchLookback').select_option('30')
     page.locator('#signalSearchRun').click()
     expect(page.locator('#signalSearchResults .recommend-name')).to_have_text('롯데렌탈')
     expect(page.locator('#signalSearchResults .recommend-meta')).to_contain_text('089860.KS')
+    calls=[]
+    def signal_chart(route):
+        calls.append(parse_qs(urlparse(route.request.url).query))
+        route.fulfill(json={'status':'READY','symbol':'089860.KS','requested_day':'2026-12-03','selected_day':'2026-12-03','asof':True,'source':'KRX_ARCHIVE','orders_enabled':False,'research_only':True,'calendar_verified':False,'before':1,'after':0,'chart':{'dates':['2026-12-02','2026-12-03'],'open':[100,105],'high':[110,115],'low':[95,100],'close':[105,110],'volume':[1000,1200],'partial':[False,False]}})
+    page.route('**/api/chart/signal-date?**',signal_chart)
+    page.locator('#signalSearchResults .recommend-open').click()
+    expect(page.locator('#terminalTicker')).to_contain_text('2026-12-03')
+    expect(page.locator('#terminalSource')).to_have_text('과거 일봉')
+    expect(page.locator('#terminalNotice')).to_contain_text('이후 가격 숨김')
+    assert calls==[{'symbol':['089860.KS'],'day':['2026-12-03']}]
+    page.unroute('**/api/chart/signal-date?**')
     page.unroute('**/api/research/signal-search?**')
 
     open_view(page, 'home')
