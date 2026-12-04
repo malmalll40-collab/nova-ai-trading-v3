@@ -22,7 +22,8 @@ jobs:
           node-version: '22'
       - name: Install test dependencies
         run: |
-          python -m pip install -r requirements.txt pytest beautifulsoup4 httpx scikit-learn playwright
+          # Temporary CI-only compatibility pin, aligned with research regression.
+          python -m pip install -r requirements.txt pytest beautifulsoup4 httpx scikit-learn playwright 'opentelemetry-api==1.45.3'
           python -m playwright install --with-deps chromium
       - name: Run regression suites
         run: |
