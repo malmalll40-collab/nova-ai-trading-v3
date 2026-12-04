@@ -103,5 +103,9 @@ def read_window(dsn,symbol,day,span,asof):
             except Exception as exc:
                 import logging
                 logging.getLogger('nova.chart').warning('NOVA_ARCHIVE_ATR_FAILED type=%s sqlstate=%s',type(exc).__name__,getattr(exc,'sqlstate',None))
+            try:
+                from nova_pps_display import window_signals as pps_window
+                result['pps_signals']=pps_window(cur,symbol,result['chart']['dates'])
+            except Exception:pass
             return result
     finally:LOCK.release()
