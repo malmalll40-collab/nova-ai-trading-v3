@@ -1,0 +1,119 @@
+"""Bounded read-only signal lookup. No broker requests, orders or strategy changes."""
+import csv,io,re,json,hashlib
+from datetime import date,datetime
+from nova_chart_replay import INDEX_SHA,ATR_SHA
+from nova_energy_research import report_in_transaction,CUTOFF
+from research_energy_pro.cloud_runner import EXPECTED,KST,analysis_publication
+from research_krx_archive import tx
+
+LANES=("atr","energy","pro","ai")
+START="20240701"
+AI_START="20250331"
+AI_END="20261120"
+TABLE="nova_ai_pro_v3.signal_search_v1"
+VERSION="NOVA-SIGNAL-SEARCH-V1"
+
+def arguments(signals,mode,market,day,lookback):
+    keys=signals.split(",")
+    if not keys or len(keys)!=len(set(keys)) or not set(keys)<=set(LANES) or mode not in ("any","all") or market not in ("all","kospi","kosdaq") or lookback not in (1,3,5,10,20):raise ValueError("arguments")
+    if day:
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}",day):raise ValueError("date")
+        day=date.fromisoformat(day).strftime("%Y%m%d")
+    return tuple(k for k in LANES if k in keys),mode,market,day,lookback
+
+def calendar(cur,now):
+    cur.execute("SELECT body FROM public.nova_chart_index_seed_20261125 WHERE id='index_20261125'")
+    row=cur.fetchone()
+    if not row:raise ValueError("calendar seed")
+    raw=bytes(row[0])
+    if hashlib.sha256(raw).hexdigest()!=INDEX_SHA:raise ValueError("calendar hash")
+    r=list(csv.DictReader(io.StringIO(raw.decode("ascii"))))
+    days=sorted({x["day"] for x in r})
+    if len(days)!=729 or len(r)!=1458 or {(x["day"],x["market"]) for x in r}!={(d,m) for d in days for m in ("KOSPI","KOSDAQ")}:raise ValueError("calendar coverage")
+    eligible,_=analysis_publication(now)
+    return [d for d in days+["20261126","20261127"]+eligible if d>=START]
+
+def checked_projection(body,h,day):
+    if not isinstance(body,str) or len(body.encode())>32768 or hashlib.sha256(body.encode()).hexdigest()!=h:raise ValueError("projection hash")
+    p=json.loads(body)
+    if set(p)!={"version","day","source_sha256","eligible_count","scope_count","rows","research_only","inventory_verified","orders_enabled"} or p["version"]!=VERSION or p["day"]!=day or p["research_only"] is not True or p["inventory_verified"] is not False or p["orders_enabled"] is not False or not re.fullmatch("[0-9a-f]{64}",p["source_sha256"]):raise ValueError("projection identity")
+    if type(p["eligible_count"]) is not int or type(p["scope_count"]) is not int or p["eligible_count"]<0 or p["scope_count"]!=min(300,p["eligible_count"]):raise ValueError("projection scope")
+    rows=p["rows"]
+    if not isinstance(rows,list) or len(rows)>2 or len(rows)>p["scope_count"]:raise ValueError("projection rows")
+    seen=set()
+    for r in rows:
+        if set(r)!={"symbol","signals"} or not re.fullmatch(r"[0-9A-Z]{6}\.K[SQ]",r["symbol"]) or r["symbol"] in seen or r["signals"] not in (["atr"],["atr","energy"],["atr","energy","pro"]):raise ValueError("projection row")
+        seen.add(r["symbol"])
+    return p
+
+def historical(cur):
+    r=report_in_transaction(cur,cur.connection)
+    cur.execute('SELECT day,symbol FROM public.nova_atr_chart_dates_20261127 ORDER BY day COLLATE "C",symbol COLLATE "C" LIMIT 494')
+    atr=cur.fetchall()
+    if len(atr)!=493 or len(set(atr))!=493 or hashlib.sha256("\n".join(d+","+s for d,s in atr).encode("ascii")).hexdigest()!=ATR_SHA:raise ValueError("ATR hash")
+    lanes={"atr":set(atr),"energy":{(x["day"],x["symbol"]) for x in r["rows"]}}
+    if not lanes["energy"]<=lanes["atr"]:raise ValueError("energy subset")
+    if r["pro_status"]=="READY":lanes["pro"]={(x["day"],x["symbol"]) for x in r["pro_rows"]}
+    if r["ai_v3_status"]=="READY":lanes["ai"]={(x["day"],x["symbol"]) for x in r["ai_v3_rows"]}
+    return lanes
+
+def combine(days,keys,mode,market,coverage,events):
+    missing=[{"day":d,"signal":k} for d in days for k in keys if (d,k) not in coverage]
+    # Never report an unknown lane as zero, even when OR is selected.
+    if missing:return {"status":"INCOMPLETE","rows":[],"missing":missing}
+    rows=[]
+    for (d,s),v in sorted(events.items(),key=lambda x:(x[0][0],x[0][1]),reverse=True):
+        if d not in days or (market=="kospi" and not s.endswith(".KS")) or (market=="kosdaq" and not s.endswith(".KQ")):continue
+        hit=[k for k in keys if k in v]
+        if hit and (mode=="any" or len(hit)==len(keys)):rows.append({"day":d,"symbol":s,"signals":hit})
+    return {"status":"READY","rows":rows,"missing":[]}
+
+def search(dsn,keys,mode,market,day,lookback):
+    with tx(dsn) as cur:
+        cur.execute("SET LOCAL statement_timeout='5s'")
+        days=calendar(cur,datetime.now(KST))
+        if not days:raise ValueError("calendar")
+        end=day or days[-1]
+        if end not in days or days.index(end)+1<lookback:raise ValueError("date unavailable")
+        window=days[days.index(end)+1-lookback:days.index(end)+1]
+        covered=set();events={}
+        old=[d for d in window if d<=CUTOFF]
+        if old:
+            lanes=historical(cur)
+            for k in keys:
+                if k not in lanes:continue
+                for d in old:
+                    if k!="ai" or AI_START<=d<=AI_END:covered.add((d,k))
+                for d,s in lanes[k]:
+                    if d in old:events.setdefault((d,s),set()).add(k)
+        fresh=[d for d in window if d>CUTOFF]
+        if fresh:
+            try:
+                with cur.connection.transaction():
+                    cur.execute(f"SELECT day,body,sha256 FROM {TABLE} WHERE day=ANY(%s::date[])",([date.fromisoformat(d) for d in fresh],))
+                    projections=[checked_projection(b,h,d.strftime("%Y%m%d")) for d,b,h in cur.fetchall()]
+                for p in projections:
+                    d=p["day"]
+                    covered.update((d,k) for k in ("atr","energy","pro"))
+                    for r in p["rows"]:events.setdefault((d,r["symbol"]),set()).update(r["signals"])
+            except Exception:
+                pass
+    return dict(version=VERSION,day=end,latest_published=days[-1],days=window,signals=list(keys),mode=mode,market=market,
+        research_only=True,orders_enabled=False,inventory_verified=False,**combine(window,keys,mode,market,covered,events))
+
+def self_test():
+    ds=["20261202","20261203"];ks=("atr","pro")
+    cv={(d,k) for d in ds for k in ks}
+    ev={(ds[0],"000001.KS"):{"atr"},(ds[1],"000001.KS"):{"atr","pro"},(ds[1],"000002.KQ"):{"atr"}}
+    assert len(combine(ds,ks,"any","all",cv,ev)["rows"])==3
+    assert len(combine(ds,ks,"all","all",cv,ev)["rows"])==1
+    assert len(combine(ds,ks,"any","kosdaq",cv,ev)["rows"])==1
+    assert combine(ds,ks,"any","all",cv-{(ds[0],"pro")},ev)["status"]=="INCOMPLETE"
+    assert combine(ds,ks,"any","all",cv,{})["status"]=="READY"
+    assert arguments("pro,atr","all","all","2026-12-03",3)[0]==ks
+    for s in ("","atr,atr","fake"):
+        try:arguments(s,"any","all","",1)
+        except ValueError:pass
+        else:raise AssertionError("bad selection")
+    print("SIGNAL_SEARCH_SYNTHETIC_OK")
+if __name__=="__main__":self_test()

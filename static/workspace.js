@@ -6,6 +6,7 @@
   const scanGroups = {
     fullMarketMenu: ['fullMarketMenu', 'v6FullResults'],
     patternMenu: ['patternMenu', 'v6PatternResults'],
+    signalSearchMenu: ['signalSearchMenu', 'v6SignalSearchResults'],
     popularPanel: ['popularPanel', 'workspaceFlow']
   };
   let activeScan = 'fullMarketMenu';
@@ -16,10 +17,10 @@
     activeScan = key;
     const visible = scanGroups[key];
     Object.values(scanGroups).flat().forEach(id => {
-      byId(id).classList.toggle('workspace-off', !visible.includes(id));
+      byId(id)?.classList.toggle('workspace-off', !visible.includes(id));
     });
     document.querySelector('.v6-search-controls').classList.toggle('workspace-off',
-      key !== 'fullMarketMenu' && key !== 'patternMenu');
+      key !== 'fullMarketMenu' && key !== 'patternMenu' && key !== 'signalSearchMenu');
     all('[data-v6-recommend-target]').forEach(button => {
       button.setAttribute('aria-pressed', String(button.dataset.v6RecommendTarget === key));
     });

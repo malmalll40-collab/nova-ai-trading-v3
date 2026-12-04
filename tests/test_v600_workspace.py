@@ -27,6 +27,8 @@ def test_controls_and_results_are_independently_accessible():
     assert s.select_one('[data-v6-recommend-target="fullMarketMenu"]')['aria-controls']=='fullMarketMenu v6FullResults'
     assert s.select_one('[data-v6-recommend-target="patternMenu"]')['aria-controls']=='patternMenu v6PatternResults'
     assert not s.select_one('[data-v6-recommend-target="v6FullResults"]')
+    assert s.select_one('[data-v6-recommend-target="signalSearchMenu"]')['aria-controls']=='signalSearchMenu v6SignalSearchResults'
+    assert s.select_one('#signalSearchMenu #signalSearchRun') and s.select_one('#v6SignalSearchResults #signalSearchResults')
     assert s.select_one('#terminalSettings').name=='section'
     assert s.select_one('#authBadge[data-state="checking"]')
     assert s.select_one('#guideWorkflowTitle')

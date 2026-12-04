@@ -793,6 +793,23 @@ def chart_archive_date(request: Request, symbol: str, day: str, span: int=60, as
         raise HTTPException(503,'ARCHIVE_DATA_UNAVAILABLE') from None
     return JSONResponse(result,headers={'Cache-Control':'no-store'})
 
+@app.get('/api/research/signal-search')
+def signal_search(request: Request, signals: str = 'pro', mode: str = 'any', market: str = 'all', day: str = '', lookback: int = 1):
+    _authorize(request)
+    _limit(request)
+    from nova_signal_search import search, arguments
+    try:
+        args=arguments(signals,mode,market,day,lookback)
+    except ValueError:
+        raise HTTPException(422,'SIGNAL_SEARCH_ARGUMENTS') from None
+    try:
+        result=search(os.getenv('DATABASE_URL','').strip(),*args)
+    except ValueError:
+        raise HTTPException(409,'SIGNAL_SEARCH_DATA_OR_DATE_UNAVAILABLE') from None
+    except Exception:
+        raise HTTPException(503,'SIGNAL_SEARCH_DATABASE_UNAVAILABLE') from None
+    return JSONResponse(result,headers={'Cache-Control':'private, no-store'})
+
 @app.get('/api/research/energy-history')
 def energy_history(request: Request):
     """Private fixed research dates; independent of the KIS provider."""

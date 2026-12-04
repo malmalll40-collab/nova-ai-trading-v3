@@ -1,0 +1,49 @@
+/* Manual, independent, read-only research search. */
+'use strict';
+(()=>{
+ const $=id=>document.getElementById(id);
+ const labels={atr:'저변동성',energy:'상승에너지',pro:'상승에너지 PRO',ai:'AI PRO v3'};
+ let active=null,revision=0;
+ function node(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e;}
+ function selected(){return [...$('signalSearchKinds').querySelectorAll('input:checked')].map(e=>e.value);}
+ function reset(msg='조건 변경 · 새 검색을 실행하세요.'){revision++;active?.abort();active=null;$('signalSearchResults').replaceChildren();$('signalSearchStatus').textContent=msg;$('signalSearchRun').disabled=!selected().length;$('signalSearchCancel').disabled=true;}
+ async function run(){
+   reset('검색 중…');const keys=selected();if(!keys.length)return;
+   const rev=revision,controller=new AbortController();active=controller;
+   $('signalSearchRun').disabled=true;$('signalSearchCancel').disabled=false;
+   const timer=setTimeout(()=>controller.abort(),20000);
+   try{
+     if(window.NOVA_PREVIEW_DATA){$('signalSearchStatus').textContent='체험판에서는 실제 검색을 실행하지 않습니다.';return;}
+     const token=sessionStorage.getItem('nova3-token');if(!token){$('signalSearchStatus').textContent='로그인 후 검색하세요.';return;}
+     const q=new URLSearchParams({signals:keys.join(','),mode:$('signalSearchMode').value,market:$('signalSearchMarket').value,day:$('signalSearchDay').value,lookback:$('signalSearchLookback').value});
+     const r=await fetch('/api/research/signal-search?'+q,{headers:{Authorization:'Bearer '+token},cache:'no-store',signal:controller.signal});
+     if(rev!==revision)return;
+     if(!r.ok){$('signalSearchStatus').textContent=r.status===401?'로그인 상태를 확인하세요.':r.status===409?'해당 기준일 또는 검증 자료를 사용할 수 없습니다.':'검색 자료 조회 실패';return;}
+     const p=await r.json();if(rev!==revision)return;
+     if(p.version!=='NOVA-SIGNAL-SEARCH-V1'||p.research_only!==true||p.orders_enabled!==false||!Array.isArray(p.rows)||!Array.isArray(p.days)||!Array.isArray(p.missing))throw Error('invalid');
+     const box=$('signalSearchResults');
+     box.append(node('p','기준일 '+p.day+' · 최신 공개 대상 '+p.latest_published+' · '+p.days.length+'거래일 · 연구 전용','note'));
+     if(p.status==='INCOMPLETE'){
+       $('signalSearchStatus').textContent='선택 신호의 검증 자료 부족 · 0건으로 해석하지 마세요.';
+       box.append(node('p','미확인: '+p.missing.map(x=>x.day+' '+(labels[x.signal]||x.signal)).join(' · '),'note'));return;
+     }
+     if(p.status!=='READY')throw Error('status');
+     $('signalSearchStatus').textContent='검색 완료 · '+p.rows.length+'건 (종목·신호일 기준)';
+     if(!p.rows.length)box.append(node('p','확인된 선택 조건 충족 신호 없음','recommend-empty'));
+     for(const x of p.rows){
+       if(!/^\d{8}$/.test(x.day)||! /^[0-9A-Z]{6}\.K[SQ]$/.test(x.symbol)||!Array.isArray(x.signals)||!x.signals.length||x.signals.some(k=>!keys.includes(k)))throw Error('row');
+       const card=node('article','','recommend-card');card.append(node('strong',x.symbol),node('p',x.day+' · '+x.signals.map(k=>labels[k]).join(' + '),'recommend-meta'));
+       if(/^\d{6}\.K[SQ]$/.test(x.symbol)){const btn=node('button','종목 상세 분석 열기','recommend-open');btn.type='button';btn.onclick=()=>window.NOVAConnect?.openRecommendation(x.symbol,x.symbol);card.append(btn);}
+       box.append(card);
+     }
+   }catch(e){if(rev===revision){$('signalSearchResults').replaceChildren();$('signalSearchStatus').textContent=e.name==='AbortError'?'검색 시간 초과 · 재시도 가능':'검색 결과 검증 실패';}}
+   finally{clearTimeout(timer);if(rev===revision){active=null;$('signalSearchRun').disabled=!selected().length;$('signalSearchCancel').disabled=true;}}
+ }
+ function init(){
+   if(!$('signalSearchRun'))return;
+   $('signalSearchRun').onclick=run;$('signalSearchCancel').onclick=()=>reset('검색 취소');
+   $('signalSearchAll').onclick=()=>{const inputs=[...$('signalSearchKinds').querySelectorAll('input')];const next=!inputs.every(x=>x.checked);inputs.forEach(x=>x.checked=next);reset();};
+   for(const id of ['signalSearchMarket','signalSearchKinds','signalSearchMode','signalSearchDay','signalSearchLookback'])$(id).addEventListener('change',()=>reset());
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+})();
