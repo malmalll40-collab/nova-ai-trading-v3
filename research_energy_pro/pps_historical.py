@@ -7,6 +7,7 @@ from research_energy_pro.pps import PARAMS,PROTOCOL,segments,features,flags
 from research_energy_pro.feature_bridge import compute,index_inputs
 from research_energy_pro.selector import select,canonical
 from research_energy_pro.pps_runner import load
+from research_energy_pro.pps_robustness import robust, self_test as robustness_test
 
 LANES=('atr','energy','pro','core_eligible_scope')
 KEYS=('p20','p120','atr_pct','vr','dist_atr','peer_rs')
@@ -74,11 +75,11 @@ def lane_rows(base,panel,days):
             # Position buckets use only available PPS data, no imputed outcomes.
             bucket=min(9,int(f['p120']*10)) if q['status']=='READY' else None
             for lane in lanes:
-                rows.append(dict(day=day,lane=lane,pps=q['core_pps' if lane=='core_eligible_scope' else 'selected_pps'],
+                rows.append(dict(day=day,market=f['market'] if f is not None else 'UNKNOWN',lane=lane,pps=q['core_pps' if lane=='core_eligible_scope' else 'selected_pps'],
                                  bucket=bucket,net_pct=f['net_pct'] if known else np.nan,
                                  stress_pct=f['stress_pct'] if known else np.nan,
                                  mae_pct=f['mae_pct'] if known else np.nan))
-    return pd.DataFrame(rows,columns=['day','lane','pps','bucket','net_pct','stress_pct','mae_pct'])
+    return pd.DataFrame(rows,columns=['day','market','lane','pps','bucket','net_pct','stress_pct','mae_pct'])
 
 def metrics(a):
     b=a[a.net_pct.notna()];n=len(a);k=len(b)
@@ -113,6 +114,7 @@ def run(dsn):
              core_scope='selector eligible universe, not full 5-Core universe',
              summary=report(rows),by_year={y:report(rows[rows.day.str[:4].eq(y)])
                                            for y in sorted(set(d[:4] for d in days[:-5]))})
+    out['robustness']=robust(rows,idx,days,metrics)
     Path('pps-historical-report.json').write_text(canonical(out),encoding='utf-8')
     compact={k:{s:v[s] for s in ('all','pps','not_pps','unavailable')} for k,v in out['summary'].items()}
     print(json.dumps(dict(status='PPS_HISTORICAL_REPLAY_DONE',raw_rows=len(raw),sessions=len(days),
@@ -140,6 +142,13 @@ def self_test():
     panel=feature_panel(raw,days)
     assert panel[(panel.code=='000001')&(panel.day==days[140])].net_pct.isna().all()
     assert report(pd.DataFrame(columns=['day','lane','pps','bucket','net_pct','stress_pct','mae_pct']))['atr']['all']['known']==0
+    robustness_test()
+    # Exercise aggregate regime report on matched lanes, including missing groups.
+    ix=pd.DataFrame([dict(day=d,market=m,close=100+i) for m in ('KOSPI','KOSDAQ') for i,d in enumerate(days)])
+    test_rows=pd.DataFrame([dict(day=days[140],market='KOSPI',lane='atr',pps=p,bucket=5,net_pct=v,stress_pct=v-.3,mae_pct=-2.) for p,v in ((True,3.),(False,1.))])
+    q=robust(test_rows,ix,days,metrics)['lanes']['atr']
+    assert q['matched_market_days']==1 and q['matched_market_day_mean_delta']==2.
+    assert q['by_market']['KOSDAQ']['pps']['n']==0
     print('PPS_HISTORICAL_SYNTHETIC_OK')
 if __name__=='__main__':
     ap=argparse.ArgumentParser();ap.add_argument('--test',action='store_true');args=ap.parse_args()
