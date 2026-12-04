@@ -1,4 +1,6 @@
-fastapi>=0.115,<1
+# Known compatible pair; prevent ASGI get_logger API mismatch on rebuild.
+fastapi==0.165.1
+opentelemetry-api==1.45.3
 uvicorn>=0.30,<1
 pandas>=2.1,<3
 numpy>=1.26,<3
