@@ -123,5 +123,23 @@ def self_test():
     else:raise AssertionError("lookahead")
     a.loc[(a.ISU_CD=='000001')&(a.BAS_DD==dates[-10]),'CMPPREVDD_PRC']=9
     f=features(a,dates,dates[-1]);assert pd.isna(f.set_index('code').loc['000001','p120'])
+    # Exercise actual outcome path, missing stocks, future horizon and late receipt rejection.
+    hd=['20261207','20261208','20261209','20261210','20261211','20261214']
+    rr=[]
+    for market,code in [('KOSPI','000001'),('KOSDAQ','000002')]:
+        for j,dd in enumerate(hd):
+            px=100+j;rr.append(dict(market=market,BAS_DD=dd,ISU_CD=code,TDD_OPNPRC=px,TDD_HGPRC=px+2,TDD_LWPRC=px-2,TDD_CLSPRC=px,ACC_TRDVOL=100,CMPPREVDD_PRC=1,LIST_SHRS=1000,MKTCAP=px*1000))
+    raw=pd.DataFrame(rr)
+    p=dict(protocol=PROTOCOL,parameters=PARAMS,decision_day=hd[0],entry_day=hd[1],orders_enabled=False,records=[dict(code='000001',market='KOSPI',lanes=['atr'],selected_pps=True,core_pps=False),dict(code='000003',market='KOSPI',lanes=['atr'],selected_pps=False,core_pps=False)])
+    receipt=dict(payload=p,sha256=digest(p));stamp=datetime(2026,12,8,8,30,tzinfo=KST)
+    out=evaluate(receipt,raw,hd,stamp)
+    assert out['status']=='EVALUATED' and out['exit_day']==hd[-1]
+    assert out['outcomes'][0]['status']=='KNOWN' and out['outcomes'][1]['status']=='UNKNOWN'
+    assert abs(out['outcomes'][0]['net_pct']-(105*(1-.0015)/(101*(1+.0015))-1)*100)<1e-10
+    assert out['outcomes'][0]['stress_pct']<out['outcomes'][0]['net_pct']
+    assert evaluate(receipt,raw[raw.BAS_DD!=hd[-1]],hd[:-1],stamp)['status']=='PENDING'
+    try:evaluate(receipt,raw,hd,datetime(2026,12,8,9,tzinfo=KST))
+    except ValueError:pass
+    else:raise AssertionError("late receipt")
     print('PPS_FROZEN_SYNTHETIC_OK')
 if __name__=='__main__':self_test()
