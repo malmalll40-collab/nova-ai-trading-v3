@@ -37,6 +37,8 @@ jobs:
           node --check static/pattern_research.js
           node --check static/atr_research.js
           node --test tests/test_atr_research.cjs
+          node --check static/pps_research.js
+          node --test tests/test_pps_research.cjs
           node --check static/energy_research.js
           node --test tests/test_energy_research.cjs
           node --check static/recommendations.js
