@@ -3,7 +3,7 @@ import io,json,os,re,subprocess,zipfile
 from datetime import datetime
 from pathlib import Path
 from research_energy_pro.cloud_runner import KST,analysis_publication,EXPECTED
-from research_energy_pro.pps import PROTOCOL,FIRST_DECISION,LAST_DECISION,evaluate
+from research_energy_pro.pps import PROTOCOL,FIRST_DECISION,LAST_DECISION,PARAMS,digest,evaluate
 from research_energy_pro.pps_runner import load
 from research_energy_pro.selector import canonical
 
@@ -32,7 +32,7 @@ def collect(repo,eligible):
             if z.namelist()!=['pps-receipt.json'] or z.getinfo('pps-receipt.json').file_size>8_000_000:raise ValueError('artifact format')
             receipt=json.loads(z.read('pps-receipt.json'))
         p=receipt['payload']
-        if p['decision_day']!=day or p['entry_day']!=entry or p['protocol']!=PROTOCOL:raise ValueError('artifact identity')
+        if p['decision_day']!=day or p['entry_day']!=entry or p['protocol']!=PROTOCOL or p['parameters']!=PARAMS or p['orders_enabled'] is not False or digest(p)!=receipt['sha256']:raise ValueError('artifact identity')
         if day in found:
             if found[day][0]['sha256']!=receipt['sha256']:raise ValueError('conflicting preopen drafts')
             continue
