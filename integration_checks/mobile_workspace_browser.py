@@ -156,12 +156,37 @@ def independent_searches(page):
     calls=[]
     def signal_chart(route):
         calls.append(parse_qs(urlparse(route.request.url).query))
-        route.fulfill(json={'status':'READY','symbol':'089860.KS','requested_day':'2026-12-03','selected_day':'2026-12-03','asof':True,'source':'KRX_ARCHIVE','orders_enabled':False,'research_only':True,'calendar_verified':False,'before':1,'after':0,'chart':{'dates':['2026-12-02','2026-12-03'],'open':[100,105],'high':[110,115],'low':[95,100],'close':[105,110],'volume':[1000,1200],'partial':[False,False]}})
+        from datetime import date,timedelta
+        ds=[(date(2026,12,3)+timedelta(days=i)).isoformat() for i in range(-30,31)]
+        route.fulfill(json={'status':'READY','symbol':'089860.KS','requested_day':'2026-12-03','selected_day':'2026-12-03','asof':False,'source':'KRX_ARCHIVE','orders_enabled':False,'research_only':True,'calendar_verified':False,'before':30,'after':30,'chart':{'dates':ds,'open':[100]*61,'high':[110]*61,'low':[95]*61,'close':[105]*61,'volume':[1000]*61,'partial':[False]*61}})
     page.route('**/api/chart/signal-date?**',signal_chart)
     page.locator('#signalSearchResults .recommend-open').click()
     expect(page.locator('#terminalTicker')).to_contain_text('2026-12-03')
     expect(page.locator('#terminalSource')).to_have_text('과거 일봉')
-    expect(page.locator('#terminalNotice')).to_contain_text('이후 가격 숨김')
+    expect(page.locator('#terminalNotice')).to_contain_text('이후 30거래일')
+    canvas=page.locator('#candleCanvas')
+    expect(canvas).to_have_attribute('data-window-count','61')
+    page.locator('#candleZoomIn').click()
+    expect(canvas).to_have_attribute('data-window-count','44')
+    start=canvas.get_attribute('data-window-start')
+    # Exercise the real canvas touch handlers; finger spread zooms in.
+    canvas.evaluate("""el=>{
+      const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+      const fire=(kind,points)=>el.dispatchEvent(new TouchEvent(kind,{bubbles:true,cancelable:true,touches:points.map((p,i)=>new Touch({identifier:i,target:el,clientX:x+p,clientY:y}))}));
+      fire('touchstart',[-30,30]);fire('touchmove',[-60,60]);fire('touchend',[]);
+    }""")
+    expect(canvas).to_have_attribute('data-window-count','22')
+    start=canvas.get_attribute('data-window-start')
+    canvas.evaluate("""el=>{
+      const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+      const fire=(kind,dx)=>el.dispatchEvent(new TouchEvent(kind,{bubbles:true,cancelable:true,touches:kind==='touchend'?[]:[new Touch({identifier:0,target:el,clientX:x+dx,clientY:y})]}));
+      fire('touchstart',0);fire('touchmove',60);fire('touchend',0);
+    }""")
+    assert canvas.get_attribute('data-window-start')<start
+    page.locator('#candleZoomOut').click()
+    expect(canvas).to_have_attribute('data-window-count','31')
+    page.locator('#candleReset').click()
+    expect(canvas).to_have_attribute('data-window-count','61')
     assert calls==[{'symbol':['089860.KS'],'day':['2026-12-03']}]
     page.unroute('**/api/chart/signal-date?**')
     page.unroute('**/api/research/signal-search?**')

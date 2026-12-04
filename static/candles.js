@@ -395,7 +395,7 @@
  async function jumpDate(day,symbol=null,asof=false,signal=null){
    install();
    symbol=symbol||historical?.symbol||base?.symbol;
-   const span=signal?30:Number(byId('candleDateSpan')?.value||60);asof=signal?true:asof===true;
+   const span=signal?30:Number(byId('candleDateSpan')?.value||60);asof=signal?false:asof===true;
    if(base?.publicExample && (!symbol || symbol==='DEMO')){
      if(!validDay(day)){dateStatus('예시 범위 안의 날짜를 선택하세요.');return false;}
      try{
@@ -428,8 +428,8 @@
        const qs=new URLSearchParams({symbol,day});
        const resp=await fetch('/api/chart/signal-date?'+qs,{headers:getAuth(),credentials:'same-origin',cache:'no-store',signal:ctrl.signal});
        if(!resp.ok)throw Error(resp.status===404?'신호 발생일의 원본 일봉이 없습니다.':'신호 발생일 조회 실패 (HTTP '+resp.status+')');
-       r=validateArchive(await resp.json(),symbol,day,span,true);
-       if(r.selected_day!==day||r.chart.dates.at(-1)!==day||r.after!==0)throw Error('신호 발생일 불일치');
+       r=validateArchive(await resp.json(),symbol,day,span,false);
+       if(r.selected_day!==day||!r.chart.dates.includes(day))throw Error('신호 발생일 불일치');
      }else if(day<='2026-11-25'){
        const qs=new URLSearchParams({symbol,day,span:String(span),asof:String(asof)});
        const resp=await fetch('/api/chart/archive-date?'+qs,{headers:getAuth(),credentials:'same-origin',cache:'no-store',signal:ctrl.signal});
@@ -440,7 +440,7 @@
      }
      if(id!==serial||ctrl.signal.aborted)return false;
      const identity=byId('chartStockIdentity');if(identity&&savedIdentity===null)savedIdentity=identity.textContent;
-     historical={symbol,asof,day:r.selected_day,signalNotice:signal?'신호 발생일 '+day+' · '+signal.labels.join(' + ')+' · 검색 기록 기준 / 이후 가격 숨김':'',signals:validateWindowSignals(r.signals,r.chart.dates),replay:validateReplay(r.replay,r.chart),atrDates:validateAtrDates(r,r.chart.dates)};datePending=false;timeframe='1d';
+     historical={symbol,asof,day:r.selected_day,signalNotice:signal?'신호 발생일 '+day+' · '+signal.labels.join(' + ')+' · 검색 기록 기준 / 이전 '+r.before+' · 이후 '+r.after+'거래일 · 사후 가격 확인용':'',signals:validateWindowSignals(r.signals,r.chart.dates),replay:validateReplay(r.replay,r.chart),atrDates:validateAtrDates(r,r.chart.dates)};datePending=false;timeframe='1d';
      const tf=byId('candleTimeframe');if(tf)tf.value='1d';
      if(identity)identity.textContent=symbol+' · 과거 일봉 조회';
      current={symbol,chart:r.chart,chart_timeframe:'1d',mode:'스윙',is_demo:false};
@@ -490,6 +490,21 @@
    return detail?t.slice(0,16):t.slice(5,16);
  }
  function range(){const x=current.chart,n=x.dates.length,cnt=Math.min(visible,n),end=Math.max(0,n-offset),start=Math.max(0,end-cnt);return {x,n,start,end,cnt:end-start};}
+ function zoomTo(target,anchor=null,fraction=null){
+   if(!current)return;
+   const {n,start,cnt}=range(),min=Math.min(5,n);
+   const index=anchor??(hovered!=null&&hovered>=start&&hovered<start+cnt?hovered:start+(cnt-1)/2);
+   const f=fraction??clamp((index-start+.5)/Math.max(1,cnt),0,1);
+   visible=clamp(Math.round(target),min,Math.min(125,n));
+   const first=clamp(Math.round(index+.5-f*visible),0,n-visible);
+   offset=n-first-visible;
+   render();
+ }
+ function gestureAnchor(px){
+   const {start,cnt}=range(),canvas=byId('candleCanvas');
+   const f=clamp((px-canvas.getBoundingClientRect().left-10)/Math.max(1,canvas.clientWidth-74),0,1);
+   return {index:start+f*cnt-.5,f};
+ }
  function selectCandle(px){
    if(!current)return;
    const canvas=byId('candleCanvas'),{start,cnt}=range();if(!cnt)return;
@@ -538,9 +553,9 @@
     const closeExpand=()=>{wrap?.classList.remove('chart-expanded');if(expand){expand.textContent='차트 크게 보기';expand.setAttribute('aria-expanded','false');}render();};
     expand?.addEventListener('click',()=>{if(wrap?.classList.contains('chart-expanded')){closeExpand();return;}wrap?.classList.add('chart-expanded');expand.textContent='닫기';expand.setAttribute('aria-expanded','true');render();});
     document.addEventListener('keydown',e=>{if(e.key==='Escape'&&wrap?.classList.contains('chart-expanded'))closeExpand();});
-    byId('candleZoomIn').onclick=()=>{visible=clamp(Math.round(visible*.72),5,125);offset=clamp(offset,0,Math.max(0,(current?.chart?.dates.length||0)-visible));render();};
-   byId('candleZoomOut').onclick=()=>{visible=clamp(Math.round(visible*1.4),5,125);offset=clamp(offset,0,Math.max(0,(current?.chart?.dates.length||0)-visible));render();};
-   byId('candleReset').onclick=()=>{visible=65;offset=0;hovered=null;render();};
+    byId('candleZoomIn').onclick=()=>zoomTo(visible*.72);
+   byId('candleZoomOut').onclick=()=>zoomTo(visible*1.4);
+   byId('candleReset').onclick=()=>{if(!current)return;visible=Math.min(historical?current.chart.dates.length:65,current.chart.dates.length);offset=0;hovered=historical?current.chart.dates.indexOf(historical.day):null;render();};
    canvas.addEventListener('keydown',e=>{
      if(!current)return;
      const n=current.chart.dates.length;
@@ -552,33 +567,32 @@
        render();
      }else if(e.key==='Home'){e.preventDefault();hovered=null;offset=0;render();}
    });
-   canvas.addEventListener('wheel',e=>{e.preventDefault();visible=clamp(Math.round(visible*(e.deltaY>0?1.16:.86)),5,125);
-     offset=clamp(offset,0,Math.max(0,(current?.chart?.dates.length||0)-visible));render();},{passive:false});
+   canvas.addEventListener('wheel',e=>{e.preventDefault();if(!current)return;const a=gestureAnchor(e.clientX);zoomTo(visible*(e.deltaY>0?1.16:.86),a.index,a.f);},{passive:false});
    canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')return;
      dragging={x:e.clientX,base:offset,moved:false};canvas.setPointerCapture?.(e.pointerId);});
    canvas.addEventListener('pointermove',e=>{
      if(!dragging||!current||e.pointerType==='touch')return;
      const dist=e.clientX-dragging.x;if(Math.abs(dist)>6)dragging.moved=true;
-     offset=clamp(Math.round(dragging.base-dist*visible/(canvas.clientWidth||300)),0,Math.max(0,current.chart.dates.length-visible));render();
+     offset=clamp(Math.round(dragging.base+dist*visible/Math.max(1,canvas.clientWidth-74)),0,Math.max(0,current.chart.dates.length-visible));render();
    });
-   canvas.addEventListener('pointerup',e=>{if(dragging&&!dragging.moved)selectCandle(e.offsetX);dragging=null;});
-   canvas.addEventListener('pointercancel',()=>{dragging=null;});
+   canvas.addEventListener('pointerup',e=>{if(e.pointerType==='touch')return;if(dragging&&!dragging.moved)selectCandle(e.offsetX);dragging=null;});
+   canvas.addEventListener('pointercancel',e=>{if(e.pointerType!=='touch')dragging=null;});
    canvas.addEventListener('touchstart',e=>{
-     if(e.touches.length===2){pinch={distance:Math.abs(e.touches[1].clientX-e.touches[0].clientX),base:visible};dragging=null;}
+     if(e.touches.length===2&&current){const [a,b]=[e.touches[0],e.touches[1]],anchor=gestureAnchor((a.clientX+b.clientX)/2);pinch={distance:Math.max(10,Math.hypot(b.clientX-a.clientX,b.clientY-a.clientY)),base:range().cnt,...anchor};dragging=null;}
      else if(e.touches.length===1){dragging={x:e.touches[0].clientX,base:offset,moved:false};pinch=null;}
    },{passive:true});
    canvas.addEventListener('touchmove',e=>{
      if(!current)return;
-     if(e.touches.length===2&&pinch){e.preventDefault();const d=Math.abs(e.touches[1].clientX-e.touches[0].clientX);
-       visible=clamp(Math.round(pinch.base*pinch.distance/Math.max(10,d)),5,125);
-       offset=clamp(offset,0,Math.max(0,current.chart.dates.length-visible));render();}
+     if(e.touches.length===2&&pinch){e.preventDefault();const a=e.touches[0],b=e.touches[1],d=Math.hypot(b.clientX-a.clientX,b.clientY-a.clientY);
+       zoomTo(pinch.base*pinch.distance/Math.max(10,d),pinch.index,pinch.f);}
      else if(e.touches.length===1&&dragging){e.preventDefault();const dist=e.touches[0].clientX-dragging.x;
        if(Math.abs(dist)>5)dragging.moved=true;
-       offset=clamp(Math.round(dragging.base-dist*visible/(canvas.clientWidth||300)),0,Math.max(0,current.chart.dates.length-visible));render();}
+       offset=clamp(Math.round(dragging.base+dist*visible/Math.max(1,canvas.clientWidth-74)),0,Math.max(0,current.chart.dates.length-visible));render();}
    },{passive:false});
    canvas.addEventListener('touchend',e=>{if(dragging&&!dragging.moved&&e.changedTouches.length){
      const rect=canvas.getBoundingClientRect();selectCandle(e.changedTouches[0].clientX-rect.left);
    }dragging=null;pinch=null;});
+   canvas.addEventListener('touchcancel',()=>{dragging=null;pinch=null;});
    if('ResizeObserver'in window)new ResizeObserver(()=>render()).observe(canvas);
    window.addEventListener('resize',render);
  }
@@ -670,6 +684,7 @@
    const {x,start,end,cnt}=range(),left=10,right=64,top=24,bottom=27,volHeight=52,sep=historical?54:11;
    const cw=width-left-right,pBottom=height-bottom-volHeight-sep,pHeight=pBottom-top;
    if(cw<=20||pHeight<=30||cnt===0)return;
+   canvas.dataset.windowStart=x.dates[start];canvas.dataset.windowEnd=x.dates[end-1];canvas.dataset.windowCount=String(cnt);
    const ma=[...(x.ema20||[]).slice(start,end),...(x.ema50||[]).slice(start,end)].filter(v=>Number.isFinite(v));
    const lo=Math.min(...x.low.slice(start,end),...ma),hi=Math.max(...x.high.slice(start,end),...ma),pad=Math.max((hi-lo)*.12,hi*.0001);
    const min=lo-pad,max=hi+pad,y=v=>top+(max-v)/(max-min)*pHeight;

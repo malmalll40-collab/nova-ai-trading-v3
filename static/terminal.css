@@ -107,3 +107,8 @@ html,body { background:var(--bg); }
 .v6-scan-jump{grid-template-columns:repeat(3,minmax(0,1fr))}.v6-scan-jump button{min-height:44px}
 .terminal-nav .nav-item{font-size:11px;white-space:nowrap}.terminal-nav .nav-item.active::after{width:30px;left:calc(50% - 15px)}
 .guide-recommended p{line-height:1.65}.guide-recommended h3{margin-top:0}
+
+/* Chart zoom controls remain outside the plot, including expanded mode. */
+.terminal-expand .candle-actions{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0;}
+.terminal-expand .candle-actions button{width:100%;min-height:44px;margin:0;touch-action:manipulation;}
+#chartPanel #candleCanvas{touch-action:none;}
