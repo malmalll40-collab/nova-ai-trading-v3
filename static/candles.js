@@ -390,7 +390,7 @@
  let ppsDaily=null,ppsPending=null;
  function ppsDailyKey(x){
    if(!x||historical||datePending||window.NOVA_PREVIEW_DATA||base?.is_demo!==false||base?.publicExample||current?.chart!==x||!['1d','analysis'].includes(timeframe)||(timeframe==='analysis'&&base.mode!=='스윙')||!/^[0-9A-Z]{6}\.K[SQ]$/.test(base.symbol))return null;
-   const ds=x.dates.map((d,i)=>!x.partial?.[i]&&!x.display_only?.[i]?chartDate(d):null).filter(d=>d&&validDay(d)&&d<='2026-12-03'&&d>='2024-07-01');
+   const ds=x.dates.map((d,i)=>!x.partial?.[i]&&!x.display_only?.[i]?chartDate(d):null).filter(d=>d&&validDay(d)&&d<='2026-12-29'&&d>='2024-07-01');
    if(!ds.length)return null;
    const end=ds.at(-1),lo=new Date(end+'T00:00:00Z');lo.setUTCDate(lo.getUTCDate()-369);
    const start=[ds[0],lo.toISOString().slice(0,10)].sort().at(-1);
@@ -413,7 +413,7 @@
        const resp=await fetch('/api/research/pps-daily-chart?'+params,{headers:getAuth(),credentials:'same-origin',cache:'no-store',signal:controller.signal});
        if(!resp.ok)throw Error('PPS unavailable');
        const p=await resp.json();
-       if(p.version!=='NOVA-PPS-DAILY-CHART-V1'||p.start!==k.start||p.end!==k.end||p.source_cutoff!=='2026-12-03'||!Array.isArray(p.covered_days)||!Array.isArray(p.rows)||p.covered_days.length>370||p.covered_days.some(d=>typeof d!=='string'||!/^\d{8}$/.test(d)||d<k.start.replace(/-/g,'')||d>k.end.replace(/-/g,''))||p.status!==(p.covered_days.length?'AVAILABLE':'UNAVAILABLE'))throw Error('PPS identity');
+       if(p.version!=='NOVA-PPS-DAILY-CHART-V1'||p.start!==k.start||p.end!==k.end||p.source_cutoff!=='2026-12-29'||!Array.isArray(p.covered_days)||!Array.isArray(p.rows)||p.covered_days.length>370||p.covered_days.some(d=>typeof d!=='string'||!/^\d{8}$/.test(d)||d<k.start.replace(/-/g,'')||d>k.end.replace(/-/g,''))||p.status!==(p.covered_days.length?'AVAILABLE':'UNAVAILABLE'))throw Error('PPS identity');
        data=validatePpsWindow({...p,status:p.covered_days.length?'READY':'UNAVAILABLE'},k.symbol,p.covered_days);
      }catch{}finally{
        clearTimeout(timer);
@@ -956,7 +956,7 @@
    if(historical&&!historical.signals&&!window.NOVAEnergyHistory?.loaded?.())byId('candleDetails').textContent+=' · 연구 신호 조회 미확인';
    if(energy.setup||energy.selected||energy.pro||energy.ai)byId('candleDetails').textContent+=(energy.setup?' · 상승에너지 종목별 연구 조건 충족(순위 미검증)':'')+(energy.selected?' · Neon 과거 선정일(가격 미대조)':'')+(energy.pro?' · PRO 과거 연구(실전 미반영)':'')+(energy.ai?' · AI PRO v3 과거 '+(energy.ai==='LEARNED_FILTER'?'ML 필터 통과':'기존 전략 유지')+'(실전 미반영)':'');
    const pps=ppsAt(x,endIndex);
-   if(pps){const f=pps.features;byId('candleDetails').textContent+=' · '+pps.lanes.map(k=>PPS_LABELS[k]).join(' / ')+' · 120일 위치 '+(100*f.p120).toFixed(2)+'% · 20일 위치 '+(100*f.p20).toFixed(2)+'% · 상대강도 '+(100*f.peer_rs).toFixed(2)+'% · 연구 날짜 표시(가격 미대조)';}
+   if(pps){const f=pps.features;const cls=pps.lanes.includes('atr')?'A · 우선 검증군':'B · 탐색군';byId('candleDetails').textContent+=' · PPS '+cls+' (연구 등급)';byId('candleDetails').textContent+=' · '+pps.lanes.map(k=>PPS_LABELS[k]).join(' / ')+' · 120일 위치 '+(100*f.p120).toFixed(2)+'% · 20일 위치 '+(100*f.p20).toFixed(2)+'% · 상대강도 '+(100*f.peer_rs).toFixed(2)+'% · 연구 날짜 표시(가격 미대조)';}
    showResearch(x.display_only?.[endIndex]?null:chartDate(x.dates[endIndex]));
  }
  function setCurrent(data){
