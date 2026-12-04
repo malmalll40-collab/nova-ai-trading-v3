@@ -387,9 +387,44 @@
    }
    return p;
  }
+ let ppsDaily=null,ppsPending=null;
+ function ppsDailyKey(x){
+   if(!x||historical||datePending||window.NOVA_PREVIEW_DATA||base?.is_demo!==false||base?.publicExample||current?.chart!==x||!['1d','analysis'].includes(timeframe)||(timeframe==='analysis'&&base.mode!=='스윙')||!/^[0-9A-Z]{6}\.K[SQ]$/.test(base.symbol))return null;
+   const ds=x.dates.map((d,i)=>!x.partial?.[i]&&!x.display_only?.[i]?chartDate(d):null).filter(d=>d&&validDay(d)&&d<='2026-12-03'&&d>='2024-07-01');
+   if(!ds.length)return null;
+   const end=ds.at(-1),lo=new Date(end+'T00:00:00Z');lo.setUTCDate(lo.getUTCDate()-369);
+   const start=[ds[0],lo.toISOString().slice(0,10)].sort().at(-1);
+   return {symbol:base.symbol,start,end,key:[base.symbol,start,end].join('/')};
+ }
+ function dailyPps(x){
+   const k=ppsDailyKey(x);return k&&ppsDaily?.key===k.key?ppsDaily.data:null;
+ }
+ function requestDailyPps(x){
+   const k=ppsDailyKey(x);
+   if(!k||!byId('ppsChartOverlay')?.checked||ppsDaily?.key===k.key||ppsPending?.key===k.key)return;
+   ppsPending?.controller.abort();
+   const controller=new AbortController(),pending={key:k.key,controller};
+   ppsPending=pending;
+   const timer=setTimeout(()=>controller.abort(),12000);
+   void (async()=>{
+     let data=null;
+     try{
+       const params=new URLSearchParams({symbol:k.symbol,start:k.start,end:k.end});
+       const resp=await fetch('/api/research/pps-daily-chart?'+params,{headers:getAuth(),credentials:'same-origin',cache:'no-store',signal:controller.signal});
+       if(!resp.ok)throw Error('PPS unavailable');
+       const p=await resp.json();
+       if(p.version!=='NOVA-PPS-DAILY-CHART-V1'||p.start!==k.start||p.end!==k.end||p.source_cutoff!=='2026-12-03'||!Array.isArray(p.covered_days)||!Array.isArray(p.rows)||p.covered_days.length>370||p.covered_days.some(d=>typeof d!=='string'||!/^\d{8}$/.test(d)||d<k.start.replace(/-/g,'')||d>k.end.replace(/-/g,''))||p.status!==(p.covered_days.length?'AVAILABLE':'UNAVAILABLE'))throw Error('PPS identity');
+       data=validatePpsWindow({...p,status:p.covered_days.length?'READY':'UNAVAILABLE'},k.symbol,p.covered_days);
+     }catch{}finally{
+       clearTimeout(timer);
+       if(ppsPending===pending){ppsPending=null;ppsDaily={key:k.key,data};if(ppsDailyKey(current?.chart)?.key===k.key)render();}
+     }
+   })();
+ }
  function ppsAt(x,i){
-   if(window.NOVA_PREVIEW_DATA||!historical||current?.chart!==x||timeframe!=='1d'||!byId('ppsChartOverlay')?.checked||x.partial?.[i]||x.display_only?.[i])return null;
-   return historical.pps?.rows.find(r=>r.day===chartDate(x.dates[i]).replace(/-/g,''))||null;
+   if(window.NOVA_PREVIEW_DATA||current?.chart!==x||!byId('ppsChartOverlay')?.checked||x.partial?.[i]||x.display_only?.[i])return null;
+   const p=historical?(timeframe==='1d'?historical.pps:null):dailyPps(x);
+   return p?.rows.find(r=>r.day===chartDate(x.dates[i]).replace(/-/g,''))||null;
  }
  function validateReplay(r,chart){
    if(!r||r.status!=='READY'||r.research_only!==true||r.method!=='KRX_CONTIGUOUS_FIXED_RULES_V1'||!Array.isArray(r.observations)||r.observation_count!==r.observations.length)return null;
@@ -752,7 +787,8 @@
    const device=Math.min(window.devicePixelRatio||1,2.5),width=canvas.clientWidth,height=canvas.clientHeight||315;
    canvas.width=Math.round(width*device);canvas.height=Math.round(height*device);
    const ctx=canvas.getContext('2d');ctx.setTransform(device,0,0,device,0,0);ctx.clearRect(0,0,width,height);
-   const {x,start,end,cnt}=range(),left=10,right=64,top=24,bottom=27,volHeight=52,sep=historical?54:11;
+   const {x,start,end,cnt}=range(),left=10,right=64,top=24,bottom=27,volHeight=52,sep=historical?54:ppsDailyKey(x)&&byId('ppsChartOverlay')?.checked?25:11;
+   if(!historical)requestDailyPps(x);
    const cw=width-left-right,pBottom=height-bottom-volHeight-sep,pHeight=pBottom-top;
    if(cw<=20||pHeight<=30||cnt===0)return;
    canvas.dataset.windowStart=x.dates[start];canvas.dataset.windowEnd=x.dates[end-1];canvas.dataset.windowCount=String(cnt);
@@ -851,17 +887,18 @@
    }
    let ppsMarks=0,ppsCovered=0;
    const ppsStatus=byId('ppsChartStatus'),ppsEnabled=byId('ppsChartOverlay')?.checked;
-   if(historical&&ppsEnabled){
-     const covered=new Set(historical.pps?.covered_days||[]);
+   const ppsData=historical?historical.pps:dailyPps(x),ppsEligible=historical||ppsDailyKey(x);
+   if(ppsEligible&&ppsEnabled){
+     const covered=new Set(ppsData?.covered_days||[]);
      for(let i=start;i<end;i++){
-       if(covered.has(chartDate(x.dates[i]).replace(/-/g,'')))ppsCovered++;
+       if(!x.partial?.[i]&&!x.display_only?.[i]&&covered.has(chartDate(x.dates[i]).replace(/-/g,'')))ppsCovered++;
        if(!ppsAt(x,i))continue;
-       ppsMarks++;const xx=bx(i),yy=pBottom+48;
+       ppsMarks++;const xx=bx(i),yy=pBottom+(historical?48:19);
        ctx.fillStyle='#39dbc9';ctx.fillRect(xx-2.5,yy-2.5,5,5);
      }
-     ctx.font='10px system-ui';ctx.textAlign='left';ctx.fillStyle='#39dbc9';ctx.fillText('■ PPS',width-right+3,pBottom+48);
+     ctx.font='10px system-ui';ctx.textAlign='left';ctx.fillStyle='#39dbc9';ctx.fillText('■ PPS',width-right+3,pBottom+(historical?48:19));
    }
-   if(ppsStatus)ppsStatus.textContent=!ppsEnabled?'PPS 표시 꺼짐':!historical?'PPS는 과거 날짜 조회 / 신호 발생일 차트에서 표시':!ppsCovered?'PPS 연구 기록 미확인 · 0건으로 해석 금지':('PPS 날짜 신호 '+ppsMarks+'건 · 검증 기록 '+ppsCovered+'/'+cnt+'봉 · 가격 미대조 · 실전 미반영'+(ppsCovered<cnt?' · 일부 날짜 미확인':''));
+   if(ppsStatus)ppsStatus.textContent=!ppsEnabled?'PPS 표시 꺼짐':!ppsEligible?'PPS는 완료 일봉 연구 전용':!historical&&ppsPending?.key===ppsDailyKey(x)?.key?'PPS 연구 기록 조회 중':!ppsCovered?'PPS 연구 기록 미확인 · 0건으로 해석 금지':('PPS 날짜 신호 '+ppsMarks+'건 · 검증 기록 '+ppsCovered+'/'+cnt+'봉 · 가격 미대조 · 실전 미반영'+(ppsCovered<cnt?' · 일부 날짜 미확인':''));
    updateSignalExplorer(x,start,end);
    const energyStatus=byId('energyChartStatus');
    if(energyStatus)energyStatus.textContent='과거 선정일 · 가격 미대조 · 실전 주문 아님'+(energySetups?' · 개별 조건 '+energySetups+'봉':'');
