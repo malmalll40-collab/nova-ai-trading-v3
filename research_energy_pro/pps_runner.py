@@ -52,6 +52,42 @@ def wait_for_stage(dsn,day,entry):
         print(json.dumps(dict(status='WAITING_STAGE',decision_day=day,missing_stage_sessions=report['missing_stage_sessions'])),flush=True)
         clock.sleep(60)
 
+def preflight_scope(rows,feature_frame,selected):
+    # Readiness is a data diagnostic, not a signal or prospective observation.
+    # Never broaden the production/research receipt scope to manufacture candidates.
+    import math
+    lookup=feature_frame.set_index('code').to_dict('index')
+    atr=set(selected['atr'])
+    scope=[r for r in rows if r['core'] or r['code'] in atr]
+    keys=('p20','p120','atr_pct','vr','dist_atr','peer_rs')
+    def summary(group):
+        missing={k:0 for k in keys}
+        missing_rows=ready=nonpositive_risk=0
+        for r in group:
+            f=lookup.get(r['code'])
+            q=flags(f)
+            if q['status']=='READY':ready+=1
+            if f is None:missing_rows+=1;continue
+            for k in keys:
+                if not math.isfinite(float(f[k])):missing[k]+=1
+            if f['atr_pct']<=0 or f['vr']<=0:nonpositive_risk+=1
+        return dict(count=len(group),ready=ready,unavailable=len(group)-ready,
+                    missing_feature_rows=missing_rows,nonfinite_by_field=missing,
+                    nonpositive_risk_or_volume=nonpositive_risk)
+    eligible=summary(rows); scoped=summary(scope)
+    if not eligible['ready']:
+        status='HISTORICAL_PREFLIGHT_BLOCKED_NO_ELIGIBLE_FEATURES'
+    elif not scope:
+        status='HISTORICAL_PREFLIGHT_NO_CANDIDATES'
+    elif not scoped['ready']:
+        status='HISTORICAL_PREFLIGHT_BLOCKED_SCOPE_UNAVAILABLE'
+    else:
+        status='HISTORICAL_PREFLIGHT_READY'
+    return dict(status=status,eligible=eligible,scope=scoped,
+                pps_feature_rows=len(feature_frame),
+                core_count=sum(bool(r['core']) for r in rows),
+                selected_counts={k:len(selected[k]) for k in ('atr','energy','pro')})
+
 def preflight(dsn):
     # Frozen previously published session. Never emit a preopen receipt or
     # treat these diagnostic rows as independent observations.
@@ -63,10 +99,29 @@ def preflight(dsn):
     import math
     for r in rows:
         if not math.isfinite(r['range_ratio']):r['range_ratio']=None
-    selected=select(day,rows);lookup=f.set_index('code').to_dict('index')
-    checked=[flags(lookup.get(r['code'])) for r in rows if r['core'] or r['code'] in selected['atr']]
-    if not checked or not any(x['status']=='READY' for x in checked):raise ValueError('no ready PPS features')
-    return dict(status='HISTORICAL_PREFLIGHT_READY',day=day,raw_rows=len(raw),session_count=len(days),eligible_rows=len(rows),core_or_selected_count=len(checked),pps_ready=sum(x['status']=='READY' for x in checked),selected_counts={k:len(selected[k]) for k in ('atr','energy','pro')},source_sha256=h,prospective_receipt=False,orders_enabled=False)
+    report=preflight_scope(rows,f,select(day,rows))
+    return dict(**report,day=day,raw_rows=len(raw),session_count=len(days),
+                eligible_rows=report['eligible']['count'],
+                core_or_selected_count=report['scope']['count'],
+                pps_ready=report['scope']['ready'],source_sha256=h,
+                prospective_receipt=False,orders_enabled=False)
+
+def self_test():
+    good=dict(code='000001',p20=.8,p120=.55,atr_pct=.03,vr=1.2,dist_atr=.5,peer_rs=.8)
+    bad=dict(good,code='000002',p120=float('nan'))
+    f=pd.DataFrame([good,bad])
+    empty=dict(atr=[],energy=[],pro=[])
+    a=dict(code='000001',core=False);b=dict(code='000002',core=True)
+    assert preflight_scope([a],f,empty)['status']=='HISTORICAL_PREFLIGHT_NO_CANDIDATES'
+    q=preflight_scope([a,b],f,empty)
+    assert q['status']=='HISTORICAL_PREFLIGHT_BLOCKED_SCOPE_UNAVAILABLE'
+    assert q['scope']['nonfinite_by_field']['p120']==1
+    assert preflight_scope([b],f,empty)['status']=='HISTORICAL_PREFLIGHT_BLOCKED_NO_ELIGIBLE_FEATURES'
+    assert preflight_scope([],f,empty)['status']=='HISTORICAL_PREFLIGHT_BLOCKED_NO_ELIGIBLE_FEATURES'
+    assert preflight_scope([dict(a,core=True),b],f,empty)['scope']['ready']==1
+    assert preflight_scope([a],f,dict(empty,atr=['000001']))['status']=='HISTORICAL_PREFLIGHT_READY'
+    assert preflight_scope([a],f.iloc[0:0],empty)['eligible']['missing_feature_rows']==1
+    print('PPS_PREFLIGHT_SCOPE_SYNTHETIC_OK')
 
 def capture(dsn,path):
     now=datetime.now(KST);eligible,_=analysis_publication(now)
@@ -88,10 +143,13 @@ def capture(dsn,path):
     return dict(status='PREOPEN_DRAFT_READY',decision_day=day,entry_day=entry,records=len(receipt['payload']['records']),sha256=receipt['sha256'],prospective_receipt=False,orders_enabled=False)
 
 def main():
-    ap=argparse.ArgumentParser();ap.add_argument('--output',default='pps-receipt.json');ap.add_argument('--preflight',action='store_true');args=ap.parse_args()
+    ap=argparse.ArgumentParser();ap.add_argument('--output',default='pps-receipt.json');ap.add_argument('--preflight',action='store_true');ap.add_argument('--test',action='store_true');args=ap.parse_args()
+    if args.test:return self_test()
     try:
         dsn=os.environ['NOVA_VOLUME_RESEARCH_DSN']
-        print(json.dumps(preflight(dsn) if args.preflight else capture(dsn,Path(args.output)),allow_nan=False))
+        result=preflight(dsn) if args.preflight else capture(dsn,Path(args.output))
+        print(json.dumps(result,allow_nan=False),flush=True)
+        if args.preflight and result['status'].startswith('HISTORICAL_PREFLIGHT_BLOCKED_'):raise SystemExit(1)
     except StageCoverageError as e:print(json.dumps(dict(status='BLOCKED_MISSING_STAGE',detail=e.report,orders_enabled=False)));raise SystemExit(1) from None
     except Exception as e:
         # Do not emit exception messages, source lines, locals, absolute paths or DSNs.
