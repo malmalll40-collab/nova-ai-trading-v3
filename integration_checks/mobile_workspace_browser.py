@@ -155,7 +155,7 @@ def independent_searches(page):
     expect(page.locator('#signalSearchResults')).to_contain_text('#1 · 과거 평균 +8.48%')
     expect(page.locator('#signalSearchResults')).to_contain_text('소표본 주의')
     expect(page.locator('#signalSearchResults')).to_contain_text('PPS A · ATR PPS 우선 검증군')
-    expect(page.locator('#signalSearchResults .recommend-meta')).to_contain_text('089860.KS')
+    expect(page.locator('#signalSearchResults p.recommend-meta')).to_contain_text('089860.KS')
     calls=[]
     def signal_chart(route):
         calls.append(parse_qs(urlparse(route.request.url).query))
