@@ -17,11 +17,20 @@ def build(day,rows,h,markets):
     checked_projection(b,h,day)
     return b,h
 
-def publish(dsn):
+REVIEWED_REPAIR_DAYS=("20261201","20261202")
+
+def choose_day(eligible,requested=None):
+    if requested is not None:
+        if requested not in REVIEWED_REPAIR_DAYS or requested not in eligible:raise ValueError("unreviewed repair day")
+        return requested
+    return eligible[-1] if eligible and eligible[-1]>"20261130" else None
+
+def publish(dsn,requested=None):
     check_files()
     eligible,_=analysis_publication(datetime.now(KST))
-    if not eligible or eligible[-1]<="20261130":return dict(status="NO_PUBLISHED_SESSION")
-    day=eligible[-1];iso=date.fromisoformat(day)
+    day=choose_day(eligible,requested)
+    if day is None:return dict(status="NO_PUBLISHED_SESSION")
+    iso=date.fromisoformat(day)
     with conn(dsn,"neondb") as c:
         identity(c,"neondb")
         old=c.execute(f"SELECT body,sha256 FROM {TABLE} WHERE day=%s",(iso,)).fetchone()
@@ -51,6 +60,16 @@ def publish(dsn):
 
 def test():
     self_test()
+    assert choose_day(["20261130"]) is None
+    assert choose_day(["20261201","20261202","20261203"])=="20261203"
+    assert choose_day(["20261201","20261202","20261203"],"20261201")=="20261201"
+    for k in ("20261130","20261203","20261204"):
+        try:choose_day(["20261130","20261201","20261202","20261203"],k)
+        except ValueError:pass
+        else:raise AssertionError("unreviewed repair")
+    try:choose_day(["20261201"],"20261202")
+    except ValueError:pass
+    else:raise AssertionError("unpublished repair")
     d="20261203"
     r=dict(day=d,code="000001",core=True,turnover_log=10.,atr_pct=.03,compression=.8,ret5=.01,range_ratio=.5,cmf_value=.2,ret20=.2)
     b,h=build(d,[r],"a"*64,{"000001":"KOSPI"})
@@ -63,5 +82,7 @@ if __name__=="__main__":
     import sys
     if sys.argv[1:]==["--test"]:test()
     else:
-        try:print(json.dumps(publish(os.environ["NOVA_VOLUME_RESEARCH_DSN"]),allow_nan=False))
+        import argparse
+        ap=argparse.ArgumentParser();ap.add_argument("--reviewed-repair",choices=REVIEWED_REPAIR_DAYS);args=ap.parse_args()
+        try:print(json.dumps(publish(os.environ["NOVA_VOLUME_RESEARCH_DSN"],args.reviewed_repair),allow_nan=False))
         except Exception as e:print("SIGNAL_PROJECTION_BLOCKED",type(e).__name__);raise SystemExit(1) from None
