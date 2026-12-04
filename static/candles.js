@@ -421,9 +421,16 @@
    const timer=setTimeout(()=>ctrl.abort(),45000);
    const input=byId('candleDateJump');if(input)input.value=day;
    dateStatus(symbol+' · '+day+' 과거 일봉 조회 중');
+   if(signal&&byId('terminalNotice'))byId('terminalNotice').textContent='신호 발생일 '+day+' 원본 조회 중';
    try{
      let r;
-     if(day<='2026-11-25'){
+     if(signal){
+       const qs=new URLSearchParams({symbol,day});
+       const resp=await fetch('/api/chart/signal-date?'+qs,{headers:getAuth(),credentials:'same-origin',cache:'no-store',signal:ctrl.signal});
+       if(!resp.ok)throw Error(resp.status===404?'신호 발생일의 원본 일봉이 없습니다.':'신호 발생일 조회 실패 (HTTP '+resp.status+')');
+       r=validateArchive(await resp.json(),symbol,day,span,true);
+       if(r.selected_day!==day||r.chart.dates.at(-1)!==day||r.after!==0)throw Error('신호 발생일 불일치');
+     }else if(day<='2026-11-25'){
        const qs=new URLSearchParams({symbol,day,span:String(span),asof:String(asof)});
        const resp=await fetch('/api/chart/archive-date?'+qs,{headers:getAuth(),credentials:'same-origin',cache:'no-store',signal:ctrl.signal});
        if(!resp.ok)throw Error(resp.status===404?'선택일의 종목 원본 일봉이 없습니다.':resp.status===429?'다른 과거 조회가 진행 중입니다.':'과거 원본 조회 실패 (HTTP '+resp.status+')');
@@ -438,7 +445,7 @@
      if(identity)identity.textContent=symbol+' · 과거 일봉 조회';
      current={symbol,chart:r.chart,chart_timeframe:'1d',mode:'스윙',is_demo:false};
      document.body?.classList?.add('terminal-archive');
-     if(byId('terminalNotice'))byId('terminalNotice').textContent='';
+     if(byId('terminalNotice'))byId('terminalNotice').textContent=signal?'신호 발생일 '+day+' · '+signal.labels.join(' + ')+' · 검색 기록 기준 / 이후 가격 숨김':'';
      quoteVisibility(true);const quote=byId('candleArchiveQuote');if(quote)quote.textContent=symbol+' · '+r.selected_day+' 기준 종가 '+fmt(r.chart.close[r.chart.dates.indexOf(r.selected_day)])+'원 · 과거 자료';
      visible=r.chart.dates.length;offset=0;hovered=r.chart.dates.indexOf(r.selected_day);
      resetResearch();
