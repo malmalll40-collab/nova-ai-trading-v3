@@ -24,17 +24,28 @@
      const p=await r.json();if(rev!==revision)return;
      if(p.version!=='NOVA-SIGNAL-SEARCH-V1'||p.research_only!==true||p.orders_enabled!==false||!Array.isArray(p.rows)||!Array.isArray(p.days)||!Array.isArray(p.missing))throw Error('invalid');
      const box=$('signalSearchResults');
+     if(!/^\d{8}$/.test(p.latest_published))throw Error('latest date');
+     const iso=p.latest_published.replace(/^(\d{4})(\d{2})(\d{2})$/,'$1-$2-$3');
+     $('signalSearchDay').max=iso;
+     $('signalSearchLatestInfo').textContent='최신 공개 대상 거래일: '+iso+' · 실제 검증 여부는 결과에서 확인';
+     if(p.status==='DATE_UNAVAILABLE'){
+       $('signalSearchStatus').textContent='선택 기준일 또는 조회 기간을 사용할 수 없습니다. 최신 기준일 '+iso+' 또는 더 짧은 기간을 선택하세요.';
+       return;
+     }
      box.append(node('p','기준일 '+p.day+' · 최신 공개 대상 '+p.latest_published+' · '+p.days.length+'거래일 · 연구 전용','note'));
-     if(p.status==='INCOMPLETE'){
+     if(p.status==='INCOMPLETE'||p.status==='PARTIAL'){
        $('signalSearchStatus').textContent='선택 신호의 검증 자료 부족 · 0건으로 해석하지 마세요.';
        box.append(node('p','미확인: '+p.missing.map(x=>x.day+' '+(labels[x.signal]||x.signal)).join(' · '),'note'));
        if(p.missing.some(x=>x.day==='20261130'))box.append(node('p','11월 30일은 기존 연구에서 신호 선정 대상이 아닌 특성 계산 전용 거래일입니다. 해당 날짜를 포함한 기간은 완전한 결과로 표시하지 않습니다.','note'));
        if(p.missing.some(x=>x.signal==='ai'))box.append(node('p','AI PRO v3는 2025-03-31~2026-11-20의 검증된 과거 재구성 범위만 지원합니다. 최신 조회에서는 AI PRO v3 선택을 해제하세요.','note'));
-       return;
+       if(p.status==='INCOMPLETE')return;
      }
-     if(p.status!=='READY')throw Error('status');
-     $('signalSearchStatus').textContent='검색 완료 · '+p.rows.length+'건 (종목·신호일 기준)';
-     if(!p.rows.length)box.append(node('p','확인된 선택 조건 충족 신호 없음','recommend-empty'));
+     if(p.status!=='READY'&&p.status!=='PARTIAL')throw Error('status');
+     if(p.status==='PARTIAL'){
+       if(!Array.isArray(p.verified_days)||!Array.isArray(p.usable_days)||!p.usable_days.length)throw Error('coverage');
+       $('signalSearchStatus').textContent='부분 검색 · '+p.rows.length+'건 확인 · 전체 신호 검증 '+p.verified_days.length+'/'+p.days.length+'일 · 검색 가능 '+p.usable_days.length+'일';
+     }else $('signalSearchStatus').textContent='검색 완료 · '+p.rows.length+'건 (종목·신호일 기준)';
+     if(!p.rows.length)box.append(node('p',p.status==='PARTIAL'?'검증된 신호에서 일치 결과 없음 · 미확인 신호는 판단 불가':'확인된 선택 조건 충족 신호 없음','recommend-empty'));
      for(const x of p.rows){
        if(!/^\d{8}$/.test(x.day)||! /^[0-9A-Z]{6}\.K[SQ]$/.test(x.symbol)||!Array.isArray(x.signals)||!x.signals.length||x.signals.some(k=>!keys.includes(k)))throw Error('row');
        const card=node('article','','recommend-card');card.append(node('strong',x.symbol),node('p',x.day+' · '+x.signals.map(k=>labels[k]).join(' + '),'recommend-meta'));
@@ -46,6 +57,7 @@
  }
  function init(){
    if(!$('signalSearchRun'))return;
+   $('signalSearchLatest').onclick=()=>{$('signalSearchDay').value='';reset('최신 공개 대상 거래일로 검색합니다.');void run();};
    $('signalSearchRun').onclick=run;$('signalSearchCancel').onclick=()=>reset('검색 취소');
    $('signalSearchAll').onclick=()=>{const inputs=[...$('signalSearchKinds').querySelectorAll('input')];const next=!inputs.every(x=>x.checked);inputs.forEach(x=>x.checked=next);reset();};
    for(const id of ['signalSearchMarket','signalSearchKinds','signalSearchMode','signalSearchDay','signalSearchLookback'])$(id).addEventListener('change',()=>reset());

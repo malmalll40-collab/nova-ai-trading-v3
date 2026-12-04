@@ -116,13 +116,19 @@ def independent_searches(page):
     page.locator('#signalSearchRun').click()
     expect(page.locator('#signalSearchStatus')).to_contain_text('검색 완료 · 0건')
     assert signal_requests==[(True,None)]
+    expect(page.locator('#signalSearchDay')).to_have_attribute('max','2026-12-03')
+    page.locator('#signalSearchDay').fill('2026-12-02')
+    page.locator('#signalSearchLatest').click()
+    expect(page.locator('#signalSearchDay')).to_have_value('')
+    expect(page.locator('#signalSearchStatus')).to_contain_text('검색 완료 · 0건')
+    assert signal_requests==[(True,None),(True,None)]
     page.context.clear_cookies(name='nova_search_fixture')
     page.locator('#signalSearchRun').click()
     expect(page.locator('#signalSearchStatus')).to_contain_text('로그인 필요 또는 만료')
     page.evaluate("sessionStorage.setItem('nova3-token','legacy-fixture')")
     page.locator('#signalSearchRun').click()
     expect(page.locator('#signalSearchStatus')).to_contain_text('검색 완료 · 0건')
-    assert signal_requests==[(True,None),(False,None),(False,'Bearer legacy-fixture')]
+    assert signal_requests==[(True,None),(True,None),(False,None),(False,'Bearer legacy-fixture')]
     page.evaluate("sessionStorage.removeItem('nova3-token')")
     page.unroute('**/api/research/signal-search?**',selected_signal)
 
