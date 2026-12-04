@@ -14,11 +14,13 @@
    const timer=setTimeout(()=>controller.abort(),20000);
    try{
      if(window.NOVA_PREVIEW_DATA){$('signalSearchStatus').textContent='체험판에서는 실제 검색을 실행하지 않습니다.';return;}
-     const token=sessionStorage.getItem('nova3-token');if(!token){$('signalSearchStatus').textContent='로그인 후 검색하세요.';return;}
+     // Modern login uses an HttpOnly cookie, not a JavaScript-readable token.
+     // The server is the sole authority for authentication, including legacy bearer login.
+     const headers={};try{const token=sessionStorage.getItem('nova3-token');if(token)headers.Authorization='Bearer '+token;}catch{}
      const q=new URLSearchParams({signals:keys.join(','),mode:$('signalSearchMode').value,market:$('signalSearchMarket').value,day:$('signalSearchDay').value,lookback:$('signalSearchLookback').value});
-     const r=await fetch('/api/research/signal-search?'+q,{headers:{Authorization:'Bearer '+token},cache:'no-store',signal:controller.signal});
+     const r=await fetch('/api/research/signal-search?'+q,{headers,credentials:'same-origin',cache:'no-store',signal:controller.signal});
      if(rev!==revision)return;
-     if(!r.ok){$('signalSearchStatus').textContent=r.status===401?'로그인 상태를 확인하세요.':r.status===409?'해당 기준일 또는 검증 자료를 사용할 수 없습니다.':'검색 자료 조회 실패';return;}
+     if(!r.ok){$('signalSearchStatus').textContent=r.status===401?'로그인 필요 또는 만료 · 상단 로그인 설정을 확인하세요.':r.status===409?'해당 기준일 또는 검증 자료를 사용할 수 없습니다.':'검색 자료 조회 실패';return;}
      const p=await r.json();if(rev!==revision)return;
      if(p.version!=='NOVA-SIGNAL-SEARCH-V1'||p.research_only!==true||p.orders_enabled!==false||!Array.isArray(p.rows)||!Array.isArray(p.days)||!Array.isArray(p.missing))throw Error('invalid');
      const box=$('signalSearchResults');
