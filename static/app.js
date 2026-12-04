@@ -78,6 +78,7 @@ function lookupStockIdentityName(symbol){
   }).catch(()=>nameLookupFailed.add(symbol)).finally(()=>nameLookupPending.delete(symbol));
 }
 let authReady = false;
+let signalArchiveOnly=false;
 let financeSymbol = '';
 let financePayload = null;
 let financePending = null;
@@ -723,6 +724,7 @@ function renderRiskStructure(d){
       (v.reason_codes?.length?' · '+v.reason_codes.join(', '):''));
 }
 async function analyze({jumpToChart=false}={}){
+  signalArchiveOnly=false;
   let symbol=$('symbolInput').value.trim();
   if(!symbol && config.source!=='demo'){showMessage('종목명 또는 종목코드를 입력해 주세요.','error');return;}
   analysisGeneration++;
@@ -903,7 +905,7 @@ function renderFinance(d){
 function scheduleRefresh(){
   if(refreshTimer){clearInterval(refreshTimer);refreshTimer=null;}
   if(config.auto&&!PREVIEW)refreshTimer=setInterval(()=>{
-    if(!document.hidden&&!pending&&view==='analyze')analyze();
+    if(!document.hidden&&!pending&&view==='analyze'&&!signalArchiveOnly)analyze();
   },60000);
 }
 function init(){
@@ -1025,6 +1027,24 @@ window.NOVAConnect={
   watchlist:()=>Array.isArray(watchlist)?[...watchlist]:[],
   selected:()=>selectedStock?{...selectedStock}:null,
   source:()=>config.source,cost:()=>config.cost,currentView:()=>view,
+  openSignalDate:(symbol,name,day,labels)=>{
+    if(PREVIEW||!/^\d{6}\.K[SQ]$/.test(symbol)||!/^\d{8}$/.test(day))return;
+    const iso=day.replace(/^(\d{4})(\d{2})(\d{2})$/,'$1-$2-$3');
+    const stamp=new Date(iso+'T00:00:00Z');
+    if(!Number.isFinite(+stamp)||stamp.toISOString().slice(0,10)!==iso)return;
+    analysisGeneration++;if(pending){pending.abort();pending=null;}
+    document.querySelector('#searchForm button').disabled=false;
+    latest=null;signalArchiveOnly=true;
+    $('symbolInput').value=symbol;
+    selectedStock={symbol,name:String(name||symbol),market:symbol.endsWith('.KS')?'코스피':'코스닥'};
+    rememberStockName(symbol,selectedStock.name);safeStore.set('nova3-selected-stock',selectedStock);
+    config.mode='스윙';if(config.source==='demo')config.source='kis';
+    $('sourceSelect').value=config.source;storeConfig();displayMode();
+    showMessage('');window.NOVACandles?.clearTerminal('신호 발생일 원본 조회 중',getStockName(symbol)||symbol);
+    selectView('analyze');
+    void window.NOVACandles?.jumpDate(iso,symbol,true,{labels:Array.isArray(labels)?labels:[]});
+  },
+  returnFromSignalDate:()=>{if(!signalArchiveOnly)return false;void analyze({jumpToChart:true});return true;},
   openRecommendation:(symbol,name)=>{
     if(!/^\d{6}\.(KS|KQ)$/.test(String(symbol||'')))return;
     $('symbolInput').value=symbol;

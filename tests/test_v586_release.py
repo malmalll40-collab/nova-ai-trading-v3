@@ -20,7 +20,8 @@ def test_served_index_release_and_discovery():
     assert 'id="patternMenuBody">' in html
     assert 'id="patternMenuToggle"' not in html
     for asset in ('pattern_research.js','recommendations.js','candles.js','app.js','v5_dashboard.js'):
-        assert '/static/'+asset+'?v='+APP_VERSION+'"' in html
+        suffix='-date4' if asset in ('candles.js','app.js') else ''
+        assert '/static/'+asset+'?v='+APP_VERSION+suffix+'"' in html
     assert r.headers['cache-control']=='no-cache'
 
 def test_service_worker_release_cache_is_dynamic():

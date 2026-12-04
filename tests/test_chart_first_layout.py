@@ -76,7 +76,7 @@ def test_search_jump_does_not_affect_auto_refresh():
     assert "analyze({jumpToChart:true})" in js
     assert 'if(jumpToChart)' in js
     assert "if(target.tagName==='DETAILS')target.open=true" in js
-    assert "if(!document.hidden&&!pending&&view==='analyze')analyze();" in js
+    assert "if(!document.hidden&&!pending&&view==='analyze'&&!signalArchiveOnly)analyze();" in js
 
 
 def test_pwa_cache_is_bumped_and_finance_remains_read_only():

@@ -15,7 +15,7 @@ VERSION="NOVA-SIGNAL-SEARCH-V1"
 
 def arguments(signals,mode,market,day,lookback):
     keys=signals.split(",")
-    if not keys or len(keys)!=len(set(keys)) or not set(keys)<=set(LANES) or mode not in ("any","all") or market not in ("all","kospi","kosdaq") or lookback not in (1,3,5,10,20):raise ValueError("arguments")
+    if not keys or len(keys)!=len(set(keys)) or not set(keys)<=set(LANES) or mode not in ("any","all") or market not in ("all","kospi","kosdaq") or lookback not in (1,3,5,10,20,30):raise ValueError("arguments")
     if day:
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}",day):raise ValueError("date")
         day=date.fromisoformat(day).strftime("%Y%m%d")
@@ -156,6 +156,10 @@ def self_test():
     assert len(combine(ds,ks,"all","all",cv-{(ds[0],"pro")},ev)["rows"])==1
     assert combine(ds,ks,"any","all",cv,{})["status"]=="READY"
     assert arguments("pro,atr","all","all","2026-12-03",3)[0]==ks
+    assert arguments("pro","any","all","2026-12-03",30)[-1]==30
+    try:arguments("pro","any","all","",31)
+    except ValueError:pass
+    else:raise AssertionError("unbounded lookback")
     for s in ("","atr,atr","fake"):
         try:arguments(s,"any","all","",1)
         except ValueError:pass

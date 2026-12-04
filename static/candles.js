@@ -392,10 +392,10 @@
    const identity=byId('chartStockIdentity');if(identity&&savedIdentity!==null)identity.textContent=savedIdentity;
    savedIdentity=null;
  }
- async function jumpDate(day,symbol=null,asof=false){
+ async function jumpDate(day,symbol=null,asof=false,signal=null){
    install();
    symbol=symbol||historical?.symbol||base?.symbol;
-   const span=Number(byId('candleDateSpan')?.value||60);asof=asof===true;
+   const span=signal?30:Number(byId('candleDateSpan')?.value||60);asof=signal?true:asof===true;
    if(base?.publicExample && (!symbol || symbol==='DEMO')){
      if(!validDay(day)){dateStatus('예시 범위 안의 날짜를 선택하세요.');return false;}
      try{
@@ -421,9 +421,16 @@
    const timer=setTimeout(()=>ctrl.abort(),45000);
    const input=byId('candleDateJump');if(input)input.value=day;
    dateStatus(symbol+' · '+day+' 과거 일봉 조회 중');
+   if(signal&&byId('terminalNotice'))byId('terminalNotice').textContent='신호 발생일 '+day+' 원본 조회 중';
    try{
      let r;
-     if(day<='2026-11-25'){
+     if(signal){
+       const qs=new URLSearchParams({symbol,day});
+       const resp=await fetch('/api/chart/signal-date?'+qs,{headers:getAuth(),credentials:'same-origin',cache:'no-store',signal:ctrl.signal});
+       if(!resp.ok)throw Error(resp.status===404?'신호 발생일의 원본 일봉이 없습니다.':'신호 발생일 조회 실패 (HTTP '+resp.status+')');
+       r=validateArchive(await resp.json(),symbol,day,span,true);
+       if(r.selected_day!==day||r.chart.dates.at(-1)!==day||r.after!==0)throw Error('신호 발생일 불일치');
+     }else if(day<='2026-11-25'){
        const qs=new URLSearchParams({symbol,day,span:String(span),asof:String(asof)});
        const resp=await fetch('/api/chart/archive-date?'+qs,{headers:getAuth(),credentials:'same-origin',cache:'no-store',signal:ctrl.signal});
        if(!resp.ok)throw Error(resp.status===404?'선택일의 종목 원본 일봉이 없습니다.':resp.status===429?'다른 과거 조회가 진행 중입니다.':'과거 원본 조회 실패 (HTTP '+resp.status+')');
@@ -433,23 +440,23 @@
      }
      if(id!==serial||ctrl.signal.aborted)return false;
      const identity=byId('chartStockIdentity');if(identity&&savedIdentity===null)savedIdentity=identity.textContent;
-     historical={symbol,asof,day:r.selected_day,signals:validateWindowSignals(r.signals,r.chart.dates),replay:validateReplay(r.replay,r.chart),atrDates:validateAtrDates(r,r.chart.dates)};datePending=false;timeframe='1d';
+     historical={symbol,asof,day:r.selected_day,signalNotice:signal?'신호 발생일 '+day+' · '+signal.labels.join(' + ')+' · 검색 기록 기준 / 이후 가격 숨김':'',signals:validateWindowSignals(r.signals,r.chart.dates),replay:validateReplay(r.replay,r.chart),atrDates:validateAtrDates(r,r.chart.dates)};datePending=false;timeframe='1d';
      const tf=byId('candleTimeframe');if(tf)tf.value='1d';
      if(identity)identity.textContent=symbol+' · 과거 일봉 조회';
      current={symbol,chart:r.chart,chart_timeframe:'1d',mode:'스윙',is_demo:false};
      document.body?.classList?.add('terminal-archive');
-     if(byId('terminalNotice'))byId('terminalNotice').textContent='';
+     if(byId('terminalNotice'))byId('terminalNotice').textContent=historical.signalNotice;
      quoteVisibility(true);const quote=byId('candleArchiveQuote');if(quote)quote.textContent=symbol+' · '+r.selected_day+' 기준 종가 '+fmt(r.chart.close[r.chart.dates.indexOf(r.selected_day)])+'원 · 과거 자료';
      visible=r.chart.dates.length;offset=0;hovered=r.chart.dates.indexOf(r.selected_day);
      resetResearch();
      liveStatus('과거 고정 차트 · 장중 갱신 일시 중지');
-     setStatus('과거 일봉 · '+(r.source==='KRX_ARCHIVE'?'KRX 원본 (2026-11-25까지)':'기존 조회 완료봉')+' · 실전 판단과 분리');
+     setStatus('과거 일봉 · '+(r.source==='KRX_ARCHIVE'?'KRX 원본':'기존 조회 완료봉')+' · 실전 판단과 분리');
      if(byId('chartEnd'))byId('chartEnd').textContent='기준일 '+r.selected_day;
      dateStatus('요청 '+day+' → 표시 '+r.selected_day+(day!==r.selected_day?' (직전 확인 일봉·휴장 여부 미검증)':'')+' · 이전 '+r.before+' / 이후 '+r.after+'봉'+(r.missing_stock_sessions?' · 종목 자료 누락 '+r.missing_stock_sessions+'일':'')+(asof?' · 선택일 이후 숨김, AI 재계산 아님':' · 과거 가격 확인용'));
      render();void window.NOVAEnergyHistory?.load?.();
      return true;
    }catch(e){
-     if(id===serial){datePending=false;dateStatus(e.name==='AbortError'?'과거 조회 시간이 초과되었습니다.':e.message);if(!historical)startLive(id);}
+     if(id===serial){datePending=false;const msg=e.name==='AbortError'?'과거 조회 시간이 초과되었습니다.':e.message;dateStatus(msg);if(signal){blank(msg);window.NOVATerminal?.clear(msg,window.NOVAConnect?.stockName?.(symbol)||symbol);}else if(!historical)startLive(id);}
      return false;
    }finally{clearTimeout(timer);if(request===ctrl)request=null;}
  }
@@ -522,7 +529,7 @@
    const day=byId('candleResearchDate');if(day)day.addEventListener('change',e=>chooseResearchDate(e.target.value));
    byId('candleDateGo')?.addEventListener('click',()=>void jumpDate(byId('candleDateJump')?.value,null,false));
    byId('candleDateAsOf')?.addEventListener('click',()=>void jumpDate(byId('candleDateJump')?.value,null,true));
-   byId('candleDateLatest')?.addEventListener('click',()=>{void selectPeriod();});
+   byId('candleDateLatest')?.addEventListener('click',()=>{if(!window.NOVAConnect?.returnFromSignalDate?.())void selectPeriod();});
 
    for(const id of ['proChartOverlay','aiChartOverlay','legacyBuyOverlay','legacySellOverlay','fiveCoreOverlay','signalExploreKind','riskChartOverlay'])byId(id)?.addEventListener('change',render);
     for(const [id,d] of [['signalLatest','latest'],['signalPrevious','previous'],['signalNext','next']])byId(id)?.addEventListener('click',()=>navigateSignal(d));
@@ -634,7 +641,8 @@
    const summary=byId('terminalNotice');
    if(summary && !['5분','15분'].includes(timeframe)){
      const note=nav.records==null?'신호 기록 조회 전 · 차트 도구에서 다시 조회할 수 있습니다.':nav.records.length?'':'선택한 유형의 과거 연구 신호가 없습니다.';
-     if(summary.textContent!==note)summary.textContent=note;
+     const message=[historical?.signalNotice,note].filter(Boolean).join(' · ');
+     if(summary.textContent!==message)summary.textContent=message;
    }
    for(const [id,k] of [['signalLatest','latest'],['signalPrevious','previous'],['signalNext','next']]){const el=byId(id);if(el)el.disabled=!nav[k]||!nav.symbol;}
  }
