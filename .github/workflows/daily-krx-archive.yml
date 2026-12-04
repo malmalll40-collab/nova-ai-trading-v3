@@ -61,5 +61,5 @@ jobs:
           echo "::add-mask::$token"
           curl --silent --show-error --fail-with-body --max-time 600 \
             -X POST -H "Authorization: Bearer $token" "$endpoint" -o /tmp/nova-daily.json
-          jq '{state,latest_day,added_days,missing_days,not_yet_published_days,added_stock_rows,error,provider_failure,orders_enabled}' /tmp/nova-daily.json
-          jq -e '.state == "COMPLETE" or .state == "PARTIAL" or .state == "ALREADY_ATTEMPTED" or .state == "OUTSIDE_WINDOW"' /tmp/nova-daily.json >/dev/null
+          jq '{state,latest_day,added_days,missing_days,not_yet_published_days,added_stock_rows,error,provider_failure,provider_calls_attempted,orders_enabled}' /tmp/nova-daily.json
+          jq -e '.state == "COMPLETE" or .state == "PARTIAL" or .state == "ALREADY_ATTEMPTED" or .state == "OUTSIDE_WINDOW" or .state == "ADMISSION_DEFERRED"' /tmp/nova-daily.json >/dev/null

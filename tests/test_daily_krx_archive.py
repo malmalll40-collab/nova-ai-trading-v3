@@ -74,3 +74,45 @@ def test_provider_failure_is_allowlisted_and_backward_compatible(monkeypatch):
     assert a.safe_provider_failure(None) is None
     monkeypatch.setattr(a.c,'read_one',lambda *args:('success',{'OutBlock_1':[]}))
     assert json.loads(a.c.get_payload(None,'stk_bydd_trd','20261203','not-a-real-key'))=={'OutBlock_1':[]}
+
+
+def test_archive_intraday_admission_keeps_load_and_calendar_guards(monkeypatch):
+    from forward_shadow import scheduler
+    from research_operational_activation import JOBS,TERMINAL
+    snapshot=dict(krx_regular_status='OPEN',calendar_verified=True,window_overflow=False,
+        jobs={k:next(iter(TERMINAL)) for k in JOBS},
+        kis_load=dict(foreground_active=0,physical_active=0,research_active=0,recent_provider_errors=0))
+    monkeypatch.setattr(scheduler,'snapshot',lambda:snapshot)
+    assert a.archive_admitted()
+    assert not scheduler.admitted() # other research paths remain closed-market only
+    for key in snapshot['kis_load']:
+        snapshot['kis_load'][key]=1
+        assert not a.archive_admitted()
+        snapshot['kis_load'][key]=0
+    snapshot['calendar_verified']=False
+    assert not a.archive_admitted()
+    snapshot['calendar_verified']=True
+    snapshot['krx_regular_status']='UNKNOWN'
+    assert not a.archive_admitted()
+
+def test_busy_preflight_never_claims_slot(monkeypatch):
+    def forbidden(*args):raise AssertionError('DB must not be accessed')
+    monkeypatch.setattr(a,'tx',forbidden)
+    now=datetime(2026,12,4,15,20,tzinfo=ZoneInfo('Asia/Seoul'))
+    assert a.run('dsn','key','identity',now,lambda:False)['state']=='ADMISSION_DEFERRED'
+
+def test_admission_retry_bounded_and_legacy_incident_only():
+    stamp='2026-12-04-published-late';identity='a'*64
+    summary=dict(error='ADMISSION_BLOCKED',missing_days=['20261203'],added_days=[],provider_failure=None)
+    prev=('FAILED',summary)
+    assert a.resume_slot(stamp,prev,identity) is None
+    assert a.legacy_no_call(stamp,stamp,.124069,summary)
+    assert not a.legacy_no_call(stamp,stamp,5,summary)
+    assert not a.legacy_no_call('2026-12-07-published-late','2026-12-07-published-late',.1,summary)
+    assert a.resume_slot(stamp,prev,identity,legacy_zero=True)==stamp+'-resume-admission-retry'
+    assert a.resume_slot(stamp,prev,identity,legacy_zero=True,admission_retry_used=True) is None
+    for n in (1,4,True,None):
+        assert a.resume_slot(stamp,('FAILED',dict(summary,provider_calls_attempted=n)),identity) is None
+    assert a.resume_slot(stamp,('FAILED',dict(summary,provider_calls_attempted=0)),identity)==stamp+'-resume-admission-retry'
+    assert a.resume_slot(stamp,('FAILED',dict(summary,provider_calls_attempted=0,added_days=['20261201'])),identity) is None
+    assert a.resume_slot(stamp,('RUNNING',dict(summary,provider_calls_attempted=0)),identity) is None

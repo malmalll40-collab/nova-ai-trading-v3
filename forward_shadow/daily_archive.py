@@ -59,7 +59,25 @@ def slot(now):
     sessions,_,_=publication_scope(now)
     return request_slot(now,sessions)
 
-def resume_slot(stamp, previous, identity, retry_used=False):
+def archive_admitted():
+    # Scope the intraday relaxation to this completed-day KRX archive only.
+    # Keep the existing exact job set, verified calendar and zero active load/errors.
+    from forward_shadow import scheduler
+    from research_operational_activation import historical_eligible
+    try:return historical_eligible(scheduler.snapshot())
+    except Exception:return False
+
+def legacy_no_call(stamp,previous_slot,elapsed,summary):
+    # The reviewed 2026-12-04 15:19:58 incident ended in 0.124 seconds.
+    # Old code slept >=5s after every successful call; provider failures were
+    # separately classified. No broad reopening of uninstrumented failures.
+    return (stamp==previous_slot=='2026-12-04-published-late'
+            and elapsed is not None and 0<=elapsed<5
+            and summary.get('error')=='ADMISSION_BLOCKED'
+            and summary.get('added_days')==[] and summary.get('provider_failure') is None
+            and summary.get('missing_days')==['20261203'])
+
+def resume_slot(stamp, previous, identity, retry_used=False, admission_retry_used=False, legacy_zero=False):
     # Continue clean partials. A finished provider-read failure can receive one
     # additional authenticated attempt per slot; never retry RUNNING or other errors.
     if previous is None:return stamp
@@ -69,6 +87,11 @@ def resume_slot(stamp, previous, identity, retry_used=False):
     if (not retry_used and state=='FAILED' and isinstance(summary,dict)
             and summary.get('error')=='PROVIDER_RESPONSE_UNAVAILABLE' and summary.get('missing_days')):
         return stamp+'-resume-provider-retry'
+    if (not admission_retry_used and state=='FAILED' and isinstance(summary,dict)
+            and summary.get('error')=='ADMISSION_BLOCKED' and summary.get('missing_days')
+            and summary.get('added_days')==[] and summary.get('provider_failure') is None
+            and ((type(summary.get('provider_calls_attempted')) is int and summary['provider_calls_attempted']==0) or legacy_zero)):
+        return stamp+'-resume-admission-retry'
     return None
 
 def encode(payloads):
@@ -132,17 +155,23 @@ def run(dsn,key,identity,now,admit):
     stamp=request_slot(now,sessions)
     if not stamp:return {'state':'OUTSIDE_WINDOW','not_yet_published_days':deferred,'orders_enabled':False}
     if not dsn or not key:raise ValueError('CONFIGURATION_MISSING')
+    # Do not consume a durable slot when busy before any collection.
+    if not admit():return {'state':'ADMISSION_DEFERRED','orders_enabled':False}
     with tx(dsn) as cur:
         setup(cur)
         cur.execute('SELECT pg_advisory_xact_lock(%s)',(RUN_LOCK,))
-        cur.execute(f"SELECT status,summary FROM {NS}.run WHERE slot=%s OR slot LIKE %s ORDER BY started_at DESC LIMIT 1",(stamp,stamp+'-resume-%'))
-        previous=cur.fetchone()
+        cur.execute(f"SELECT status,summary,slot,EXTRACT(EPOCH FROM finished_at-started_at) FROM {NS}.run WHERE slot=%s OR slot LIKE %s ORDER BY started_at DESC LIMIT 1",(stamp,stamp+'-resume-%'))
+        row=cur.fetchone()
+        previous=row[:2] if row else None
+        legacy_zero=bool(row and row[0]=='FAILED' and isinstance(row[1],dict) and legacy_no_call(stamp,row[2],row[3],row[1]))
         cur.execute(f'SELECT 1 FROM {NS}.run WHERE slot=%s',(stamp+'-resume-provider-retry',))
-        stamp=resume_slot(stamp,previous,identity,retry_used=cur.fetchone() is not None)
+        provider_used=cur.fetchone() is not None
+        cur.execute(f'SELECT 1 FROM {NS}.run WHERE slot=%s',(stamp+'-resume-admission-retry',))
+        stamp=resume_slot(stamp,previous,identity,retry_used=provider_used,admission_retry_used=cur.fetchone() is not None,legacy_zero=legacy_zero)
         if stamp is None:return {'state':'ALREADY_ATTEMPTED','orders_enabled':False}
         cur.execute(f"INSERT INTO {NS}.run(slot,identity,status) VALUES (%s,%s,'RUNNING') ON CONFLICT DO NOTHING",(stamp,identity))
         if cur.rowcount!=1:return {'state':'ALREADY_ATTEMPTED','orders_enabled':False}
-    added=[];error=None;provider_failure=None;active_day=None;active_service=None;deadline=time.monotonic()+RUN_BUDGET_SECONDS
+    added=[];error=None;provider_failure=None;active_day=None;active_service=None;provider_calls_attempted=0;deadline=time.monotonic()+RUN_BUDGET_SECONDS
     try:
         with tx(dsn) as cur:before,saved=status(cur,days,deferred)
         if before['unexpected_days']:raise ValueError('CALENDAR_CONFLICT')
@@ -159,6 +188,7 @@ def run(dsn,key,identity,now,admit):
                 for service in c.SERVICES:
                     if not admit():raise ValueError('ADMISSION_BLOCKED')
                     active_service=service
+                    provider_calls_attempted+=1
                     payloads[service]=c.get_payload(session,service,day,key)
                     time.sleep(5)
                 _,summary=c.convert(payloads,day,counts)
@@ -185,7 +215,7 @@ def run(dsn,key,identity,now,admit):
         report,_=status(cur,days,deferred)
         state='PARTIAL' if report['missing_days'] else 'COMPLETE'
         if error:state='FAILED'
-        report.update(state=state,added_days=added,error=error,provider_failure=provider_failure)
+        report.update(state=state,added_days=added,error=error,provider_failure=provider_failure,provider_calls_attempted=provider_calls_attempted)
         cur.execute(f'UPDATE {NS}.run SET status=%s,finished_at=now(),summary=%s::jsonb WHERE slot=%s',
                     (state,json.dumps(report),stamp))
     return report
@@ -195,7 +225,6 @@ def run(dsn,key,identity,now,admit):
 @router.post('/scheduled-v3')
 def scheduled(request:Request):
     from . import daily_oidc
-    from forward_shadow.scheduler import admitted
     if os.getenv('NOVA_DAILY_ARCHIVE_ENABLED')!='1':raise HTTPException(503,'DAILY_ARCHIVE_DISABLED')
     auth=request.headers.get('Authorization','')
     if not auth.startswith('Bearer '):raise HTTPException(401,'UNAUTHORIZED')
@@ -203,7 +232,7 @@ def scheduled(request:Request):
     except ValueError:raise HTTPException(401,'UNAUTHORIZED') from None
     if not LOCAL.acquire(blocking=False):raise HTTPException(409,'DAILY_ARCHIVE_BUSY')
     try:
-        report=run(os.getenv('DATABASE_URL','').strip(),os.getenv('KRX_API_KEY','').strip(),identity,datetime.now(KST),admitted)
+        report=run(os.getenv('DATABASE_URL','').strip(),os.getenv('KRX_API_KEY','').strip(),identity,datetime.now(KST),archive_admitted)
         return JSONResponse(report,headers={'Cache-Control':'no-store'})
     except Exception:raise HTTPException(503,'DAILY_ARCHIVE_UNAVAILABLE') from None
     finally:LOCAL.release()
