@@ -49,7 +49,7 @@ assert.equal(api.energyAt(chart,0).pro,true);
 api.history({symbol:b.symbol,asof:true,day:'2026-10-07',signals:verified});
 assert.equal(api.energyAt(chart,0).pro,true);
 api.history(null);
-assert.match(orig,/jumpDate\(day,symbol=null,asof=false\)/);
+assert.match(orig,/jumpDate\(day,symbol=null,asof=false,signal=null\)/);
 assert.match(orig,/candleDateGo[^\n]*jumpDate[^\n]*null,false/);
 assert.match(orig,/candleDateAsOf[^\n]*jumpDate[^\n]*null,true/);
 console.log('Independent modes and inline marker fallback passed');
