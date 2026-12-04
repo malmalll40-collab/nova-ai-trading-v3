@@ -37,6 +37,22 @@ def search_events(days,mapping):
                     events.setdefault((day,r['symbol']),set()).add(k)
     return coverage,events
 
+def window_signals(cur,symbol,dates):
+    """Optional date-only annotations for the exact returned archived daily bars."""
+    import re
+    if not re.fullmatch(r'[0-9A-Z]{6}\.K[SQ]',symbol) or len(dates)>241 or dates!=sorted(set(dates)):raise ValueError('chart scope')
+    days=[date.fromisoformat(d).strftime('%Y%m%d') for d in dates]
+    projections=[]
+    for i in range(0,len(days),60):projections.extend(load_days(cur,days[i:i+60]))
+    covered=[d['day'] for d in projections]
+    rows=[]
+    for d in projections:
+        for r in d['rows']:
+            if r['symbol']==symbol and r['pps_lanes']:
+                rows.append(dict(day=d['day'],lanes=r['pps_lanes'],features=r['features'],score=r['score']))
+    return dict(status='READY' if len(covered)==len(days) and days else 'PARTIAL' if covered else 'UNAVAILABLE',
+                symbol=symbol,covered_days=covered,rows=rows,research_only=True,price_verified=False,orders_enabled=False)
+
 def self_test():
     from nova_signal_search import PPS_LANES,combine,arguments
     from research_energy_pro.pps_publish import LANES
