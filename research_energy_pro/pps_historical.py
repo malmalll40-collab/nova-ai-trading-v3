@@ -8,6 +8,7 @@ from research_energy_pro.feature_bridge import compute,index_inputs
 from research_energy_pro.selector import select,canonical
 from research_energy_pro.pps_runner import load
 from research_energy_pro.pps_robustness import robust, self_test as robustness_test
+from research_energy_pro.pps_projection import project, self_test as projection_test
 
 LANES=('atr','energy','pro','core_eligible_scope')
 KEYS=('p20','p120','atr_pct','vr','dist_atr','peer_rs')
@@ -115,6 +116,9 @@ def run(dsn):
              summary=report(rows),by_year={y:report(rows[rows.day.str[:4].eq(y)])
                                            for y in sorted(set(d[:4] for d in days[:-5]))})
     out['robustness']=robust(rows,idx,days,metrics)
+    projection=project(base,panel,days,h)
+    Path('pps-display-projection.json').write_text(canonical(projection),encoding='utf-8')
+    print(json.dumps(dict(status='PPS_DISPLAY_PROJECTION_READY',days=len(projection['payload']['days']),sha256=projection['sha256'],orders_enabled=False)),flush=True)
     Path('pps-historical-report.json').write_text(canonical(out),encoding='utf-8')
     compact={k:{s:v[s] for s in ('all','pps','not_pps','unavailable')} for k,v in out['summary'].items()}
     print(json.dumps(dict(status='PPS_HISTORICAL_REPLAY_DONE',raw_rows=len(raw),sessions=len(days),
@@ -143,6 +147,7 @@ def self_test():
     assert panel[(panel.code=='000001')&(panel.day==days[140])].net_pct.isna().all()
     assert report(pd.DataFrame(columns=['day','lane','pps','bucket','net_pct','stress_pct','mae_pct']))['atr']['all']['known']==0
     robustness_test()
+    projection_test()
     # Exercise aggregate regime report on matched lanes, including missing groups.
     ix=pd.DataFrame([dict(day=d,market=m,close=100+i) for m in ('KOSPI','KOSDAQ') for i,d in enumerate(days)])
     test_rows=pd.DataFrame([dict(day=days[140],market='KOSPI',lane='atr',pps=p,bucket=5,net_pct=v,stress_pct=v-.3,mae_pct=-2.) for p,v in ((True,3.),(False,1.))])
