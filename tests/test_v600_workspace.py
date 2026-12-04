@@ -29,9 +29,11 @@ def test_controls_and_results_are_independently_accessible():
     assert not s.select_one('[data-v6-recommend-target="v6FullResults"]')
     assert s.select_one('[data-v6-recommend-target="signalSearchMenu"]')['aria-controls']=='signalSearchMenu v6SignalSearchResults'
     assert s.select_one('#signalSearchMenu #signalSearchRun') and s.select_one('#v6SignalSearchResults #signalSearchResults')
-    assert s.select_one('script[src*="/static/signal_search.js?"]')['src'].endswith('-date6')
-    assert "signal-search-date6" in Path('static/sw.js').read_text()
-    assert "['/static/signal_search.js','/static/app.js','/static/candles.js','/static/terminal.css'].includes(path)?'-date6'" in Path('static/sw.js').read_text()
+    assert s.select_one('script[src*="/static/signal_search.js?"]')['src'].endswith('-pps1')
+    assert {x['value'] for x in s.select('#signalSearchKinds input')}=={'atr','energy','pro','ai','pps_atr','pps_energy','pps_pro','pps_core'}
+    assert "pps-research-v1-pps-search1" in Path('static/sw.js').read_text()
+    assert "path==='/static/signal_search.js'?'-pps1'" in Path('static/sw.js').read_text()
+    assert "['/static/app.js','/static/candles.js','/static/terminal.css'].includes(path)?'-date6'" in Path('static/sw.js').read_text()
     assert [o['value'] for o in s.select('#signalSearchLookback option')]==['1','3','5','10','20','30']
     assert s.select_one('#terminalSettings').name=='section'
     assert s.select_one('#authBadge[data-state="checking"]')
