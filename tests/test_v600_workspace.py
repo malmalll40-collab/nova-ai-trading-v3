@@ -29,9 +29,9 @@ def test_controls_and_results_are_independently_accessible():
     assert not s.select_one('[data-v6-recommend-target="v6FullResults"]')
     assert s.select_one('[data-v6-recommend-target="signalSearchMenu"]')['aria-controls']=='signalSearchMenu v6SignalSearchResults'
     assert s.select_one('#signalSearchMenu #signalSearchRun') and s.select_one('#v6SignalSearchResults #signalSearchResults')
-    assert s.select_one('script[src*="/static/signal_search.js?"]')['src'].endswith('-auth2')
-    assert "signal-search-auth2" in Path('static/sw.js').read_text()
-    assert "path==='/static/signal_search.js'?'-auth2':''" in Path('static/sw.js').read_text()
+    assert s.select_one('script[src*="/static/signal_search.js?"]')['src'].endswith('-ui3')
+    assert "signal-search-ui3" in Path('static/sw.js').read_text()
+    assert "['/static/signal_search.js','/static/terminal.css'].includes(path)?'-ui3':''" in Path('static/sw.js').read_text()
     assert s.select_one('#terminalSettings').name=='section'
     assert s.select_one('#authBadge[data-state="checking"]')
     assert s.select_one('#guideWorkflowTitle')
@@ -42,6 +42,9 @@ def test_chart_and_risk_summary_preserve_research_links():
     s=html()
     for x in ('v6SignalLabel','v6SignalReason','v6SignalDate','v6Reference','v6Stop','v6Target','chartPanel','candleChartOverlay','tradeDecisionPanel','riskOverviewPanel','candleResearchPanel'):
         assert len(s.select('#'+x))==1
+    assert s.select_one('#chartViewport .terminal-expand #tvCompareOpen')
+    assert s.select_one('#chartViewport .terminal-expand #chartExpand')
+    assert s.select_one('link[href*="/static/terminal.css?"]')['href'].endswith('-ui3')
     ids=[t['id'] for t in s.select('[id]')]
     assert len(ids)==len(set(ids))
 
