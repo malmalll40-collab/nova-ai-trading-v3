@@ -1,0 +1,19 @@
+name: NOVA AAE down-regime hypothesis research
+on:
+  pull_request:
+    paths: ['nova_aae_down_probe.py','.github/workflows/aae-down-probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy pandas
+      - run: python nova_aae_down_probe.py
