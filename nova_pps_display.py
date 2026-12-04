@@ -72,5 +72,14 @@ def self_test():
         try:checked_record(*bad)
         except ValueError:pass
         else:raise AssertionError('invalid record')
-    print('PPS_DISPLAY_SEARCH_SYNTHETIC_OK')
+    from unittest.mock import patch
+    with patch(__name__+'.load_days',return_value=[p]):
+        w=window_signals(None,'000001.KS',['2026-12-02','2026-12-03'])
+        assert w['status']=='PARTIAL' and w['covered_days']==[day] and w['rows'][0]['lanes']==list(LANES[:3])
+        assert w['price_verified'] is False and w['orders_enabled'] is False
+        w=window_signals(None,'000001.KQ',['2026-12-03'])
+        assert w['status']=='READY' and not w['rows']
+    with patch(__name__+'.load_days',return_value=[]):
+        assert window_signals(None,'000001.KS',['2026-12-03'])['status']=='UNAVAILABLE'
+    print('PPS_DISPLAY_SEARCH_AND_CHART_SYNTHETIC_OK')
 if __name__=='__main__':self_test()
