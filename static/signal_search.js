@@ -42,10 +42,10 @@
      }
      if(p.status!=='READY'&&p.status!=='PARTIAL')throw Error('status');
      if(p.status==='PARTIAL'){
-       if(!Array.isArray(p.verified_days)||!p.verified_days.length)throw Error('coverage');
-       $('signalSearchStatus').textContent='부분 검색 · '+p.verified_days.length+'/'+p.days.length+'거래일 검증 · '+p.rows.length+'건 (미확인 거래일 제외)';
+       if(!Array.isArray(p.verified_days)||!Array.isArray(p.usable_days)||!p.usable_days.length)throw Error('coverage');
+       $('signalSearchStatus').textContent='부분 검색 · '+p.rows.length+'건 확인 · 전체 신호 검증 '+p.verified_days.length+'/'+p.days.length+'일 · 검색 가능 '+p.usable_days.length+'일';
      }else $('signalSearchStatus').textContent='검색 완료 · '+p.rows.length+'건 (종목·신호일 기준)';
-     if(!p.rows.length)box.append(node('p',p.status==='PARTIAL'?'검증된 거래일에 한해 조건 충족 신호 없음 · 미확인 날짜는 판단 불가':'확인된 선택 조건 충족 신호 없음','recommend-empty'));
+     if(!p.rows.length)box.append(node('p',p.status==='PARTIAL'?'검증된 신호에서 일치 결과 없음 · 미확인 신호는 판단 불가':'확인된 선택 조건 충족 신호 없음','recommend-empty'));
      for(const x of p.rows){
        if(!/^\d{8}$/.test(x.day)||! /^[0-9A-Z]{6}\.K[SQ]$/.test(x.symbol)||!Array.isArray(x.signals)||!x.signals.length||x.signals.some(k=>!keys.includes(k)))throw Error('row');
        const card=node('article','','recommend-card');card.append(node('strong',x.symbol),node('p',x.day+' · '+x.signals.map(k=>labels[k]).join(' + '),'recommend-meta'));
