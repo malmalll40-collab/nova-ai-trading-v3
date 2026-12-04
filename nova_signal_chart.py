@@ -87,6 +87,10 @@ def enrich(cur,r,symbol):
             r["atr_dates"]=atr_dates(cur,symbol,r["chart"]["dates"])
         r["atr_status"]="READY"
     except Exception:pass
+    try:
+        from nova_pps_display import window_signals as pps_window
+        r['pps_signals']=pps_window(cur,symbol,r['chart']['dates'])
+    except Exception:pass
     return r
 
 def self_test():
