@@ -6,7 +6,7 @@ from nova_pps_display import load_days
 
 MAX_CALENDAR_DAYS=370
 FIRST=date(2024,7,1)
-LAST=date(2026,12,3)
+LAST=date(2026,12,29)
 
 def args(symbol,start,end):
     if not isinstance(symbol,str) or not re.fullmatch(r'[0-9A-Z]{6}\.K[SQ]',symbol):raise ValueError('symbol')
@@ -19,13 +19,15 @@ def project(symbol,a,b,projections):
     for d in projections:
         day=d['day']
         if day<=last or not a<=date.fromisoformat(day)<=b:raise ValueError('coverage')
-        covered.append(day);last=day
+        last=day
+        if any(m['unknown'] for m in d.get('counts',{}).values()):continue
+        covered.append(day)
         for r in d['rows']:
             if r['symbol']==symbol and r['pps_lanes']:
                 rows.append(dict(day=day,lanes=r['pps_lanes'],features=r['features'],score=r['score']))
     return dict(version='NOVA-PPS-DAILY-CHART-V1',status='AVAILABLE' if covered else 'UNAVAILABLE',
                 symbol=symbol,start=a.isoformat(),end=b.isoformat(),covered_days=covered,rows=rows,
-                source_cutoff=LAST.isoformat(),research_only=True,price_verified=False,orders_enabled=False)
+                source_cutoff=LAST.isoformat(),latest_verified_day=date.fromisoformat(covered[-1]).isoformat() if covered else None,research_only=True,price_verified=False,orders_enabled=False)
 
 def read_history(dsn,symbol,start,end):
     symbol,a,b=args(symbol,start,end)
