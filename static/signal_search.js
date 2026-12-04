@@ -2,7 +2,7 @@
 'use strict';
 (()=>{
  const $=id=>document.getElementById(id);
- const labels={atr:'저변동성',energy:'상승에너지',pro:'상승에너지 PRO',ai:'AI PRO v3'};
+ const labels={atr:'저변동성',energy:'상승에너지',pro:'상승에너지 PRO',ai:'AI PRO v3',pps_atr:'ATR + PPS',pps_energy:'ENERGY + PPS',pps_pro:'ENERGY PRO + PPS',pps_core:'5-Core 연구 범위 + PPS'};
  let active=null,revision=0;
  function node(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e;}
  function selected(){return [...$('signalSearchKinds').querySelectorAll('input:checked')].map(e=>e.value);}
@@ -37,6 +37,7 @@
        $('signalSearchStatus').textContent='선택 신호의 검증 자료 부족 · 0건으로 해석하지 마세요.';
        box.append(node('p','미확인: '+p.missing.map(x=>x.day+' '+(labels[x.signal]||x.signal)).join(' · '),'note'));
        if(p.missing.some(x=>x.day==='20261130'))box.append(node('p','11월 30일은 기존 연구에서 신호 선정 대상이 아닌 특성 계산 전용 거래일입니다. 해당 날짜를 포함한 기간은 완전한 결과로 표시하지 않습니다.','note'));
+       if(p.missing.some(x=>x.signal.startsWith('pps_')))box.append(node('p','PPS는 2024-07-01~2026-12-03 중 검증 기록이 있는 거래일만 지원합니다. 미검증 날짜를 신호 0건으로 해석하지 마세요.','note'));
        if(p.missing.some(x=>x.signal==='ai'))box.append(node('p','AI PRO v3는 2025-03-31~2026-11-20의 검증된 과거 재구성 범위만 지원합니다. 최신 조회에서는 AI PRO v3 선택을 해제하세요.','note'));
        if(p.status==='INCOMPLETE')return;
      }
