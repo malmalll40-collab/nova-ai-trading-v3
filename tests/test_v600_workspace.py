@@ -29,9 +29,9 @@ def test_controls_and_results_are_independently_accessible():
     assert not s.select_one('[data-v6-recommend-target="v6FullResults"]')
     assert s.select_one('[data-v6-recommend-target="signalSearchMenu"]')['aria-controls']=='signalSearchMenu v6SignalSearchResults'
     assert s.select_one('#signalSearchMenu #signalSearchRun') and s.select_one('#v6SignalSearchResults #signalSearchResults')
-    assert s.select_one('script[src*="/static/signal_search.js?"]')['src'].endswith('-date5')
-    assert "signal-search-date5" in Path('static/sw.js').read_text()
-    assert "['/static/signal_search.js','/static/app.js','/static/candles.js','/static/terminal.css'].includes(path)?'-date5'" in Path('static/sw.js').read_text()
+    assert s.select_one('script[src*="/static/signal_search.js?"]')['src'].endswith('-date6')
+    assert "signal-search-date6" in Path('static/sw.js').read_text()
+    assert "['/static/signal_search.js','/static/app.js','/static/candles.js','/static/terminal.css'].includes(path)?'-date6'" in Path('static/sw.js').read_text()
     assert [o['value'] for o in s.select('#signalSearchLookback option')]==['1','3','5','10','20','30']
     assert s.select_one('#terminalSettings').name=='section'
     assert s.select_one('#authBadge[data-state="checking"]')
@@ -45,7 +45,7 @@ def test_chart_and_risk_summary_preserve_research_links():
         assert len(s.select('#'+x))==1
     assert s.select_one('#chartViewport .terminal-expand #tvCompareOpen')
     assert s.select_one('#chartViewport .terminal-expand #chartExpand')
-    assert s.select_one('link[href*="/static/terminal.css?"]')['href'].endswith('-date5')
+    assert s.select_one('link[href*="/static/terminal.css?"]')['href'].endswith('-date6')
     ids=[t['id'] for t in s.select('[id]')]
     assert len(ids)==len(set(ids))
 

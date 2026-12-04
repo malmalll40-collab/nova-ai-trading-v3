@@ -8,6 +8,9 @@
  let base=null,current=null,mode='candles',visible=65,offset=0,hovered=null;
  let exampleEvents=[],exampleMarker=null,restorePeriod=null;
  let dragging=null,pinch=null,bound=false,request=null,serial=0;
+ const archivePointers=new Map();let archiveGesture=null;
+ const signalChart=()=>Boolean(historical?.signalNotice);
+ function resetArchiveGesture(){archivePointers.clear();archiveGesture=null;}
  let historical=null,datePending=false,latestDaily=null,savedIdentity=null;
  let liveTimer=null,liveController=null,livePending=false;
  let researchLookup=new Map();
@@ -388,7 +391,7 @@
  }
  function leaveDateMode(){
    document.body?.classList?.remove('terminal-archive');
-   historical=null;datePending=false;latestDaily=null;quoteVisibility(false);
+   resetArchiveGesture();historical=null;datePending=false;latestDaily=null;quoteVisibility(false);
    const identity=byId('chartStockIdentity');if(identity&&savedIdentity!==null)identity.textContent=savedIdentity;
    savedIdentity=null;
  }
@@ -440,7 +443,7 @@
      }
      if(id!==serial||ctrl.signal.aborted)return false;
      const identity=byId('chartStockIdentity');if(identity&&savedIdentity===null)savedIdentity=identity.textContent;
-     historical={symbol,asof,day:r.selected_day,signalNotice:signal?'신호 발생일 '+day+' · '+signal.labels.join(' + ')+' · 검색 기록 기준 / 이전 '+r.before+' · 이후 '+r.after+'거래일 · 사후 가격 확인용':'',signals:validateWindowSignals(r.signals,r.chart.dates),replay:validateReplay(r.replay,r.chart),atrDates:validateAtrDates(r,r.chart.dates)};datePending=false;timeframe='1d';
+     resetArchiveGesture();historical={symbol,asof,day:r.selected_day,signalNotice:signal?'신호 발생일 '+day+' · '+signal.labels.join(' + ')+' · 검색 기록 기준 / 이전 '+r.before+' · 이후 '+r.after+'거래일 · 사후 가격 확인용':'',signals:validateWindowSignals(r.signals,r.chart.dates),replay:validateReplay(r.replay,r.chart),atrDates:validateAtrDates(r,r.chart.dates)};datePending=false;timeframe='1d';
      const tf=byId('candleTimeframe');if(tf)tf.value='1d';
      if(identity)identity.textContent=symbol+' · 과거 일봉 조회';
      current={symbol,chart:r.chart,chart_timeframe:'1d',mode:'스윙',is_demo:false};
@@ -492,7 +495,7 @@
  function range(){const x=current.chart,n=x.dates.length,cnt=Math.min(visible,n),end=Math.max(0,n-offset),start=Math.max(0,end-cnt);return {x,n,start,end,cnt:end-start};}
  function zoomTo(target,anchor=null,fraction=null){
    if(!current)return;
-   const {n,start,cnt}=range(),min=Math.min(5,n);
+   const {n,start,cnt}=range(),min=Math.min(signalChart()?2:5,n);
    const index=anchor??(hovered!=null&&hovered>=start&&hovered<start+cnt?hovered:start+(cnt-1)/2);
    const f=fraction??clamp((index-start+.5)/Math.max(1,cnt),0,1);
    visible=clamp(Math.round(target),min,Math.min(125,n));
@@ -504,6 +507,51 @@
    const {start,cnt}=range(),canvas=byId('candleCanvas');
    const f=clamp((px-canvas.getBoundingClientRect().left-10)/Math.max(1,canvas.clientWidth-74),0,1);
    return {index:start+f*cnt-.5,f};
+ }
+ // Full-window panning has no off-screen candles. Open a smaller viewport
+ // on the first deliberate drag, then pan in the requested direction.
+ function panSignal(dist,gesture,canvas){
+   if(!signalChart()||!current||Math.abs(dist)<6&&!gesture.moved)return;
+   gesture.moved=true;
+   const n=current.chart.dates.length;
+   if(gesture.count>=n&&n>2){
+     const count=Math.max(2,Math.round(n*.67));
+     visible=count;
+     gesture.count=count;
+     gesture.base=clamp(Math.round((n-count)/2),0,n-count);
+   }
+   offset=clamp(Math.round(gesture.base+dist*gesture.count/Math.max(1,canvas.clientWidth-74)),0,Math.max(0,n-visible));
+   render();
+ }
+ function beginArchivePointer(e,canvas){
+   if(!signalChart()||!current||e.pointerType!=='touch')return false;
+   e.preventDefault();
+   archivePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+   try{canvas.setPointerCapture(e.pointerId);}catch{}
+   if(archivePointers.size===1){
+     archiveGesture={type:'pan',x:e.clientX,base:offset,count:range().cnt,moved:false};
+   }else if(archivePointers.size===2){
+     const [a,b]=archivePointers.values(),anchor=gestureAnchor((a.x+b.x)/2);
+     archiveGesture={type:'pinch',distance:Math.max(10,Math.hypot(b.x-a.x,b.y-a.y)),count:range().cnt,...anchor};
+   }
+   return true;
+ }
+ function moveArchivePointer(e,canvas){
+   if(!archivePointers.has(e.pointerId))return false;
+   e.preventDefault();archivePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+   const g=archiveGesture;if(!g||!current)return true;
+   if(g.type==='pinch'&&archivePointers.size>=2){
+     const [a,b]=archivePointers.values();zoomTo(g.count*g.distance/Math.max(10,Math.hypot(b.x-a.x,b.y-a.y)),g.index,g.f);
+   }else if(g.type==='pan'&&archivePointers.size===1)panSignal(e.clientX-g.x,g,canvas);
+   return true;
+ }
+ function endArchivePointer(e,canvas,cancel=false){
+   if(!archivePointers.has(e.pointerId))return false;
+   const g=archiveGesture;archivePointers.delete(e.pointerId);
+   if(!cancel&&g?.type==='pan'&&!g.moved&&archivePointers.size===0)selectCandle(e.clientX-canvas.getBoundingClientRect().left);
+   // A remaining finger after a pinch must not start a tap or jump.
+   archiveGesture=null;
+   return true;
  }
  function selectCandle(px){
    if(!current)return;
@@ -568,28 +616,31 @@
      }else if(e.key==='Home'){e.preventDefault();hovered=null;offset=0;render();}
    });
    canvas.addEventListener('wheel',e=>{e.preventDefault();if(!current)return;const a=gestureAnchor(e.clientX);zoomTo(visible*(e.deltaY>0?1.16:.86),a.index,a.f);},{passive:false});
-   canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')return;
-     dragging={x:e.clientX,base:offset,moved:false};canvas.setPointerCapture?.(e.pointerId);});
+   canvas.addEventListener('pointerdown',e=>{if(beginArchivePointer(e,canvas)||e.pointerType==='touch')return;
+     dragging={x:e.clientX,base:offset,count:current?range().cnt:0,moved:false};canvas.setPointerCapture?.(e.pointerId);});
    canvas.addEventListener('pointermove',e=>{
-     if(!dragging||!current||e.pointerType==='touch')return;
-     const dist=e.clientX-dragging.x;if(Math.abs(dist)>6)dragging.moved=true;
+     if(moveArchivePointer(e,canvas)||!dragging||!current||e.pointerType==='touch')return;
+     const dist=e.clientX-dragging.x;if(signalChart()){panSignal(dist,dragging,canvas);return;}if(Math.abs(dist)>6)dragging.moved=true;
      offset=clamp(Math.round(dragging.base+dist*visible/Math.max(1,canvas.clientWidth-74)),0,Math.max(0,current.chart.dates.length-visible));render();
    });
-   canvas.addEventListener('pointerup',e=>{if(e.pointerType==='touch')return;if(dragging&&!dragging.moved)selectCandle(e.offsetX);dragging=null;});
-   canvas.addEventListener('pointercancel',e=>{if(e.pointerType!=='touch')dragging=null;});
+   canvas.addEventListener('pointerup',e=>{if(endArchivePointer(e,canvas)||e.pointerType==='touch')return;if(dragging&&!dragging.moved)selectCandle(e.offsetX);dragging=null;});
+   canvas.addEventListener('pointercancel',e=>{if(endArchivePointer(e,canvas,true))return;if(e.pointerType!=='touch')dragging=null;});
+   canvas.addEventListener('lostpointercapture',e=>endArchivePointer(e,canvas,true));
    canvas.addEventListener('touchstart',e=>{
+     if(signalChart()&&'PointerEvent' in window)return;
      if(e.touches.length===2&&current){const [a,b]=[e.touches[0],e.touches[1]],anchor=gestureAnchor((a.clientX+b.clientX)/2);pinch={distance:Math.max(10,Math.hypot(b.clientX-a.clientX,b.clientY-a.clientY)),base:range().cnt,...anchor};dragging=null;}
-     else if(e.touches.length===1){dragging={x:e.touches[0].clientX,base:offset,moved:false};pinch=null;}
+     else if(e.touches.length===1){dragging={x:e.touches[0].clientX,base:offset,count:current?range().cnt:0,moved:false};pinch=null;}
    },{passive:true});
    canvas.addEventListener('touchmove',e=>{
-     if(!current)return;
+     if(!current||signalChart()&&'PointerEvent' in window)return;
      if(e.touches.length===2&&pinch){e.preventDefault();const a=e.touches[0],b=e.touches[1],d=Math.hypot(b.clientX-a.clientX,b.clientY-a.clientY);
        zoomTo(pinch.base*pinch.distance/Math.max(10,d),pinch.index,pinch.f);}
      else if(e.touches.length===1&&dragging){e.preventDefault();const dist=e.touches[0].clientX-dragging.x;
+       if(signalChart()){panSignal(dist,dragging,canvas);return;}
        if(Math.abs(dist)>5)dragging.moved=true;
        offset=clamp(Math.round(dragging.base+dist*visible/Math.max(1,canvas.clientWidth-74)),0,Math.max(0,current.chart.dates.length-visible));render();}
    },{passive:false});
-   canvas.addEventListener('touchend',e=>{if(dragging&&!dragging.moved&&e.changedTouches.length){
+   canvas.addEventListener('touchend',e=>{if(signalChart()&&'PointerEvent' in window)return;if(dragging&&!dragging.moved&&e.changedTouches.length){
      const rect=canvas.getBoundingClientRect();selectCandle(e.changedTouches[0].clientX-rect.left);
    }dragging=null;pinch=null;});
    canvas.addEventListener('touchcancel',()=>{dragging=null;pinch=null;});
@@ -685,6 +736,7 @@
    const cw=width-left-right,pBottom=height-bottom-volHeight-sep,pHeight=pBottom-top;
    if(cw<=20||pHeight<=30||cnt===0)return;
    canvas.dataset.windowStart=x.dates[start];canvas.dataset.windowEnd=x.dates[end-1];canvas.dataset.windowCount=String(cnt);
+   const indicator=byId('chartWindowCount');if(indicator)indicator.textContent=cnt+' / '+x.dates.length+'봉'+(signalChart()?' · 오른쪽: 과거 / 왼쪽: 최근':'');
    const ma=[...(x.ema20||[]).slice(start,end),...(x.ema50||[]).slice(start,end)].filter(v=>Number.isFinite(v));
    const lo=Math.min(...x.low.slice(start,end),...ma),hi=Math.max(...x.high.slice(start,end),...ma),pad=Math.max((hi-lo)*.12,hi*.0001);
    const min=lo-pad,max=hi+pad,y=v=>top+(max-v)/(max-min)*pHeight;

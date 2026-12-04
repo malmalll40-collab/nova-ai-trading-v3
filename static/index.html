@@ -11,7 +11,7 @@
   <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
   <link rel="stylesheet" href="/static/styles.css?v=__NOVA_APP_VERSION__">
   <link rel="stylesheet" href="/static/workspace.css?v=__NOVA_APP_VERSION__">
-  <link rel="stylesheet" href="/static/terminal.css?v=__NOVA_APP_VERSION__-date5">
+  <link rel="stylesheet" href="/static/terminal.css?v=__NOVA_APP_VERSION__-date6">
   <title>NOVA | AI Trading Mobile v__NOVA_APP_VERSION__</title>
   <link rel="stylesheet" href="/static/onboarding.css?v=__NOVA_APP_VERSION__">
 </head>
@@ -115,7 +115,7 @@
           <div class="terminal-quote"><strong id="terminalPrice">—</strong><span id="terminalChange"></span></div>
         </header>
         <div class="terminal-periods" role="group" aria-label="차트 빠른 주기"><button type="button" data-terminal-period="5분" aria-pressed="false">5분</button><button type="button" data-terminal-period="15분" aria-pressed="false">15분</button><button type="button" data-terminal-period="1d" aria-pressed="true">일</button><button type="button" data-terminal-period="1w" aria-pressed="false">주</button><button type="button" data-terminal-period="1mo" aria-pressed="false">월</button></div>
-        <div id="chartViewport" class="chart-viewport"><div class="terminal-expand" role="group" aria-label="차트 도구"><button id="chartExpand" type="button" class="secondary-button" aria-expanded="false">차트 크게 보기</button><button id="tvCompareOpen" type="button" class="secondary-button">TradingView 비교</button><div class="candle-actions"><button type="button" id="candleZoomIn" aria-label="확대">＋</button><button type="button" id="candleZoomOut" aria-label="축소">－</button><button type="button" id="candleReset" aria-label="차트 초기화">↺</button></div></div><canvas id="candleCanvas" class="candle-canvas" tabindex="0" aria-label="완료봉 시가 고가 저가 종가 캔들 및 거래량 차트. 두 손가락으로 확대 축소합니다. 오른쪽으로 밀면 과거, 왼쪽으로 밀면 최근으로 이동합니다."></canvas></div><div class="terminal-history" role="group" aria-label="차트 날짜와 신호 탐색"><button class="secondary-button" type="button" aria-expanded="false" aria-controls="terminalDate" id="showHistoricalDate"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#ui-calendar"></use></svg>과거 날짜</button><button type="button" id="signalPrevious" class="secondary-button" disabled><svg class="ui-icon previous" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#ui-chevron-right"></use></svg>이전 신호</button><button type="button" id="signalNext" class="secondary-button" disabled>다음 신호<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#ui-chevron-right"></use></svg></button></div>
+        <div id="chartViewport" class="chart-viewport"><div class="terminal-expand" role="group" aria-label="차트 도구"><button id="chartExpand" type="button" class="secondary-button" aria-expanded="false">차트 크게 보기</button><button id="tvCompareOpen" type="button" class="secondary-button">TradingView 비교</button><div class="candle-actions"><button type="button" id="candleZoomIn" aria-label="확대">＋</button><button type="button" id="candleZoomOut" aria-label="축소">－</button><button type="button" id="candleReset" aria-label="차트 초기화">↺</button></div><p id="chartWindowCount" class="chart-window-count">차트 준비 중</p></div><canvas id="candleCanvas" class="candle-canvas" tabindex="0" aria-label="완료봉 시가 고가 저가 종가 캔들 및 거래량 차트. 두 손가락으로 확대 축소합니다. 오른쪽으로 밀면 과거, 왼쪽으로 밀면 최근으로 이동합니다."></canvas></div><div class="terminal-history" role="group" aria-label="차트 날짜와 신호 탐색"><button class="secondary-button" type="button" aria-expanded="false" aria-controls="terminalDate" id="showHistoricalDate"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#ui-calendar"></use></svg>과거 날짜</button><button type="button" id="signalPrevious" class="secondary-button" disabled><svg class="ui-icon previous" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#ui-chevron-right"></use></svg>이전 신호</button><button type="button" id="signalNext" class="secondary-button" disabled>다음 신호<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#ui-chevron-right"></use></svg></button></div>
 <section id="terminalDate" class="chart-date-fold" hidden aria-label="과거 날짜 조회 · 최신 복귀"><h4 id="historicalDateTitle" class="chart-date-title" tabindex="-1">과거 날짜 조회</h4><div class="candle-period-bar candle-date-controls" aria-label="과거 날짜 조회"><label for="candleDateJump">과거 날짜</label><input type="date" id="candleDateJump" min="2023-11-27"><select id="candleDateSpan" class="mini-select" aria-label="전후 거래일 수"><option value="30">전후 30일</option><option value="60" selected>전후 60일</option><option value="120">전후 120일</option></select><div class="candle-date-actions"><button type="button" id="candleDateGo" class="secondary-button">전후 차트 보기</button><button type="button" id="candleDateAsOf" class="secondary-button">이전만 보기</button><button type="button" id="candleDateLatest" class="secondary-button">최신 복귀</button></div></div><p id="candleDateStatus" class="note" role="status" aria-live="polite">전후 차트는 선택일 양쪽을 표시합니다. 이전만 보기는 선택일 이후 봉을 숨깁니다.</p></section>
         <p id="terminalNotice" class="terminal-notice" role="status" aria-live="polite"></p>
         <div id="terminalGuest" class="terminal-guest"><p>가상 종목으로 차트를 둘러보고 있습니다.</p><button type="button" class="text-action" data-guide-action="settings">내 종목 연결</button></div>
@@ -740,19 +740,19 @@
   <script src="/static/tradingview-preview.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/ops_diagnostics.js" defer></script>
   <script src="/static/forward_shadow.js?v=__NOVA_APP_VERSION__" defer></script>
-  <script src="/static/candles.js?v=__NOVA_APP_VERSION__-date5" defer></script>
+  <script src="/static/candles.js?v=__NOVA_APP_VERSION__-date6" defer></script>
   <script src="/static/v5_dashboard.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/terminal.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/workspace.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/onboarding.js?v=__NOVA_APP_VERSION__" defer></script>
-  <script src="/static/app.js?v=__NOVA_APP_VERSION__-date5" defer></script>
+  <script src="/static/app.js?v=__NOVA_APP_VERSION__-date6" defer></script>
   <script src="/static/journal.js" defer></script>
   <script src="/static/monitor.js" defer></script>
   <script src="/static/news.js" defer></script>
   <script src="/static/pattern_research.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/atr_research.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/energy_research.js?v=__NOVA_APP_VERSION__" defer></script>
-  <script src="/static/signal_search.js?v=__NOVA_APP_VERSION__-date5" defer></script>
+  <script src="/static/signal_search.js?v=__NOVA_APP_VERSION__-date6" defer></script>
   <script src="/static/recommendations.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/popular.js" defer></script>
   <script src="/static/recommendation_history.js" defer></script>
