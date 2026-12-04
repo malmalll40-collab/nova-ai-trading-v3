@@ -48,8 +48,10 @@
      if(!p.rows.length)box.append(node('p',p.status==='PARTIAL'?'검증된 신호에서 일치 결과 없음 · 미확인 신호는 판단 불가':'확인된 선택 조건 충족 신호 없음','recommend-empty'));
      for(const x of p.rows){
        if(!/^\d{8}$/.test(x.day)||! /^[0-9A-Z]{6}\.K[SQ]$/.test(x.symbol)||!Array.isArray(x.signals)||!x.signals.length||x.signals.some(k=>!keys.includes(k)))throw Error('row');
-       const card=node('article','','recommend-card');card.append(node('strong',x.symbol),node('p',x.day+' · '+x.signals.map(k=>labels[k]).join(' + '),'recommend-meta'));
-       if(/^\d{6}\.K[SQ]$/.test(x.symbol)){const btn=node('button','종목 상세 분석 열기','recommend-open');btn.type='button';btn.onclick=()=>window.NOVAConnect?.openRecommendation(x.symbol,x.symbol);card.append(btn);}
+       const name=typeof x.name==='string'&&x.name.trim()&&x.name.length<=70&&/^\d{8}$/.test(x.name_asof)?x.name.trim():'';
+       const card=node('article','','recommend-card');card.append(node('strong',name||'종목명 미확인','recommend-name'),node('p',x.symbol+' · '+(x.symbol.endsWith('.KS')?'코스피':'코스닥')+' · '+x.day+' · '+x.signals.map(k=>labels[k]).join(' + '),'recommend-meta'));
+       if(name)card.append(node('p','종목명 기준 '+x.name_asof+' · 과거 신호 발생 당시 명칭과 다를 수 있음','note'));
+       if(/^\d{6}\.K[SQ]$/.test(x.symbol)){const btn=node('button','종목 상세 분석 열기','recommend-open');btn.type='button';btn.onclick=()=>window.NOVAConnect?.openRecommendation(x.symbol,name||x.symbol);card.append(btn);}
        box.append(card);
      }
    }catch(e){if(rev===revision){$('signalSearchResults').replaceChildren();$('signalSearchStatus').textContent=e.name==='AbortError'?'검색 시간 초과 · 재시도 가능':'검색 결과 검증 실패';}}

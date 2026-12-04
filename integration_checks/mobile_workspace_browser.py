@@ -34,6 +34,20 @@ def responsive_routes(page):
             '(buttons) => buttons.every(b => b.getBoundingClientRect().height >= 44)'
         )
     page.set_viewport_size({'width': 384, 'height': 832})
+    open_view(page,'analyze')
+    for width in (320,384,768):
+        page.set_viewport_size({'width':width,'height':832})
+        for expanded in (False,True):
+            if expanded:page.locator('#chartExpand').click()
+            page.wait_for_function("""() => {
+                const c=document.querySelector('#candleCanvas').getBoundingClientRect();
+                return c.height>0 && ['#chartExpand','#tvCompareOpen'].every(sel=>{
+                    const b=document.querySelector(sel).getBoundingClientRect();
+                    return b.height>=44 && b.bottom<=c.top+1 && b.left>=0 && b.right<=innerWidth+1;
+                });
+            }""")
+            if expanded:page.locator('#chartExpand').click()
+    page.set_viewport_size({'width':384,'height':832})
 
 
 def independent_searches(page):
@@ -131,6 +145,11 @@ def independent_searches(page):
     assert signal_requests==[(True,None),(True,None),(False,None),(False,'Bearer legacy-fixture')]
     page.evaluate("sessionStorage.removeItem('nova3-token')")
     page.unroute('**/api/research/signal-search?**',selected_signal)
+    page.route('**/api/research/signal-search?**',lambda route:route.fulfill(json={'version':'NOVA-SIGNAL-SEARCH-V1','day':'20261203','latest_published':'20261203','days':['20261203'],'research_only':True,'orders_enabled':False,'status':'READY','rows':[{'day':'20261203','symbol':'089860.KS','signals':['pro'],'name':'롯데렌탈','name_asof':'20261203'}],'missing':[]}))
+    page.locator('#signalSearchRun').click()
+    expect(page.locator('#signalSearchResults .recommend-name')).to_have_text('롯데렌탈')
+    expect(page.locator('#signalSearchResults .recommend-meta')).to_contain_text('089860.KS')
+    page.unroute('**/api/research/signal-search?**')
 
     open_view(page, 'home')
     page.locator('[data-open-results="fullMarketMenu"]').first.click()
