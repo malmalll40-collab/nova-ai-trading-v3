@@ -29,6 +29,9 @@ def test_controls_and_results_are_independently_accessible():
     assert not s.select_one('[data-v6-recommend-target="v6FullResults"]')
     assert s.select_one('[data-v6-recommend-target="signalSearchMenu"]')['aria-controls']=='signalSearchMenu v6SignalSearchResults'
     assert s.select_one('#signalSearchMenu #signalSearchRun') and s.select_one('#v6SignalSearchResults #signalSearchResults')
+    assert s.select_one('script[src*="/static/signal_search.js?"]')['src'].endswith('-auth2')
+    assert "signal-search-auth2" in Path('static/sw.js').read_text()
+    assert "path==='/static/signal_search.js'?'-auth2':''" in Path('static/sw.js').read_text()
     assert s.select_one('#terminalSettings').name=='section'
     assert s.select_one('#authBadge[data-state="checking"]')
     assert s.select_one('#guideWorkflowTitle')
