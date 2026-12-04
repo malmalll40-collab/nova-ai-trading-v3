@@ -23,7 +23,21 @@ def load_days(cur,days):
             d=checked_record(day.strftime('%Y%m%d'),b,h,pin)
             if d['day'] in days:valid.append(d)
         except Exception:continue
-    return valid
+    # Independently anchored prospective rows are kept separate from the frozen replay.
+    fresh=[d for d in days if '20261207'<=d<='20261229']
+    if fresh:
+        from research_energy_pro.pps_forward_publish import TABLE as FORWARD_TABLE,checked_record as checked_forward
+        try:
+            with cur.connection.transaction():
+                cur.execute(f'SELECT day,body,sha256,receipt_sha256,artifact_created_at FROM {FORWARD_TABLE} WHERE day=ANY(%s::date[]) ORDER BY day',([date.fromisoformat(d) for d in fresh],))
+                forward=cur.fetchall()
+            for day,b,h,pin,stamp in forward:
+                try:
+                    d=checked_forward(day.strftime('%Y%m%d'),b,h,pin,stamp)
+                    if d['day'] in fresh:valid.append(d)
+                except Exception:continue
+        except Exception:pass
+    return sorted(valid,key=lambda d:d['day'])
 
 def search_events(days,mapping):
     coverage=set();events={}
@@ -44,9 +58,10 @@ def window_signals(cur,symbol,dates):
     days=[date.fromisoformat(d).strftime('%Y%m%d') for d in dates]
     projections=[]
     for i in range(0,len(days),60):projections.extend(load_days(cur,days[i:i+60]))
-    covered=[d['day'] for d in projections]
+    covered=[d['day'] for d in projections if all(m['unknown']==0 for m in d['counts'].values())]
     rows=[]
     for d in projections:
+        if d['day'] not in covered:continue
         for r in d['rows']:
             if r['symbol']==symbol and r['pps_lanes']:
                 rows.append(dict(day=d['day'],lanes=r['pps_lanes'],features=r['features'],score=r['score']))

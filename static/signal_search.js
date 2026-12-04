@@ -37,7 +37,7 @@
        $('signalSearchStatus').textContent='선택 신호의 검증 자료 부족 · 0건으로 해석하지 마세요.';
        box.append(node('p','미확인: '+p.missing.map(x=>x.day+' '+(labels[x.signal]||x.signal)).join(' · '),'note'));
        if(p.missing.some(x=>x.day==='20261130'))box.append(node('p','11월 30일은 기존 연구에서 신호 선정 대상이 아닌 특성 계산 전용 거래일입니다. 해당 날짜를 포함한 기간은 완전한 결과로 표시하지 않습니다.','note'));
-       if(p.missing.some(x=>x.signal.startsWith('pps_')))box.append(node('p','PPS는 2024-07-01~2026-12-03 중 검증 기록이 있는 거래일만 지원합니다. 미검증 날짜를 신호 0건으로 해석하지 마세요.','note'));
+       if(p.missing.some(x=>x.signal.startsWith('pps_')))box.append(node('p','PPS는 검증된 과거 기록과 시각 확인 전향 기록만 지원합니다. 미검증 날짜를 신호 0건으로 해석하지 마세요.','note'));
        if(p.missing.some(x=>x.signal==='ai'))box.append(node('p','AI PRO v3는 2025-03-31~2026-11-20의 검증된 과거 재구성 범위만 지원합니다. 최신 조회에서는 AI PRO v3 선택을 해제하세요.','note'));
        if(p.status==='INCOMPLETE')return;
      }
@@ -51,6 +51,11 @@
        if(!/^\d{8}$/.test(x.day)||! /^[0-9A-Z]{6}\.K[SQ]$/.test(x.symbol)||!Array.isArray(x.signals)||!x.signals.length||x.signals.some(k=>!keys.includes(k)))throw Error('row');
        const name=typeof x.name==='string'&&x.name.trim()&&x.name.length<=70&&/^\d{8}$/.test(x.name_asof)?x.name.trim():'';
        const card=node('article','','recommend-card');card.append(node('strong',name||'종목명 미확인','recommend-name'),node('p',x.symbol+' · '+(x.symbol.endsWith('.KS')?'코스피':'코스닥')+' · '+x.day+' · '+x.signals.map(k=>labels[k]).join(' + '),'recommend-meta'));
+       const g=x.pps_grade;
+       if(g&&g.research_only===true&&g.orders_enabled===false&&['A','B','C','U'].includes(g.grade)){
+         const labels={A:'ATR PPS 우선 검증군',B:'5-Core 범위 PPS 탐색군',C:'기존 후보 · PPS 미충족',U:'검증 자료 부족'};
+         card.append(node('p','PPS '+g.grade+' · '+labels[g.grade]+' · 연구 등급, 상승 확률 아님','note'));
+       }
        if(name)card.append(node('p','종목명 기준 '+x.name_asof+' · 과거 신호 발생 당시 명칭과 다를 수 있음','note'));
        if(/^\d{6}\.K[SQ]$/.test(x.symbol)){const btn=node('button','신호 발생일 차트 보기','recommend-open');btn.type='button';const open=()=>window.NOVAConnect?.openSignalDate(x.symbol,name||x.symbol,x.day,x.signals.map(k=>labels[k]));btn.onclick=open;card.addEventListener('click',e=>{if(!e.target.closest('button'))open();});card.append(btn);}
        box.append(card);

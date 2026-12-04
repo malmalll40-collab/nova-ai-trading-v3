@@ -147,11 +147,12 @@ def independent_searches(page):
     page.unroute('**/api/research/signal-search?**',selected_signal)
     def named_signal(route):
         assert parse_qs(urlparse(route.request.url).query)['lookback']==['30']
-        route.fulfill(json={'version':'NOVA-SIGNAL-SEARCH-V1','day':'20261203','latest_published':'20261203','days':['20261203'],'research_only':True,'orders_enabled':False,'status':'READY','rows':[{'day':'20261203','symbol':'089860.KS','signals':['pro'],'name':'롯데렌탈','name_asof':'20261203'}],'missing':[]})
+        route.fulfill(json={'version':'NOVA-SIGNAL-SEARCH-V1','day':'20261203','latest_published':'20261203','days':['20261203'],'research_only':True,'orders_enabled':False,'status':'READY','rows':[{'day':'20261203','symbol':'089860.KS','signals':['pro'],'pps_grade':{'grade':'A','research_only':True,'orders_enabled':False},'name':'롯데렌탈','name_asof':'20261203'}],'missing':[]})
     page.route('**/api/research/signal-search?**',named_signal)
     page.locator('#signalSearchLookback').select_option('30')
     page.locator('#signalSearchRun').click()
     expect(page.locator('#signalSearchResults .recommend-name')).to_have_text('롯데렌탈')
+    expect(page.locator('#signalSearchResults')).to_contain_text('PPS A · ATR PPS 우선 검증군')
     expect(page.locator('#signalSearchResults .recommend-meta')).to_contain_text('089860.KS')
     calls=[]
     def signal_chart(route):
@@ -376,7 +377,7 @@ def connected_chart(page, url, sample):
         assert 0<=(date.fromisoformat(b)-date.fromisoformat(a)).days<370
         pps_requests.append((a,b))
         d=b.replace('-','')
-        route.fulfill(json={'version':'NOVA-PPS-DAILY-CHART-V1','status':'AVAILABLE','symbol':symbol,'start':a,'end':b,'source_cutoff':'2026-12-03','covered_days':[d],'rows':[{'day':d,'lanes':['atr'],'score':4,'features':{'p20':.8,'p120':.55,'peer_rs':.8,'atr_pct':.03,'vr':1.2,'dist_atr':.5}}],'research_only':True,'price_verified':False,'orders_enabled':False})
+        route.fulfill(json={'version':'NOVA-PPS-DAILY-CHART-V1','status':'AVAILABLE','symbol':symbol,'start':a,'end':b,'source_cutoff':'2026-12-29','covered_days':[d],'rows':[{'day':d,'lanes':['atr'],'score':4,'features':{'p20':.8,'p120':.55,'peer_rs':.8,'atr_pct':.03,'vr':1.2,'dist_atr':.5}}],'research_only':True,'price_verified':False,'orders_enabled':False})
     def minutes(route):
         query = parse_qs(urlparse(route.request.url).query)
         p = query['mode'][0]

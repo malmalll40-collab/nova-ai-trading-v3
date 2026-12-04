@@ -138,14 +138,16 @@ def search(dsn,keys,mode,market,day,lookback):
                     for r in p["rows"]:events.setdefault((d,r["symbol"]),set()).update(r["signals"])
             except Exception:
                 pass
+        from nova_pps_display import load_days, search_events
+        from nova_pps_grade import annotate
+        pp=load_days(cur,window)
         if any(k in PPS_LANES for k in keys):
-            from nova_pps_display import load_days, search_events
-            pp=load_days(cur,window)
             pc,pe=search_events(pp,PPS_LANES)
             covered.update(pc)
             for key,hits in pe.items():events.setdefault(key,set()).update(hits)
         result=dict(version=VERSION,day=end,latest_published=days[-1],days=window,signals=list(keys),mode=mode,market=market,
             research_only=True,orders_enabled=False,inventory_verified=False,**combine(window,keys,mode,market,covered,events))
+        annotate(result['rows'],pp)
         return attach_names(cur,result,days[-1])
 
 def self_test():
