@@ -132,9 +132,9 @@
 <p id="signalExploreStatus" class="note" role="status">전체 선정 기록 조회 대기</p>
 <div class="candle-date-actions"><button type="button" id="signalLatest" class="secondary-button" disabled>최근 신호</button></div>
 <details class="chart-help"><summary>기존 신호 · 참고 가격 · 상세 설정</summary>
-<label class="candle-research-toggle"><input type="checkbox" id="candleChartOverlay" checked> 기존 방향 신호 전체 표시</label>
-<label class="candle-research-toggle"><input type="checkbox" id="legacyBuyOverlay" checked><span class="candle-research-dot buy">●</span>13역할 매수</label>
-<label class="candle-research-toggle"><input type="checkbox" id="legacySellOverlay" checked><span class="candle-research-dot sell">●</span>13역할 매도</label>
+<label class="candle-research-toggle"><input type="checkbox" id="candleChartOverlay" checked> 선택한 기존 방향 신호 표시</label>
+<label class="candle-research-toggle"><input type="checkbox" id="legacyBuyOverlay"><span class="candle-research-dot buy">●</span>13역할 매수</label>
+<label class="candle-research-toggle"><input type="checkbox" id="legacySellOverlay"><span class="candle-research-dot sell">●</span>13역할 매도</label>
 <label class="candle-research-toggle"><input type="checkbox" id="fiveCoreOverlay" checked><span class="candle-research-dot core">●</span>5-Core 매수</label>
 <p id="candleChartSignalStatus" class="note" role="status" aria-live="polite">기존 신호 확인 대기</p>
 <label class="candle-research-toggle"><input type="checkbox" id="riskChartOverlay" checked> 손절·목표 참고선 표시</label>
@@ -380,7 +380,7 @@
           </section><section class="candle-research-panel" id="candleResearchPanel" aria-label="과거 캔들 신호 연구">
   <div class="candle-research-head"><div><span class="eyebrow">CANDLE SIGNAL HISTORY · v4.7.4</span><h4>과거 캔들별 신호 검증</h4></div><button type="button" id="candleResearchJump">분석 차트에서 보기</button></div>
   <p class="candle-research-intro">기존 13개 역할 원신호와 5-Core 연구 신호를 완료 일봉별로 비교합니다. 실제 당시 추천·주문 기록은 아닙니다.</p>
-  <label class="candle-research-toggle"><input type="checkbox" id="candleResearchOverlay" checked> 분석 주기 및 일봉 차트에 신호 표시 <span class="candle-research-dot buy">●</span> 13역할 매수 <span class="candle-research-dot sell">●</span> 13역할 매도 <span class="candle-research-dot core">●</span> 5-Core 매수</label>
+  <label class="candle-research-toggle"><input type="checkbox" id="candleResearchOverlay" checked> 선택한 방향 신호를 분석봉·일봉에 표시 (13역할 매수·매도 기본 숨김)</label>
   <label class="candle-research-date">과거 날짜 선택 <select id="candleResearchDate" aria-label="과거 분석 날짜 선택"><option value="">분석 완료 후 표시</option></select></label>
   <div id="candleResearchStatus" class="candle-research-status" role="status">종목 분석 후 과거 캔들 검증 자료를 표시합니다.</div>
   <div id="candleResearchResult" class="candle-research-result" hidden></div>
@@ -557,7 +557,7 @@
           <div id="recommendDiagnosis" class="recommend-diagnosis" role="status" aria-live="polite" hidden></div></details>
           </section></div>
 <section id="v6FullResults" class="v6-result-block" aria-label="전체 시장 결과"><h3>전체 시장 결과</h3><div id="recommendNumbers" class="recommend-numbers" hidden></div><div id="recommendResults" class="recommend-results" aria-live="polite"></div><p class="workspace-result-empty note" data-result-note="recommend">전체 시장 검색을 실행하면 이곳에 결과가 표시됩니다.</p><section class="recommend-card" aria-label="AI PRO 병행 연구"><h3>AI PRO v3 병행 연구</h3><p id="aiProRecommendStatus" role="status">연구 기록 미조회 · 기존 추천 순위와 별도</p><button type="button" id="aiProRecommendLoad" class="secondary-button">연구 상태 확인</button><p class="note">최신 연구 자료 기준 · 실제 매수 추천 및 주문에 미반영</p></section></section>
-          <section id="v6SignalSearchResults" class="v6-result-block workspace-off" aria-label="선택 신호 결과"><h3>선택 신호 결과</h3><div id="signalSearchResults" class="recommend-results" aria-live="polite"></div></section>
+          <section id="v6SignalSearchResults" class="v6-result-block workspace-off" aria-label="선택 신호 결과"><h3>선택 신호 결과 · 과거 평균 수익순</h3><div id="signalSearchResults" class="recommend-results" aria-live="polite"></div></section>
           <section id="v6PatternResults" class="v6-result-block" aria-label="신호패턴 결과"><h3>신호패턴 결과</h3><div id="patternResults" class="recommend-results" aria-live="polite"></div><p class="workspace-result-empty note" data-result-note="pattern">신호패턴 검색을 실행하면 이곳에 결과가 표시됩니다.</p></section>
           <details id="popularPanel" class="popular-expander"><summary>★ 인기종목 · 네이버 인기순위 / NOVA TOP 20</summary>
             <div class="popular-details">
@@ -759,7 +759,7 @@
   <script src="/static/tradingview-preview.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/ops_diagnostics.js" defer></script>
   <script src="/static/forward_shadow.js?v=__NOVA_APP_VERSION__" defer></script>
-  <script src="/static/candles.js?v=__NOVA_APP_VERSION__-ppschart3" defer></script>
+  <script src="/static/candles.js?v=__NOVA_APP_VERSION__-ppschart4" defer></script>
   <script src="/static/v5_dashboard.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/terminal.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/workspace.js?v=__NOVA_APP_VERSION__" defer></script>
@@ -772,7 +772,7 @@
   <script src="/static/atr_research.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/energy_research.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/pps_research.js?v=__NOVA_APP_VERSION__" defer></script>
-  <script src="/static/signal_search.js?v=__NOVA_APP_VERSION__-pps2" defer></script>
+  <script src="/static/signal_search.js?v=__NOVA_APP_VERSION__-pps3" defer></script>
   <script src="/static/recommendations.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/popular.js" defer></script>
   <script src="/static/recommendation_history.js" defer></script>

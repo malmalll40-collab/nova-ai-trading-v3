@@ -248,7 +248,7 @@
    if(!['open','high','low','close','volume'].every(key=>same(x[key]?.[i],b[key]?.[idx]))||!same(r.price_close,b.close[idx]))return null;
    return r;
  }
- function directional(r){return r?.baseline==='BUY'||r?.baseline==='SELL'||r?.five_core==='BUY';}
+ function directional(r){return (r?.baseline==='BUY'&&enabled('legacyBuyOverlay'))||(r?.baseline==='SELL'&&enabled('legacySellOverlay'))||(r?.five_core==='BUY'&&enabled('fiveCoreOverlay'));}
  function signalChartSummary(x,start=0,end=x.dates.length){
    const rows=getResearchRows(),total=rows.filter(directional).length;
    let inRange=0,matched=0,marks=0;
@@ -905,7 +905,7 @@
    const legacyStatus=byId('candleChartSignalStatus');
    if(legacyStatus){
      const s=signalChartSummary(x,start,end);
-     legacyStatus.textContent=historical?.replay&&byId('candleChartOverlay')?.checked?`KRX 규칙 재계산 ${s.matched}/${cnt}봉 · 방향 신호 ${s.marks}봉 · 5-Core 확인 ${getResearchRows().filter(r=>r.five_core_status==='READY'&&x.dates.slice(start,end).includes(r.date)).length}봉 · 실제 발송 기록 아님`:!byId('candleChartOverlay')?.checked?'기존 신호 표시 꺼짐':base?.mode!=='스윙'||!['analysis','1d'].includes(timeframe)?'기존 신호는 스윙 완료 일봉 전용':!getResearchRows().length?'기존 신호 자료 없음 · '+(base?.candle_research?.reason||'스윙 분석을 다시 실행하세요'):s.marks>0?'현재 화면 기존 신호 '+s.marks+'개 봉 · 일치 완료봉 '+s.matched+'개':s.inRange>0?'현재 구간 신호 '+s.inRange+'개 봉 · OHLCV 불일치/미확정 · 아래 분석 일봉 버튼 이용':s.total>0?'현재 구간 신호 없음 · 분석 전체 신호 '+s.total+'개 봉 · 축소 또는 과거 이동':'분석 기간 매수·매도 연구 신호 0개 봉';
+     legacyStatus.textContent=historical?.replay&&byId('candleChartOverlay')?.checked?`KRX 규칙 재계산 ${s.matched}/${cnt}봉 · 표시 선택 신호 ${s.marks}봉 · 5-Core 확인 ${getResearchRows().filter(r=>r.five_core_status==='READY'&&x.dates.slice(start,end).includes(r.date)).length}봉 · 실제 발송 기록 아님`:!byId('candleChartOverlay')?.checked?'기존 선택 신호 표시 꺼짐':base?.mode!=='스윙'||!['analysis','1d'].includes(timeframe)?'기존 신호는 스윙 완료 일봉 전용':!getResearchRows().length?'기존 신호 자료 없음 · '+(base?.candle_research?.reason||'스윙 분석을 다시 실행하세요'):s.marks>0?'현재 화면 기존 신호 '+s.marks+'개 봉 · 일치 완료봉 '+s.matched+'개':s.inRange>0?'현재 구간 신호 '+s.inRange+'개 봉 · OHLCV 불일치/미확정 · 아래 분석 일봉 버튼 이용':s.total>0?'현재 구간 신호 없음 · 분석 전체 신호 '+s.total+'개 봉 · 축소 또는 과거 이동':'표시 선택된 방향 신호 0개 봉';
    }
    const atrStatus=byId('atrChartStatus');
    if(atrStatus&&historical?.atrDates!==null&&historical?.atrDates!==undefined){atrStatus.textContent=!byId('atrChartOverlay')?.checked?'저변동성 표시 꺼짐':`Neon 자동 조회 · 날짜 선정 ${atrDates}건 / 가격 일치 ${atrMarks}건 · 파일 불필요 (날짜 표시는 가격 미대조)`;}

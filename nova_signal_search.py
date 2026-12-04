@@ -148,6 +148,8 @@ def search(dsn,keys,mode,market,day,lookback):
         result=dict(version=VERSION,day=end,latest_published=days[-1],days=window,signals=list(keys),mode=mode,market=market,
             research_only=True,orders_enabled=False,inventory_verified=False,**combine(window,keys,mode,market,covered,events))
         annotate(result['rows'],pp)
+        from nova_pps_return_order import order_rows
+        result['return_order']=order_rows(result['rows'],pp)
         return attach_names(cur,result,days[-1])
 
 def self_test():

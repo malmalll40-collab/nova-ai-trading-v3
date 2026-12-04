@@ -39,6 +39,7 @@ jobs:
           node --test tests/test_atr_research.cjs
           node --check static/pps_research.js
           node --test tests/test_pps_research.cjs
+          python -m nova_pps_return_order
           python -m nova_pps_display
           node --check static/energy_research.js
           node --test tests/test_energy_research.cjs
