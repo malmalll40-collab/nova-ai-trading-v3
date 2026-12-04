@@ -6,7 +6,9 @@ from nova_energy_research import report_in_transaction,CUTOFF
 from research_energy_pro.cloud_runner import EXPECTED,KST,analysis_publication
 from research_krx_archive import tx
 
-LANES=("atr","energy","pro","ai")
+LEGACY_LANES=("atr","energy","pro","ai")
+PPS_LANES={"pps_atr":"atr","pps_energy":"energy","pps_pro":"pro","pps_core":"core_eligible_scope"}
+LANES=LEGACY_LANES+tuple(PPS_LANES)
 START="20240701"
 AI_START="20250331"
 AI_END="20261120"
@@ -116,7 +118,7 @@ def search(dsn,keys,mode,market,day,lookback):
         window=days[days.index(end)+1-lookback:days.index(end)+1]
         covered=set();events={}
         old=[d for d in window if d<=CUTOFF]
-        if old:
+        if old and any(k in LEGACY_LANES for k in keys):
             lanes=historical(cur)
             for k in keys:
                 if k not in lanes:continue
@@ -125,7 +127,7 @@ def search(dsn,keys,mode,market,day,lookback):
                 for d,s in lanes[k]:
                     if d in old:events.setdefault((d,s),set()).add(k)
         fresh=[d for d in window if d>CUTOFF]
-        if fresh:
+        if fresh and any(k in LEGACY_LANES for k in keys):
             try:
                 with cur.connection.transaction():
                     cur.execute(f"SELECT day,body,sha256 FROM {TABLE} WHERE day=ANY(%s::date[])",([date.fromisoformat(d) for d in fresh],))
@@ -136,6 +138,12 @@ def search(dsn,keys,mode,market,day,lookback):
                     for r in p["rows"]:events.setdefault((d,r["symbol"]),set()).update(r["signals"])
             except Exception:
                 pass
+        if any(k in PPS_LANES for k in keys):
+            from nova_pps_display import load_days, search_events
+            pp=load_days(cur,window)
+            pc,pe=search_events(pp,PPS_LANES)
+            covered.update(pc)
+            for key,hits in pe.items():events.setdefault(key,set()).update(hits)
         result=dict(version=VERSION,day=end,latest_published=days[-1],days=window,signals=list(keys),mode=mode,market=market,
             research_only=True,orders_enabled=False,inventory_verified=False,**combine(window,keys,mode,market,covered,events))
         return attach_names(cur,result,days[-1])
