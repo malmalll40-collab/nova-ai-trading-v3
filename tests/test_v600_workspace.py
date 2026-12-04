@@ -33,7 +33,7 @@ def test_controls_and_results_are_independently_accessible():
     assert {x['value'] for x in s.select('#signalSearchKinds input')}=={'atr','energy','pro','ai','pps_atr','pps_energy','pps_pro','pps_core'}
     assert "pps-research-v1-pps-search1" in Path('static/sw.js').read_text()
     assert "path==='/static/signal_search.js'?'-pps1'" in Path('static/sw.js').read_text()
-    assert "path==='/static/candles.js'?'-ppschart1'" in Path('static/sw.js').read_text()
+    assert "path==='/static/candles.js'?'-ppschart2'" in Path('static/sw.js').read_text()
     assert "['/static/app.js','/static/terminal.css'].includes(path)?'-date6'" in Path('static/sw.js').read_text()
     assert [o['value'] for o in s.select('#signalSearchLookback option')]==['1','3','5','10','20','30']
     assert s.select_one('#terminalSettings').name=='section'
@@ -50,7 +50,7 @@ def test_chart_and_risk_summary_preserve_research_links():
     assert s.select_one('#chartViewport .terminal-expand #chartExpand')
     assert s.select_one('link[href*="/static/terminal.css?"]')['href'].endswith('-date6')
     assert s.select_one('#ppsChartOverlay') and s.select_one('#ppsChartStatus')
-    assert s.select_one('script[src*="/static/candles.js?"]')['src'].endswith('-ppschart1')
+    assert s.select_one('script[src*="/static/candles.js?"]')['src'].endswith('-ppschart2')
     ids=[t['id'] for t in s.select('[id]')]
     assert len(ids)==len(set(ids))
 
