@@ -808,6 +808,19 @@ def chart_signal_date(request: Request, symbol: str, day: str):
     except Exception:raise HTTPException(503,'SIGNAL_DATE_DATA_UNAVAILABLE') from None
     return JSONResponse(result,headers={'Cache-Control':'private, no-store'})
 
+@app.get('/api/research/etf-info')
+def etf_info(request: Request, query: str = ''):
+    _authorize(request)
+    _limit(request)
+    from nova_aae_etf_info import args,read_info
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    try:query=args(query)
+    except ValueError:raise HTTPException(422,'ETF_INFO_ARGUMENTS') from None
+    try:result=read_info(os.getenv('DATABASE_URL','').strip(),query,datetime.now(ZoneInfo('Asia/Seoul')))
+    except Exception:raise HTTPException(503,'ETF_INFO_UNAVAILABLE') from None
+    return JSONResponse(result,headers={'Cache-Control':'private, no-store'})
+
 @app.get('/api/research/signal-search')
 def signal_search(request: Request, signals: str = 'pro', mode: str = 'any', market: str = 'all', day: str = '', lookback: int = 1):
     _authorize(request)
