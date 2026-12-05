@@ -4,12 +4,14 @@ on:
     paths:
       - 'research_energy_pro/pps*.py'
       - 'nova_aae_forward_monitor.py'
+      - 'nova_aae_relearn_plan.py'
       - '.github/workflows/pps-forward.yml'
   push:
     branches: [main]
     paths:
       - 'research_energy_pro/pps*.py'
       - 'nova_aae_forward_monitor.py'
+      - 'nova_aae_relearn_plan.py'
       - '.github/workflows/pps-forward.yml'
   schedule:
     - cron: '5 23 * * 0-4'
@@ -37,6 +39,7 @@ jobs:
       - run: python -m research_energy_pro.pps_evaluate --test
       - run: python -m research_energy_pro.pps_runner --test
       - run: python nova_aae_forward_monitor.py --test
+      - run: python nova_aae_relearn_plan.py --test
       - run: python -m py_compile research_energy_pro/pps_runner.py research_energy_pro/pps_evaluate.py
   capture:
     needs: test
@@ -87,6 +90,10 @@ jobs:
           retention-days: 90
       - name: AAE prospective performance early warning (read only)
         run: python nova_aae_forward_monitor.py
+        env:
+          NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
+      - name: AAE evidence-bound offline review plan (private append only)
+        run: python nova_aae_relearn_plan.py
         env:
           NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
   preflight:
