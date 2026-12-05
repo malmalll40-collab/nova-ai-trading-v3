@@ -34,7 +34,8 @@
      const s=section(box,'기존 전략 과거 성과',[
        '검증 기간 '+day(p.reference_scope?.first_day)+' ~ '+day(p.reference_scope?.last_day),
        '5거래일 · 편도 비용 0.15% · 수익률 양수 비율 · 위험은 최대 하락폭 3% 이상 또는 결과 미확인 포함',
-       '과거 검증 집단 평균이며 미래 상승 확률이 아닙니다. PPS·전략 간 중복 표본이 있습니다.'
+       '과거 검증 집단 평균이며 미래 상승 확률이 아닙니다. PPS·전략 간 중복 표본이 있습니다.',
+       '추가 7년 PPS 검증은 4개 연구 범위 모두 채택 보류 · AI 연구실의 PPS 가격 위치 복합 신호에서 장기 결과 확인'
      ]);
      for(const x of p.strategies){
        if(!Object.hasOwn(labels,x.lane)||!Object.hasOwn(states,x.status))throw Error('strategy');
