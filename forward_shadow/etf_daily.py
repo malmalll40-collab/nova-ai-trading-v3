@@ -94,7 +94,7 @@ def run(dsn,key,identity,now,admit,request=fetch):
     base=dict(orders_enabled=False,training_ready=False,provider_calls_attempted=0,not_yet_published_days=deferred)
     # Pilot runs only on a trading day in the late publication slot.
     stamp=stock.request_slot(now,sessions)
-    if not stamp or not stamp.endswith('-published-late'):return dict(base,state='OUTSIDE_WINDOW')
+    if not stamp or not stamp.endswith('-published-late') or not 20<=now.astimezone(stock.KST).hour<22:return dict(base,state='OUTSIDE_WINDOW')
     if not dsn or not key:raise ValueError('ETF_CONFIGURATION')
     if not admit():return dict(base,state='ADMISSION_DEFERRED')
     session_day=now.astimezone(stock.KST).strftime('%Y%m%d')
