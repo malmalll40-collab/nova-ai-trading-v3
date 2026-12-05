@@ -1,0 +1,36 @@
+from datetime import datetime
+from zoneinfo import ZoneInfo
+import copy
+import pytest
+from forward_shadow import etf_daily as e
+from forward_shadow import etf_daily_oidc as oidc
+DAY='20261126'
+def row(code='000001'):
+    return dict(BAS_DD=DAY,ISU_CD=code,ISU_NM='ETF test',TDD_CLSPRC='100',CMPPREVDD_PRC='1',TDD_OPNPRC='99',TDD_HGPRC='102',TDD_LWPRC='98',ACC_TRDVOL='100',ACC_TRDVAL='10000',MKTCAP='100000',INVSTASST_NETASST_TOTAMT='100000',LIST_SHRS='1000',NAV='100.25',IDX_IND_NM='index',OBJ_STKPRC_IDX='100.5',CMPPREVDD_IDX='1',FLUC_RT='1',FLUC_RT_IDX='1')
+def test_valid_and_unknown_nav():
+    p={'OutBlock_1':[row(),dict(row('000002'),NAV='-',OBJ_STKPRC_IDX='-')]}
+    s=e.validate(p,DAY,2);assert s['rows']==2 and s['positive_nav']==1 and s['positive_named_index']==1
+    assert not s['inventory_verified'] and not s['training_ready']
+    b,h=e.encode(p);assert e.verify(b,h,DAY,2)==s
+    with pytest.raises(ValueError,match='ETF_HASH'):e.verify(b,'0'*64,DAY,2)
+def test_reject_bad_payloads():
+    for bad in (dict(row(),BAS_DD='20261127'),dict(row(),TDD_HGPRC='97'),dict(row(),LIST_SHRS='999'),dict(row(),NAV='NaN'),dict(row(),ACC_TRDVOL='-1'),dict(row(),ISU_CD='bad')):
+        with pytest.raises(ValueError):e.validate({'OutBlock_1':[bad]},DAY,1)
+    with pytest.raises(ValueError,match='ETF_CODE'):e.validate({'OutBlock_1':[row(),row()]},DAY,2)
+    with pytest.raises(ValueError,match='ETF_COUNT'):e.validate({'OutBlock_1':[row()]},DAY,100)
+def test_no_stock_mutation_and_no_early_calls(monkeypatch):
+    def forbidden(*a,**k):raise AssertionError('unexpected database or provider call')
+    monkeypatch.setattr(e.stock,'tx',forbidden)
+    for at in ((5,20),(7,19),(7,22)):
+        q=e.run('dsn','key','identity',datetime(2026,12,at[0],at[1],tzinfo=ZoneInfo('Asia/Seoul')),forbidden,request=forbidden)
+        assert q['state']=='OUTSIDE_WINDOW' and q['provider_calls_attempted']==0
+    q=e.run('dsn','key','identity',datetime(2026,12,7,20,tzinfo=ZoneInfo('Asia/Seoul')),lambda:False,request=forbidden)
+    assert q['state']=='ADMISSION_DEFERRED' and q['provider_calls_attempted']==0
+    assert set(e.c.SERVICES)=={'stk_bydd_trd','ksq_bydd_trd','kospi_dd_trd','kosdaq_dd_trd'}
+def test_plan_and_auth():
+    assert e.plan(['20261126','20261127'],{'20261126':1191})==['20261127']
+    with pytest.raises(ValueError):e.plan(['20261126'],{'20261127':1})
+    claims={**oidc.EXPECTED,'event_name':'workflow_dispatch','iss':oidc.ISSUER,'aud':oidc.AUDIENCE,'jti':'fresh'}
+    assert oidc.identity(claims)
+    for changes in ({'event_name':'schedule'},{'ref':'refs/heads/other'},{'workflow_ref':'wrong'},{'aud':'wrong'}):
+        assert not oidc.identity({**claims,**changes})
