@@ -1,0 +1,41 @@
+name: NOVA AAE management dashboard
+on:
+  pull_request:
+    paths:
+      - 'nova_aae_dashboard.py'
+      - 'server.py'
+      - 'static/aae_dashboard.js'
+      - 'static/index.html'
+      - 'static/sw.js'
+      - '.github/workflows/aae-dashboard.yml'
+permissions:
+  contents: read
+jobs:
+  dashboard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python nova_aae_dashboard.py
+      - run: python -m py_compile server.py nova_aae_dashboard.py
+      - run: node --check static/aae_dashboard.js
+      - name: Check manual read-only dashboard and shell version
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          h=Path('static/index.html').read_text()
+          j=Path('static/aae_dashboard.js').read_text()
+          s=Path('static/sw.js').read_text()
+          assert h.count('id="aaeDashboardPanel"')==1
+          assert 'data-research-target="aaeDashboardPanel"' in h
+          assert 'aae_dashboard.js?v=__NOVA_APP_VERSION__-aae1' in h
+          assert "path==='/static/aae_dashboard.js'?'-aae1'" in s
+          assert '/api/research/aae-dashboard' in j
+          assert 'setInterval(' not in j and "method:'POST'" not in j
+          assert '미래 상승 확률이 아닙니다' in j
+          PY
