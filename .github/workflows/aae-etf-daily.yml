@@ -6,6 +6,9 @@ on:
       - 'tests/test_aae_etf_daily.py'
       - '.github/workflows/aae-etf-daily.yml'
       - 'server.py'
+  schedule:
+    # One date-specific provider pilot; year and hour also checked below and in OIDC.
+    - cron: '10 11 7 12 *'
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,7 +31,7 @@ jobs:
       - run: python -m pytest -q tests/test_aae_etf_daily.py tests/test_daily_krx_archive.py
       - run: python -m py_compile server.py forward_shadow/etf_daily.py forward_shadow/etf_daily_oidc.py
   pilot:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -39,7 +42,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            case "$(date -u +%Y%m%d%H)" in 2026120711|2026120712) ;; *) echo 'One-time pilot window expired'; exit 0 ;; esac
+          fi
           endpoint='https://nova-ai-trading-v3-mobile.onrender.com/api/research/etf-daily/pilot-v1'
+          ready=false
+          for attempt in $(seq 1 12); do
+            code="$(curl --silent --max-time 15 -o /dev/null -w '%{http_code}' "$endpoint" || true)"
+            if [ "$code" = 405 ]; then ready=true; break; fi
+            sleep 5
+          done
+          if [ "$ready" != true ]; then echo "ETF pilot route unavailable"; exit 1; fi
           token="$(curl --fail --silent --show-error --max-time 20 -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" --get --data-urlencode "audience=$endpoint" "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -er '.value')"
           echo "::add-mask::$token"
           curl --silent --show-error --fail-with-body --max-time 180 -X POST -H "Authorization: Bearer $token" "$endpoint" -o /tmp/nova-etf-pilot.json
