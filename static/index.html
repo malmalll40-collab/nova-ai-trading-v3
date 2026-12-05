@@ -502,7 +502,15 @@
 <label class="field-label" for="aaeEtfQuery">ETF 종목명 또는 종목코드</label><input id="aaeEtfQuery" class="field-input" type="search" maxlength="60" placeholder="예: KODEX 또는 069500">
 <div class="scan-actions"><button id="aaeEtfLoad" type="button" class="secondary-button">ETF 자료 상태 / 종목 조회</button></div>
 <div id="aaeEtfResults" class="recommend-results" aria-live="polite"></div>
-<p class="note">기업 재무 점수는 ETF에 적용하지 않습니다. 운용사 공시·보수·분배금·편입종목·추적오차·상품 유형·전용 뉴스는 별도 원천 검증 후 연결합니다.</p></details>
+<section aria-labelledby="aaeEtfOfficialTitle"><h3 id="aaeEtfOfficialTitle">ETF 공시·상품정보 원문</h3><p class="note">공식 사이트 직접 조회 · NOVA 내부 공시 목록 자동 수집은 미연동입니다. 해당 상품을 공식 사이트에서 다시 확인하세요.</p>
+<div class="recommend-results">
+<a class="news-item" href="https://kind.krx.co.kr/disclosure/disclosurebystocktype.do?method=searchDisclosureByStockTypeEtf" target="_blank" rel="noopener noreferrer"><strong>KRX KIND · ETF 공시</strong><small>상장·변경·투자유의 등 공시 직접 검색 ↗</small></a>
+<a class="news-item" href="https://kind.krx.co.kr/disclosure/etfisudetail.do?method=searchEtfIsuSummary" target="_blank" rel="noopener noreferrer"><strong>KRX KIND · ETF 상품개요</strong><small>상품 정보와 운용사 확인 ↗</small></a>
+<a class="news-item" href="https://data.krx.co.kr/" target="_blank" rel="noopener noreferrer"><strong>KRX 정보데이터시스템</strong><small>ETF 자산구성내역(PDF)·괴리율·거래 통계 직접 조회 ↗</small></a>
+<a class="news-item" href="https://dis.kofia.or.kr/" target="_blank" rel="noopener noreferrer"><strong>금융투자협회 전자공시</strong><small>펀드 보수·비용·운용실적 직접 검색 ↗</small></a>
+</div></section>
+<section aria-labelledby="aaeEtfNewsTitle"><h3 id="aaeEtfNewsTitle">ETF 관련 뉴스</h3><p class="note">상품명 또는 기초지수 검색어로 원문 검색합니다. 기사와 상품의 직접 연관성은 별도 확인이 필요하며 매수 신호에 반영하지 않습니다.</p><label class="field-label" for="aaeEtfNewsQuery">상품명 / 기초지수 검색어</label><input id="aaeEtfNewsQuery" class="field-input" type="search" maxlength="60" placeholder="예: KODEX 200"><button id="aaeEtfNewsOpen" type="button" class="secondary-button">ETF 뉴스 직접 검색</button><p id="aaeEtfNewsStatus" class="note" role="status" aria-live="polite">자동 뉴스 수집 미연동 · 외부 검색 이용</p></section>
+<p class="note">기업 재무 점수는 ETF에 적용하지 않습니다. 보수·분배금·편입종목·추적오차·공식 상품 유형은 검증된 값만 추후 표시합니다.</p></details>
 <div class="v6-search-controls">
 <section id="signalSearchMenu" class="recommend-card workspace-off" aria-label="신호 선택 검색"><h3>신호 선택 검색</h3><p class="subline">확정 일봉 기반 연구 신호 · 기존 전체시장 및 신호패턴 검색과 독립</p>
 <label class="field-label" for="signalSearchMarket">시장 선택</label><select id="signalSearchMarket" class="field-input"><option value="all">전체 (코스피 + 코스닥)</option><option value="kospi">코스피</option><option value="kosdaq">코스닥</option><option value="etf" disabled>ETF (추천 검증 중)</option></select>
@@ -781,7 +789,7 @@
   <script src="/static/pps_research.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/signal_search.js?v=__NOVA_APP_VERSION__-pps3" defer></script>
   <script src="/static/recommendations.js?v=__NOVA_APP_VERSION__" defer></script>
-  <script src="/static/aae_etf_info.js?v=__NOVA_APP_VERSION__-etf1" defer></script>
+  <script src="/static/aae_etf_info.js?v=__NOVA_APP_VERSION__-etf2" defer></script>
   <script src="/static/popular.js" defer></script>
   <script src="/static/recommendation_history.js" defer></script>
   <script src="/static/intraday_context.js" defer></script>
