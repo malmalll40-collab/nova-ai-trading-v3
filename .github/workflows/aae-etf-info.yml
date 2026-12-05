@@ -1,7 +1,7 @@
 name: NOVA AAE ETF information
 on:
   pull_request:
-    paths: ['nova_aae_etf_info.py','static/aae_etf_info.js','static/index.html','server.py','.github/workflows/aae-etf-info.yml']
+    paths: ['nova_aae_etf_info.py','static/aae_etf_info.js','static/index.html','static/sw.js','server.py','.github/workflows/aae-etf-info.yml']
 permissions:
   contents: read
 jobs:
@@ -34,4 +34,11 @@ jobs:
           assert '/api/research/etf-info?' in js
           assert '/api/recommendations/run' not in js and 'setInterval(' not in js
           assert '추천 0건을 의미하지 않습니다' in js
+          for url in ('https://kind.krx.co.kr/disclosure/disclosurebystocktype.do?method=searchDisclosureByStockTypeEtf','https://kind.krx.co.kr/disclosure/etfisudetail.do?method=searchEtfIsuSummary','https://data.krx.co.kr/','https://dis.kofia.or.kr/'):
+              assert url in h
+          assert 'id="aaeEtfNewsOpen"' in h and 'id="aaeEtfNewsQuery"' in h
+          assert 'newsUrl(term)' in js
+          assert '/api/news?' not in js and "searchParams.set('query',q+' ETF')" in js
+          assert 'aae_etf_info.js?v=__NOVA_APP_VERSION__-etf2' in h
+          assert "path==='/static/aae_etf_info.js'?'-etf2'" in Path('static/sw.js').read_text()
           PY
