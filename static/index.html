@@ -496,9 +496,16 @@
             <button type="button" data-v6-recommend-target="popularPanel" aria-pressed="false" aria-controls="popularPanel workspaceFlow">인기·수급</button>
           </nav>
           <p id="scanLogin" class="workspace-login" hidden>검색 상태를 확인하려면 이 기기에서 로그인하세요. <button type="button" class="text-action" data-guide-action="settings">연결 설정 열기</button></p>
-          <div class="v6-search-controls">
+          <details class="recommend-card" id="aaeEtfPanel"><summary>ETF 전용 정보 · 추천 준비 중</summary>
+<p class="note">주식 추천과 분리된 ETF 자료 조회입니다. 검증된 ETF 매수 전략이 없어 아직 추천 순위에 포함하지 않습니다. 기존 전체 시장은 코스피·코스닥 주식 범위를 유지합니다.</p>
+<p id="aaeEtfStatus" class="recommend-status" role="status" aria-live="polite">자료 상태 미조회</p>
+<label class="field-label" for="aaeEtfQuery">ETF 종목명 또는 종목코드</label><input id="aaeEtfQuery" class="field-input" type="search" maxlength="60" placeholder="예: KODEX 또는 069500">
+<div class="scan-actions"><button id="aaeEtfLoad" type="button" class="secondary-button">ETF 자료 상태 / 종목 조회</button></div>
+<div id="aaeEtfResults" class="recommend-results" aria-live="polite"></div>
+<p class="note">기업 재무 점수는 ETF에 적용하지 않습니다. 운용사 공시·보수·분배금·편입종목·추적오차·상품 유형·전용 뉴스는 별도 원천 검증 후 연결합니다.</p></details>
+<div class="v6-search-controls">
 <section id="signalSearchMenu" class="recommend-card workspace-off" aria-label="신호 선택 검색"><h3>신호 선택 검색</h3><p class="subline">확정 일봉 기반 연구 신호 · 기존 전체시장 및 신호패턴 검색과 독립</p>
-<label class="field-label" for="signalSearchMarket">시장 선택</label><select id="signalSearchMarket" class="field-input"><option value="all">전체 (코스피 + 코스닥)</option><option value="kospi">코스피</option><option value="kosdaq">코스닥</option></select>
+<label class="field-label" for="signalSearchMarket">시장 선택</label><select id="signalSearchMarket" class="field-input"><option value="all">전체 (코스피 + 코스닥)</option><option value="kospi">코스피</option><option value="kosdaq">코스닥</option><option value="etf" disabled>ETF (추천 검증 중)</option></select>
 <fieldset id="signalSearchKinds"><legend>검색 신호 선택</legend><label class="candle-research-toggle"><input type="checkbox" value="pro" checked> 상승에너지 PRO</label><label class="candle-research-toggle"><input type="checkbox" value="energy"> 상승에너지</label><label class="candle-research-toggle"><input type="checkbox" value="atr"> 저변동성</label><label class="candle-research-toggle"><input type="checkbox" value="ai"> AI PRO v3 (과거 기록만)</label><p class="note">PPS 연구 등급 A 우선 검증군 / B 탐색군 / C 기존 후보 / U 자료 부족 · 상승 확률 아님</p><label class="candle-research-toggle"><input type="checkbox" value="pps_atr"> ATR + PPS</label><label class="candle-research-toggle"><input type="checkbox" value="pps_energy"> ENERGY + PPS</label><label class="candle-research-toggle"><input type="checkbox" value="pps_pro"> ENERGY PRO + PPS</label><label class="candle-research-toggle"><input type="checkbox" value="pps_core"> 5-Core 연구 범위 + PPS</label><button type="button" id="signalSearchAll" class="secondary-button">전체 선택 / 해제</button><p class="note">5-Core, 13역할, 초기·가속·지속형은 전체시장 재현 검증 후 지원 예정입니다.</p></fieldset>
 <label class="field-label" for="signalSearchMode">조합</label><select id="signalSearchMode" class="field-input"><option value="any">OR · 하나 이상</option><option value="all">AND · 같은 날 모두</option></select>
 <label class="field-label" for="signalSearchDay">기준일 (비우면 최신 공개 대상 거래일)</label><input id="signalSearchDay" type="date" class="field-input" min="2024-07-01"><button type="button" id="signalSearchLatest" class="secondary-button">최신 기준일로 검색</button><p class="note" id="signalSearchLatestInfo">검색 시 서버의 최신 공개 대상 거래일을 확인합니다.</p>
@@ -511,7 +518,7 @@
 
 
           <label class="field-label" for="patternMarket">시장 선택</label>
-          <select id="patternMarket" class="field-input"><option value="all">전체 (코스피 + 코스닥)</option><option value="kospi">코스피</option><option value="kosdaq">코스닥</option></select>
+          <select id="patternMarket" class="field-input"><option value="all">전체 (코스피 + 코스닥)</option><option value="kospi">코스피</option><option value="kosdaq">코스닥</option><option value="etf" disabled>ETF (추천 검증 중)</option></select>
           <label class="field-label" for="patternDepth">심층 분석 범위</label>
           <select id="patternDepth" class="field-input"><option value="24">빠른 검색 · 24종목</option><option value="48" selected>균형 검색 · 48종목 (기본)</option><option value="60">확대 검색 · 60종목 (시간 소요)</option></select>
 
@@ -535,7 +542,7 @@
           <section id="fullMarketMenu" class="recommend-card" aria-label="전체 시장 검색"><h3>전체 시장 검색</h3><p class="subline">장 마감 자료 기반 · 1차 선별 후 24·48·60개 심층 평가</p>
 
           <label class="field-label" for="recommendMarket">시장 선택</label>
-          <select id="recommendMarket" class="field-input"><option value="all">전체 (코스피 + 코스닥)</option><option value="kospi">코스피</option><option value="kosdaq">코스닥</option></select>
+          <select id="recommendMarket" class="field-input"><option value="all">전체 (코스피 + 코스닥)</option><option value="kospi">코스피</option><option value="kosdaq">코스닥</option><option value="etf" disabled>ETF (추천 검증 중)</option></select>
           <label class="field-label" for="recommendDepth">심층 분석 범위</label>
           <select id="recommendDepth" class="field-input"><option value="24">빠른 검색 · 24종목</option><option value="48" selected>균형 검색 · 48종목 (기본)</option><option value="60">확대 검색 · 60종목 (시간 소요)</option></select>
 
@@ -774,6 +781,7 @@
   <script src="/static/pps_research.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/signal_search.js?v=__NOVA_APP_VERSION__-pps3" defer></script>
   <script src="/static/recommendations.js?v=__NOVA_APP_VERSION__" defer></script>
+  <script src="/static/aae_etf_info.js?v=__NOVA_APP_VERSION__-etf1" defer></script>
   <script src="/static/popular.js" defer></script>
   <script src="/static/recommendation_history.js" defer></script>
   <script src="/static/intraday_context.js" defer></script>
