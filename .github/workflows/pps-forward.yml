@@ -3,11 +3,13 @@ on:
   pull_request:
     paths:
       - 'research_energy_pro/pps*.py'
+      - 'nova_aae_forward_monitor.py'
       - '.github/workflows/pps-forward.yml'
   push:
     branches: [main]
     paths:
       - 'research_energy_pro/pps*.py'
+      - 'nova_aae_forward_monitor.py'
       - '.github/workflows/pps-forward.yml'
   schedule:
     - cron: '5 23 * * 0-4'
@@ -34,6 +36,7 @@ jobs:
       - run: python -m research_energy_pro.pps
       - run: python -m research_energy_pro.pps_evaluate --test
       - run: python -m research_energy_pro.pps_runner --test
+      - run: python nova_aae_forward_monitor.py --test
       - run: python -m py_compile research_energy_pro/pps_runner.py research_energy_pro/pps_evaluate.py
   capture:
     needs: test
@@ -82,6 +85,10 @@ jobs:
           path: pps-evaluation.json
           if-no-files-found: ignore
           retention-days: 90
+      - name: AAE prospective performance early warning (read only)
+        run: python nova_aae_forward_monitor.py
+        env:
+          NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
   preflight:
     needs: test
     if: github.ref == 'refs/heads/main' && github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.event_name == 'push'
