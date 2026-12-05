@@ -30,11 +30,34 @@
        const card=node('article','','recommend-card');card.append(node('strong',x.name,'recommend-name'),node('p',x.code+' · ETF · '+fmt(p.latest_etf_day),'recommend-meta'));
        const values=[['종가',number(x.close,'원')],['NAV',number(x.nav,'원')],['괴리율 (종가/NAV)',number(x.premium_pct,'%')],['순자산총액',number(x.net_assets,'원')],['거래대금',number(x.turnover,'원')],['상장좌수',number(x.listed_units,'좌')],['기초지수',x.index_name||'미확인'],['기초지수 값',number(x.index_close)]];
        for(const [k,v] of values)card.append(node('p',k+' · '+v,'recommend-meta'));
-       card.append(node('p','상품 유형 미검증 · 기업 재무 점수 해당 없음 · 공시 및 뉴스 연결 준비 중','note'));box.append(card);
+       card.append(node('p','상품 유형 미검증 · 기업 재무 점수 해당 없음 · 공시 원문은 아래 공식 사이트에서 확인','note'));
+       card.append(newsLink(x.name,'상품명 관련 뉴스 검색'));
+       if(typeof x.index_name==='string'&&x.index_name.trim())card.append(newsLink(x.index_name,'기초지수 관련 뉴스 검색'));
+       box.append(card);
      }
    }catch(e){box.replaceChildren();status.textContent=e.name==='AbortError'?'ETF 조회 시간 초과':'ETF 조회 검증 실패';}
    finally{clearTimeout(timer);busy=false;btn.disabled=false;}
  }
- function init(){if(!$('aaeEtfLoad'))return;$('aaeEtfLoad').onclick=load;$('aaeEtfQuery').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();void load();}});}
+ function newsUrl(term){
+   const q=String(term||'').trim().slice(0,60);
+   if(!q)return null;
+   const url=new URL('https://search.naver.com/search.naver');
+   url.searchParams.set('where','news');url.searchParams.set('query',q+' ETF');
+   return url.href;
+ }
+ function newsLink(term,label){
+   const a=node('a',label+' ↗','secondary-button');
+   a.href=newsUrl(term);a.target='_blank';a.rel='noopener noreferrer';return a;
+ }
+ function openNews(){
+   const status=$('aaeEtfNewsStatus'),url=newsUrl($('aaeEtfNewsQuery').value);
+   if(!url){status.textContent='상품명 또는 기초지수를 입력하세요.';return;}
+   window.open(url,'_blank','noopener,noreferrer');
+   status.textContent='외부 뉴스 검색 요청 · 기사 수신 및 연관성 미검증';
+ }
+ function init(){if(!$('aaeEtfLoad'))return;
+   $('aaeEtfNewsOpen').onclick=openNews;
+   $('aaeEtfNewsQuery').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();openNews();}});
+$('aaeEtfLoad').onclick=load;$('aaeEtfQuery').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();void load();}});}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
