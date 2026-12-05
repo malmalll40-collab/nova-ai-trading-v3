@@ -113,3 +113,35 @@ jobs:
       - run: python -m research_energy_pro.pps_runner --preflight
         env:
           NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
+      - name: Verify live AAE research prerequisites without writing or creating observations
+        env:
+          NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from research_energy_pro.cloud_runner import conn, identity
+          from nova_aae_forward_monitor import PROTOCOL, read_chain
+          from nova_aae_relearn_plan import plan, permissions, TABLE, MAX_RECORDS, MAX_BYTES, GUARD, HEADROOM
+          dsn=os.environ['NOVA_VOLUME_RESEARCH_DSN']
+          try:
+              chain,ref=read_chain(dsn)
+              # Empty synthetic input exercises the actual private reference.
+              # Never represents a dated observation or writes a plan.
+              cov={k:[] for k in ('expected','recorded','missing','pending','mature','calendar_extension_required')}
+              report=dict(protocol=PROTOCOL,orders_enabled=False,decisions=[],coverage=cov,reports=[],independent_future_observations=False)
+              p=plan(report,chain,ref)
+              if ref is None or any(v['state']!='WAIT_FOR_EVIDENCE' for v in p['candidates'].values()):
+                  raise ValueError('reference or empty input state')
+              with conn(dsn,'neondb') as c:
+                  identity(c,'neondb');permissions(c)
+                  count,total=c.execute(f'SELECT count(*),COALESCE(sum(octet_length(body)),0) FROM {TABLE}').fetchone()
+                  size=c.execute('SELECT pg_database_size(current_database())').fetchone()[0]
+                  receipts=c.execute('SELECT count(*) FROM nova_ai_pro_v3.pps_forward_display_v1').fetchone()[0]
+                  if count>=MAX_RECORDS or total+32768>MAX_BYTES or size+32768+HEADROOM>GUARD:
+                      raise ValueError('plan storage guard')
+              print(json.dumps(dict(status='AAE_LIVE_READ_ONLY_PREFLIGHT_OK',review_records=len(chain),atr_reference_verified=True,existing_plan_records=count,existing_receipt_days=receipts,plan_storage_guard_passed=True,synthetic_empty_input=True,training_started=False,live_promotion_authorized=False,orders_enabled=False),allow_nan=False))
+          except Exception as exc:
+              print('AAE_LIVE_READ_ONLY_PREFLIGHT_BLOCKED',type(exc).__name__)
+              raise SystemExit(1) from None
+          PY
+
