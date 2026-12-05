@@ -169,6 +169,8 @@ from research_krx_archive_api import router as history_archive_router
 app.include_router(history_archive_router)
 from forward_shadow.daily_archive import router as daily_archive_router
 app.include_router(daily_archive_router)
+from forward_shadow.etf_daily import router as etf_daily_router
+app.include_router(etf_daily_router)
 CACHE_LOCK = threading.Lock()
 # Exact-key locks coalesce identical requests without unrelated hash collisions.
 # Reference counts include waiters; the registry is bounded by active requests.

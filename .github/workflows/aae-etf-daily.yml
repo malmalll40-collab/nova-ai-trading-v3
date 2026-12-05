@@ -1,0 +1,47 @@
+name: NOVA AAE ETF daily pilot
+on:
+  pull_request:
+    paths:
+      - 'forward_shadow/etf_daily*.py'
+      - 'tests/test_aae_etf_daily.py'
+      - '.github/workflows/aae-etf-daily.yml'
+      - 'server.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nova-etf-daily-${{ github.event_name == 'pull_request' && github.ref || 'pilot' }}
+  cancel-in-progress: false
+jobs:
+  test:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r requirements.txt pytest
+      - run: python -m pytest -q tests/test_aae_etf_daily.py tests/test_daily_krx_archive.py
+      - run: python -m py_compile server.py forward_shadow/etf_daily.py forward_shadow/etf_daily_oidc.py
+  pilot:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Request one bounded ETF daily pilot
+        shell: bash
+        run: |
+          set -euo pipefail
+          endpoint='https://nova-ai-trading-v3-mobile.onrender.com/api/research/etf-daily/pilot-v1'
+          token="$(curl --fail --silent --show-error --max-time 20 -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" --get --data-urlencode "audience=$endpoint" "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -er '.value')"
+          echo "::add-mask::$token"
+          curl --silent --show-error --fail-with-body --max-time 180 -X POST -H "Authorization: Bearer $token" "$endpoint" -o /tmp/nova-etf-pilot.json
+          jq '{state,latest_day,stored_sessions,stored_rows,missing_days,error,provider_calls_attempted,orders_enabled}' /tmp/nova-etf-pilot.json
+          jq -e '.orders_enabled == false and .provider_calls_attempted <= 1 and (.state == "PARTIAL" or .state == "COMPLETE" or .state == "OUTSIDE_WINDOW" or .state == "HELD_OR_ALREADY_ATTEMPTED" or .state == "ADMISSION_DEFERRED" or .state == "STOCK_COLLECTION_BUSY" or .state == "BUSY")' /tmp/nova-etf-pilot.json >/dev/null
