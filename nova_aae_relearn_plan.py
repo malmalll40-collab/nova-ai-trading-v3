@@ -35,10 +35,12 @@ def protocol_capacity():
     from research_energy_pro.pps import FIRST_DECISION,LAST_DECISION
     from research_energy_pro.cloud_runner import EXPECTED
     scope=[d for d in EXPECTED if FIRST_DECISION<=d<=LAST_DECISION]
-    # Evaluator requires the sixth subsequent published session for maturity.
-    mature=[d for d in scope if EXPECTED.index(d)+6<len(EXPECTED)]
+    # Match the evaluator's five-session maturity and separate calendar guard.
+    mature=[d for d in scope if EXPECTED.index(d)+5<len(EXPECTED)]
+    clear=[d for d in scope if EXPECTED.index(d)+6<len(EXPECTED)]
     return dict(first_decision=FIRST_DECISION,last_decision=LAST_DECISION,
                 configured_decision_days=len(scope),configured_maturity_capacity=len(mature),
+                calendar_guard_clear_days=len(clear),
                 minimum_review_days=MIN_DAYS,minimum_uncertainty_days=BOOTSTRAP_MIN_DAYS,
                 sample_gate_reachable=len(mature)>=MIN_DAYS)
 
@@ -144,7 +146,8 @@ def self_test():
     assert digest(q)==digest(plan(r,chain,row))
     assert slots([dict(status='UNKNOWN')])==-50.
     cap=protocol_capacity()
-    assert cap['configured_decision_days']<MIN_DAYS and not cap['sample_gate_reachable']
+    assert cap['configured_decision_days']==16 and cap['configured_maturity_capacity']==12 and cap['calendar_guard_clear_days']==11
+    assert not cap['sample_gate_reachable']
     assert all('FROZEN_PROTOCOL_SAMPLE_GATE_UNREACHABLE' in x['blockers'] for x in q['candidates'].values())
     assert q['candidates']['pro']['paired_uncertainty']['status']=='INSUFFICIENT_DAYS'
     assert paired_uncertainty([1.]*59)['lower_bounds_pp'] is None
