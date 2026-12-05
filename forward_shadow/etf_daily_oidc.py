@@ -1,4 +1,5 @@
 """GitHub Actions short-lived identity; no stored scheduler secret."""
+from datetime import datetime, timezone
 import hashlib
 import re
 import threading
@@ -15,9 +16,15 @@ REQUIRED=['exp','iat','nbf','iss','aud','sub','jti',*EXPECTED,'event_name']
 client=jwt.PyJWKClient(ISSUER+'/.well-known/jwks',cache_jwk_set=True,lifespan=300,timeout=5)
 lock=threading.Lock()
 
+def pilot_event(c):
+    if c.get('event_name')=='workflow_dispatch':return True
+    if c.get('event_name')!='schedule' or type(c.get('iat')) is not int:return False
+    try:return datetime.fromtimestamp(c['iat'],timezone.utc).strftime('%Y%m%d%H') in ('2026120711','2026120712')
+    except (ValueError,OverflowError,OSError):return False
+
 def identity(c):
     return (all(str(c.get(k))==v for k,v in EXPECTED.items())
-            and c.get('event_name') in ('workflow_dispatch',)
+            and pilot_event(c)
             and c.get('iss')==ISSUER and c.get('aud')==AUDIENCE
             and isinstance(c.get('jti'),str) and 1<=len(c['jti'])<=200)
 

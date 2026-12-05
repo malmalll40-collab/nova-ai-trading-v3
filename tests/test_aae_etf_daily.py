@@ -32,5 +32,9 @@ def test_plan_and_auth():
     with pytest.raises(ValueError):e.plan(['20261126'],{'20261127':1})
     claims={**oidc.EXPECTED,'event_name':'workflow_dispatch','iss':oidc.ISSUER,'aud':oidc.AUDIENCE,'jti':'fresh'}
     assert oidc.identity(claims)
+    scheduled=dict(claims,event_name='schedule',iat=int(datetime(2026,12,7,20,10,tzinfo=ZoneInfo('Asia/Seoul')).timestamp()))
+    assert oidc.identity(scheduled)
+    assert not oidc.identity(dict(scheduled,iat=scheduled['iat']+86400))
+    assert not oidc.identity(dict(scheduled,iat=scheduled['iat']+7200))
     for changes in ({'event_name':'schedule'},{'ref':'refs/heads/other'},{'workflow_ref':'wrong'},{'aud':'wrong'}):
         assert not oidc.identity({**claims,**changes})
