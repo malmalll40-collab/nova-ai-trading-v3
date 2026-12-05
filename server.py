@@ -808,6 +808,17 @@ def chart_signal_date(request: Request, symbol: str, day: str):
     except Exception:raise HTTPException(503,'SIGNAL_DATE_DATA_UNAVAILABLE') from None
     return JSONResponse(result,headers={'Cache-Control':'private, no-store'})
 
+@app.get('/api/research/aae-dashboard')
+def aae_dashboard(request: Request):
+    _authorize(request)
+    _limit(request)
+    from nova_aae_dashboard import read_dashboard
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    try:result=read_dashboard(os.getenv('DATABASE_URL','').strip(),datetime.now(ZoneInfo('Asia/Seoul')))
+    except Exception:raise HTTPException(503,'AAE_DASHBOARD_UNAVAILABLE') from None
+    return JSONResponse(result,headers={'Cache-Control':'private, no-store'})
+
 @app.get('/api/research/etf-info')
 def etf_info(request: Request, query: str = ''):
     _authorize(request)
