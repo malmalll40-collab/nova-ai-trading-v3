@@ -1,5 +1,5 @@
 """Automatic research review planning, never live training or strategy replacement."""
-import json,math,os,sys
+import json,math,os,sys,random
 from pathlib import Path
 from nova_aae_champion_review import digest
 from nova_aae_forward_monitor import monitor,read_chain,metrics,require
@@ -16,6 +16,12 @@ MAX_BYTES=16*1024*1024
 GUARD=256*1024*1024
 HEADROOM=16*1024*1024
 LOCK=601576110
+# Research-only diagnostics; frozen pilot parameters are never extended here.
+BOOTSTRAP_MIN_DAYS=60
+BOOTSTRAP_BLOCKS=(5,10)
+BOOTSTRAP_REPS=4000
+BOOTSTRAP_ALPHA=.01  # one-sided, five challenger comparisons at nominal family alpha .05
+BOOTSTRAP_SEED=601576110
 
 def members(rows,lane):
     base=lane.removesuffix('_pps')
@@ -25,20 +31,58 @@ def slots(rows):
     # Unknown selected outcome is penalized in this sensitivity measure only.
     return sum(r['stress_pct'] if r['status']=='KNOWN' else -100. for r in rows)/2.
 
+def protocol_capacity():
+    from research_energy_pro.pps import FIRST_DECISION,LAST_DECISION
+    from research_energy_pro.cloud_runner import EXPECTED
+    scope=[d for d in EXPECTED if FIRST_DECISION<=d<=LAST_DECISION]
+    # Match the evaluator's five-session maturity and separate calendar guard.
+    mature=[d for d in scope if EXPECTED.index(d)+5<len(EXPECTED)]
+    clear=[d for d in scope if EXPECTED.index(d)+6<len(EXPECTED)]
+    return dict(first_decision=FIRST_DECISION,last_decision=LAST_DECISION,
+                configured_decision_days=len(scope),configured_maturity_capacity=len(mature),
+                calendar_guard_clear_days=len(clear),
+                minimum_review_days=MIN_DAYS,minimum_uncertainty_days=BOOTSTRAP_MIN_DAYS,
+                sample_gate_reachable=len(mature)>=MIN_DAYS)
+
+def paired_uncertainty(deltas):
+    """Exploratory circular moving-block bootstrap, not a validated confidence guarantee."""
+    n=len(deltas)
+    out=dict(method='circular_moving_block_bootstrap',n=n,minimum_days=BOOTSTRAP_MIN_DAYS,
+             nominal_one_sided_alpha=BOOTSTRAP_ALPHA,repetitions=BOOTSTRAP_REPS,
+             block_lengths=list(BOOTSTRAP_BLOCKS),lower_bounds_pp=None,
+             robust_lower_bound_pp=None,status='INSUFFICIENT_DAYS',exploratory_only=True)
+    if n<BOOTSTRAP_MIN_DAYS:return out
+    require(all(math.isfinite(x) for x in deltas),'nonfinite paired deltas')
+    bounds=[]
+    for block in BOOTSTRAP_BLOCKS:
+        rng=random.Random(BOOTSTRAP_SEED+block)
+        samples=[]
+        for _ in range(BOOTSTRAP_REPS):
+            indices=[rng.randrange(n) for _ in range((n+block-1)//block)]
+            samples.append(sum(deltas[(start+j)%n] for i,start in enumerate(indices)
+                               for j in range(min(block,n-i*block)))/n)
+        samples.sort()
+        bounds.append(samples[max(0,math.floor(BOOTSTRAP_ALPHA*BOOTSTRAP_REPS)-1)])
+    out.update(lower_bounds_pp=bounds,robust_lower_bound_pp=min(bounds),
+               status='EXPLORATORY_ESTIMATE')
+    return out
+
 def plan(report,chain,reference_row):
     m=monitor(report,chain,reference_row)
     mature=m['coverage']['mature']
     byday={r['decision_day']:r['outcomes'] for r in report['reports']}
     base=m['results']['atr']['observed']
+    capacity=protocol_capacity()
     candidates={}
     for k in LANES:
         o=m['results'][k]['observed']
         alert=m['results'][k]['state']=='REVIEW_REQUIRED'
-        gain=None
-        if mature:
-            gain=sum(slots(members(byday[d],k))-slots(members(byday[d],'atr')) for d in mature)/len(mature)
+        deltas=[slots(members(byday[d],k))-slots(members(byday[d],'atr')) for d in mature]
+        gain=sum(deltas)/len(deltas) if deltas else None
+        uncertainty=paired_uncertainty(deltas) if k!='atr' else None
         unknown_flags=sum(r['selected_pps'] is None for d in mature for r in byday[d] if k.removesuffix('_pps') in r['lanes']) if k.endswith('_pps') else 0
         blockers=[]
+        if not capacity['sample_gate_reachable']:blockers.append('FROZEN_PROTOCOL_SAMPLE_GATE_UNREACHABLE')
         if not m['atr_reference_available']:blockers.append('ATR_REFERENCE_UNAVAILABLE')
         if m['coverage']['missing']:blockers.append('MISSING_PREOPEN_RECEIPTS')
         if m['coverage']['calendar_extension_required']:blockers.append('CALENDAR_EXTENSION_REQUIRED')
@@ -51,8 +95,8 @@ def plan(report,chain,reference_row):
         # Alerts request a review, not an automatic rerun or promotion. An
         # unalerted, supported challenger can only enter offline review.
         state='REVIEW_REQUIRED' if alert else 'WAIT_FOR_EVIDENCE' if blockers else 'OFFLINE_REVIEW_CANDIDATE' if k!='atr' else 'BASELINE_MONITOR'
-        candidates[k]=dict(state=state,alert_reasons=m['results'][k]['reasons'],blockers=blockers,known=o['known'],known_days=o['known_days'],coverage=o['coverage'],opportunity_gain_pp=gain,unknown_pps_features=unknown_flags)
-    return dict(version=VERSION,protocol=m['protocol'],reference_head_sha256=m['reference_head_sha256'],evaluation_sha256=m['evaluation_sha256'],monitor_sha256=digest(m),mature_days=len(mature),coverage=m['coverage'],candidates=candidates,paired_opportunity_basis='two global slots per decision day; no-signal zero; unknown selected outcome minus 100% sensitivity only; not portfolio return',thresholds=dict(min_known=MIN_KNOWN,min_days=MIN_DAYS,min_coverage=MIN_COVERAGE,min_gain_pp=MIN_GAIN),provisional_thresholds=True,paired_uncertainty_verified=False,independent_performance_validated=False,training_started=False,live_promotion_authorized=False,live_rollback_authorized=False,orders_enabled=False)
+        candidates[k]=dict(state=state,alert_reasons=m['results'][k]['reasons'],blockers=blockers,known=o['known'],known_days=o['known_days'],coverage=o['coverage'],opportunity_gain_pp=gain,unknown_pps_features=unknown_flags,paired_uncertainty=uncertainty)
+    return dict(version=VERSION,protocol=m['protocol'],reference_head_sha256=m['reference_head_sha256'],evaluation_sha256=m['evaluation_sha256'],monitor_sha256=digest(m),mature_days=len(mature),coverage=m['coverage'],protocol_capacity=capacity,candidates=candidates,paired_opportunity_basis='two global slots per decision day; no-signal zero; unknown selected outcome minus 100% sensitivity only; not portfolio return',thresholds=dict(min_known=MIN_KNOWN,min_days=MIN_DAYS,min_coverage=MIN_COVERAGE,min_gain_pp=MIN_GAIN),provisional_thresholds=True,paired_uncertainty_verified=False,independent_performance_validated=False,training_started=False,live_promotion_authorized=False,live_rollback_authorized=False,orders_enabled=False)
 
 def permissions(c):
     q=c.execute("SELECT has_table_privilege(current_user,%s,'SELECT'),has_column_privilege(current_user,%s,'body','INSERT'),has_column_privilege(current_user,%s,'created_at','INSERT'),has_any_column_privilege(current_user,%s,'UPDATE'),has_table_privilege(current_user,%s,'DELETE'),has_table_privilege(current_user,%s,'TRUNCATE')",(TABLE,)*6).fetchone()
@@ -101,6 +145,17 @@ def self_test():
     assert not q['training_started'] and not q['live_promotion_authorized']
     assert digest(q)==digest(plan(r,chain,row))
     assert slots([dict(status='UNKNOWN')])==-50.
+    cap=protocol_capacity()
+    assert cap['configured_decision_days']==16 and cap['configured_maturity_capacity']==12 and cap['calendar_guard_clear_days']==11
+    assert not cap['sample_gate_reachable']
+    assert all('FROZEN_PROTOCOL_SAMPLE_GATE_UNREACHABLE' in x['blockers'] for x in q['candidates'].values())
+    assert q['candidates']['pro']['paired_uncertainty']['status']=='INSUFFICIENT_DAYS'
+    assert paired_uncertainty([1.]*59)['lower_bounds_pp'] is None
+    pos=paired_uncertainty([1.]*60)
+    assert pos['robust_lower_bound_pp']==1. and pos==paired_uncertainty([1.]*60)
+    assert paired_uncertainty([-1.]*60)['robust_lower_bound_pp']==-1.
+    mixed=paired_uncertainty(([2.]*10+[-2.]*10)*3)
+    assert mixed['robust_lower_bound_pp']<0 and mixed['exploratory_only']
     print('AAE_RELEARN_PLAN_OK')
 
 if __name__=='__main__':
