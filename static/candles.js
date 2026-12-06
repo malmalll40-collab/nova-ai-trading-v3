@@ -450,7 +450,10 @@
    const identity=byId('chartStockIdentity');if(identity&&savedIdentity!==null)identity.textContent=savedIdentity;
    savedIdentity=null;
  }
- async function jumpDate(day,symbol=null,asof=false,signal=null,dbLatest=false){
+ async function jumpDate(day,symbol=null,asof=false,signal=null){
+   return jumpDateInternal(day,symbol,asof,signal,false);
+ }
+ async function jumpDateInternal(day,symbol,asof,signal,dbLatest){
    install();
    symbol=symbol||historical?.symbol||base?.symbol;
    const span=signal||dbLatest?30:Number(byId('candleDateSpan')?.value||60);asof=dbLatest?true:signal?false:asof===true;
@@ -660,7 +663,7 @@
    if(toggle)toggle.addEventListener('change',()=>{if(chartToggle)chartToggle.checked=toggle.checked;render();});
    if(chartToggle)chartToggle.addEventListener('change',()=>{if(toggle)toggle.checked=chartToggle.checked;render();});
    const day=byId('candleResearchDate');if(day)day.addEventListener('change',e=>chooseResearchDate(e.target.value));
-   byId('candleDbLatest')?.addEventListener('click',()=>void jumpDate(String(base?.chart?.dates?.at(-1)||'').slice(0,10),base?.symbol,true,null,true));
+   byId('candleDbLatest')?.addEventListener('click',()=>void jumpDateInternal(String(base?.chart?.dates?.at(-1)||'').slice(0,10),base?.symbol,true,null,true));
    byId('candleDateGo')?.addEventListener('click',()=>void jumpDate(byId('candleDateJump')?.value,null,false));
    byId('candleDateAsOf')?.addEventListener('click',()=>void jumpDate(byId('candleDateJump')?.value,null,true));
    byId('candleDateLatest')?.addEventListener('click',()=>{if(!window.NOVAConnect?.returnFromSignalDate?.())void selectPeriod();});
