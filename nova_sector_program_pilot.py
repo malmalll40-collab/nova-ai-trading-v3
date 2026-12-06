@@ -66,7 +66,7 @@ def relative_strength(sector,benchmark):
     return out
 
 
-def program_features(payload,days):
+def program_series(payload,days):
     net=[];buy=[];sell=[]
     for r in rows(payload,'output',days):
         b=number(r['whol_smtn_shnu_vol'],integer=True)
@@ -74,6 +74,11 @@ def program_features(payload,days):
         n=number(r['whol_smtn_ntby_qty'],integer=True,signed=True)
         if b-s!=n:raise ValueError('PROGRAM_SHARE_ACCOUNTING')
         buy.append(b);sell.append(s);net.append(n)
+    return buy,sell,net
+
+
+def program_features(payload,days):
+    buy,sell,net=program_series(payload,days)
     gross=sum(buy)+sum(sell)
     streak=0
     for n in reversed(net):
@@ -85,7 +90,7 @@ def program_features(payload,days):
             'currency_amount_used':False,'cross_session_volume_scope_verified':False}
 
 
-def collect(api, *, symbol, market, sector_code, asof, now):
+def collect(api, *, symbol, market, sector_code, asof, now, include_series=False):
     """Exactly three quote GETs after identity/calendar validation. Never called by scans."""
     now=local(now)
     if market not in MARKETS or not re.fullmatch(r'\d{6}\.(KS|KQ)',symbol) or not symbol.endswith('.KS' if market=='KOSPI' else '.KQ'):
@@ -107,12 +112,17 @@ def collect(api, *, symbol, market, sector_code, asof, now):
     raw=api.get(PROGRAM_PATH,'FHPPG04650201',{'FID_COND_MRKT_DIV_CODE':'J','FID_INPUT_ISCD':symbol[:6],
                 'FID_INPUT_DATE_1':asof.strftime('%Y%m%d')})
     flow=program_features(raw,days[-5:])
-    return {'version':VERSION,'symbol':symbol,'market':market,'sector_code':sector_code,'sector_name':name,
+    result={'version':VERSION,'symbol':symbol,'market':market,'sector_code':sector_code,'sector_name':name,
             'market_index_name':market_name,'asof':asof.isoformat(),'observed_at':now.isoformat(),
             'sector':relative_strength(sector,benchmark),'program':flow,
             'provider':'KIS','membership_verified':False,'historical_availability_verified':False,
             'research_only':True,'live_promotion_authorized':False,'orders_enabled':False,
             'provider_get_calls':3,'storage_written':False}
+    if include_series:
+        buy,sell,net=program_series(raw,days[-5:])
+        result['series']={'index_days':[d.isoformat() for d in days],'sector_close':sector,'market_close':benchmark,
+                          'program_days':[d.isoformat() for d in days[-5:]],'buy_shares':buy,'sell_shares':sell,'net_shares':net}
+    return result
 
 
 def main():
@@ -124,12 +134,19 @@ def main():
     parser.add_argument('--sector-code',required=True,help='Reviewed KIS sector code, not a stock code')
     parser.add_argument('--asof',required=True,type=date.fromisoformat)
     parser.add_argument('--execute',action='store_true',help='Explicitly authorize one read-only pilot (3 quote GETs)')
+    parser.add_argument('--output',help='New local observation file; refuses overwrite. No DB write.')
     a=parser.parse_args()
     if not a.execute:parser.error('Explicit --execute required')
     key=os.getenv('KIS_APP_KEY','');secret=os.getenv('KIS_APP_SECRET','')
     if not key or not secret:parser.error('Existing KIS environment credentials required')
     from krx_publication import KST
-    try:result=collect(KIS(key,secret),symbol=a.symbol,market=a.market,sector_code=a.sector_code,asof=a.asof,now=datetime.now(KST))
+    try:
+        if a.output:
+            from nova_sector_program_observation import capture,save_new
+            result=capture(KIS(key,secret),symbol=a.symbol,market=a.market,sector_code=a.sector_code,asof=a.asof,clock=lambda:datetime.now(KST))
+            save_new(a.output,result)
+        else:
+            result=collect(KIS(key,secret),symbol=a.symbol,market=a.market,sector_code=a.sector_code,asof=a.asof,now=datetime.now(KST))
     except Exception:
         parser.exit(2,'Pilot failed validation or provider access; no research result accepted.\n')
     print(json.dumps(result,ensure_ascii=False,allow_nan=False))
