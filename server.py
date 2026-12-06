@@ -795,6 +795,29 @@ def chart_archive_date(request: Request, symbol: str, day: str, span: int=60, as
         raise HTTPException(503,'ARCHIVE_DATA_UNAVAILABLE') from None
     return JSONResponse(result,headers={'Cache-Control':'no-store'})
 
+@app.get('/api/chart/research-db')
+def chart_research_db(request: Request, symbol: str):
+    """Explicit raw KRX view plus diagnostic comparison with already cached KIS."""
+    _authorize(request)
+    _limit(request)
+    from nova_chart_db_bridge import read, symbol_args, ArchiveBusy, DateUnavailable
+    try:symbol_args(symbol)
+    except ValueError:raise HTTPException(422,'RESEARCH_DB_CHART_ARGUMENTS') from None
+    moment=datetime.now(KST)
+    schedule=krx_session(moment)
+    phase=('settled' if moment.hour>=18 else 'open' if schedule.get('is_open') else
+           'postclose' if schedule.get('close_kst') and moment.strftime('%H:%M')>=schedule['close_kst'] else 'preopen')
+    cache_key=('v551-kis-native-period-df',symbol,'1d',(moment.date().isoformat(),phase))
+    with CACHE_LOCK:
+        entry=CACHE.get(cache_key)
+        native=entry[1].get('bars') if entry and 0<=time.monotonic()-entry[0]<=900 else None
+    try:
+        result=read(os.getenv('DATABASE_URL','').strip(),symbol,moment,native)
+    except DateUnavailable:raise HTTPException(404,'RESEARCH_DB_CHART_MISSING') from None
+    except ArchiveBusy:raise HTTPException(429,'ARCHIVE_QUERY_BUSY') from None
+    except Exception:raise HTTPException(503,'RESEARCH_DB_CHART_UNAVAILABLE') from None
+    return JSONResponse(result,headers={'Cache-Control':'private, no-store'})
+
 @app.get('/api/chart/signal-date')
 def chart_signal_date(request: Request, symbol: str, day: str):
     _authorize(request)
