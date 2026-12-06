@@ -24,6 +24,7 @@ BASE_COUNTS={'KOSPI':935,'KOSDAQ':1837}
 NS='nova_krx_daily_v1'
 RUN_BUDGET_SECONDS=420
 RUN_LOCK=601576111
+ETF_ADMISSION_LOCK=601576221 # same durable admission mutex as ETF pilot/catch-up
 GUARD=256*1024*1024
 HEADROOM=16*1024*1024
 MAX_RAW=64*1024*1024
@@ -150,6 +151,20 @@ def budget(cur,extra):
     cur.execute('SELECT pg_database_size(current_database())')
     if cur.fetchone()[0]+extra+HEADROOM>GUARD:raise ValueError('STORAGE_GUARD')
 
+def collection_clear(cur):
+    """Serialize both directions of archive admission until claim commit.
+    A persisted active claim is never expired automatically.
+    """
+    cur.execute('SELECT pg_try_advisory_xact_lock(%s)',(ETF_ADMISSION_LOCK,))
+    if cur.fetchone()!=(True,):return False
+    cur.execute(f"SELECT 1 FROM {NS}.run WHERE status='RUNNING' LIMIT 1")
+    if cur.fetchone() is not None:return False
+    cur.execute("SELECT to_regclass('nova_aae_etf_daily_v1.attempt')")
+    if cur.fetchone()[0] is not None:
+        cur.execute("SELECT 1 FROM nova_aae_etf_daily_v1.attempt WHERE state='CLAIMED' LIMIT 1")
+        if cur.fetchone() is not None:return False
+    return True
+
 def run(dsn,key,identity,now,admit):
     sessions,days,deferred=publication_scope(now)
     stamp=request_slot(now,sessions)
@@ -160,6 +175,8 @@ def run(dsn,key,identity,now,admit):
     with tx(dsn) as cur:
         setup(cur)
         cur.execute('SELECT pg_advisory_xact_lock(%s)',(RUN_LOCK,))
+        if not collection_clear(cur):
+            return {'state':'ADMISSION_DEFERRED','reason':'ARCHIVE_OR_ETF_ACTIVE','orders_enabled':False}
         cur.execute(f"SELECT status,summary,slot,EXTRACT(EPOCH FROM finished_at-started_at) FROM {NS}.run WHERE slot=%s OR slot LIKE %s ORDER BY started_at DESC LIMIT 1",(stamp,stamp+'-resume-%'))
         row=cur.fetchone()
         previous=row[:2] if row else None
