@@ -9,8 +9,16 @@ SERVICES={'KOSPI':'kospi_dd_trd','KOSDAQ':'kosdaq_dd_trd'}
 ALL=set(SERVICES.values())|{'stk_bydd_trd','ksq_bydd_trd'}
 LIMIT=64*1024*1024
 
+SAFE_REASONS=frozenset(('scope','bundle hash','identity','response hashes','index rows','date','index identity','duplicate index','close','broad index mismatch'))
+
+class AuditRejected(ValueError):
+    pass
+
 def require(ok,reason):
-    if not ok:raise ValueError(reason)
+    if not ok:raise AuditRejected(reason)
+
+def safe_reason(exc):
+    return str(exc) if isinstance(exc,AuditRejected) and str(exc) in SAFE_REASONS else 'UNCLASSIFIED_VALIDATION_FAILURE'
 
 def digest(b):return hashlib.sha256(b).hexdigest()
 
@@ -37,7 +45,7 @@ def audit(row):
             identity=(group.strip(),name.strip())
             require(identity not in indexes,'duplicate index')
             try:close=Decimal(str(r['CLSPRC_IDX']).replace(',',''))
-            except (KeyError,InvalidOperation,ValueError):raise ValueError('close') from None
+            except (KeyError,InvalidOperation,ValueError):raise AuditRejected('close') from None
             require(close.is_finite() and close>0 and close<=10**12,'close')
             indexes[identity]=close
         broad=[v for (_,name),v in indexes.items() if name in ({'코스피','KOSPI'} if market=='KOSPI' else {'코스닥','KOSDAQ'})]
@@ -67,7 +75,7 @@ def run(uri):
     import psycopg,certifi
     from nova_aae_max_cloud_smoke import parse
     opts=parse(uri);opts['sslrootcert']=certifi.where()
-    daily={}
+    daily={};rejected={}
     with psycopg.connect(**opts) as db,db.cursor() as cur:
         cur.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
         cur.execute("SET LOCAL statement_timeout='20s'")
@@ -76,8 +84,14 @@ def run(uri):
         for day in DAYS:
             cur.execute('SELECT day,body,digest,stock_rows,summary FROM nova_max_checkpoint_v1.stock_input WHERE day=%s',(day,))
             r=cur.fetchone()
-            if r:daily[day]=audit(r)
-    return coverage(daily)
+            if r:
+                try:daily[day]=audit(r)
+                except (ValueError,KeyError,TypeError,OSError,EOFError) as exc:
+                    rejected[day]=safe_reason(exc)
+    report=coverage(daily)
+    report['rejected_days']=rejected
+    if rejected:report['state']='AUDIT_REJECTED'
+    return report
 
 def self_test():
     def fixture(day):
@@ -99,13 +113,19 @@ def self_test():
     try:audit(a)
     except ValueError:pass
     else:raise AssertionError('broad mismatch accepted')
+    assert safe_reason(AuditRejected('response hashes'))=='response hashes'
+    assert safe_reason(ValueError('private provider detail'))=='UNCLASSIFIED_VALIDATION_FAILURE'
+    assert safe_reason(AuditRejected('unrecognized'))=='UNCLASSIFIED_VALIDATION_FAILURE'
     print('SECTOR_KRX_ARCHIVE_AUDIT_SYNTHETIC_OK')
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--test',action='store_true');a=p.parse_args()
     if a.test:self_test()
     else:
-        try:print(json.dumps(run(os.environ.pop('NOVA_MAX_READONLY_DSN')),ensure_ascii=False,allow_nan=False))
+        try:
+            report=run(os.environ.pop('NOVA_MAX_READONLY_DSN'))
+            print(json.dumps(report,ensure_ascii=False,allow_nan=False))
+            if report['state']!='AUDIT_COMPLETE':raise SystemExit(1)
         except Exception as e:
-            print(json.dumps({'state':'AUDIT_FAILED','error_type':type(e).__name__,'provider_calls':0,'orders_enabled':False}))
+            print(json.dumps({'state':'AUDIT_FAILED','error_type':type(e).__name__,'reason':safe_reason(e),'provider_calls':0,'orders_enabled':False}))
             raise SystemExit(1) from None
