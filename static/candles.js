@@ -947,7 +947,8 @@
    window.NOVATerminal?.present(current,timeframe,readoutIndex,Boolean(historical));
    showChartProExplanation(chartProExplanation(x,readoutIndex,start,end));
    const endIndex=hovered!=null&&hovered<end&&hovered>=start?hovered:end-1;
-   const incomplete=(x.partial?.[endIndex]?' · 미완성 봉(현재 기간)':'')+(x.display_only?.[endIndex]?' · 차트 전용 / 분석 미반영':'');
+   const unverified=current.display_current_daily?.status==='UNVERIFIED_COMPLETED'&&chartDate(x.dates[endIndex])===current.display_current_daily.date;
+   const incomplete=(unverified?' · KIS 원본 일봉(정규장 미검증)':x.partial?.[endIndex]?' · 미완성 봉(현재 기간)':'')+(x.display_only?.[endIndex]?' · 차트 전용 / 분석 미반영':'');
    const indicators=(x.ema20?.[endIndex]==null?' · EMA20 자료 부족':'')+(x.ema50?.[endIndex]==null?' · EMA50 자료 부족':'');
    const historicalSignal=matchedResearch(x,endIndex);
    const signalNote=historicalSignal&&byId('candleResearchOverlay')?.checked?' · 과거 13역할 '+({BUY:'매수',SELL:'매도',HOLD:'관망'}[historicalSignal.baseline]||'미확인')+' / 5-Core '+({BUY:'매수',SELL:'매도',HOLD:'관망'}[historicalSignal.five_core]||'미확인')+' (재구성 연구)':'';
@@ -1062,15 +1063,15 @@
      }
    }
    if(serial!==id||!base)return;
-   setCurrent({...base,chart:Object.fromEntries(Object.entries(data.chart).map(([k,v])=>[k,Array.isArray(v)?v.slice():v])),chart_timeframe:timeframe});
-   if(preferSignals&&shouldUseAnalysisSignalChart(current.chart)){
+   setCurrent({...base,display_current_daily:data.display_current_daily,last_completed_daily:data.last_completed_daily,chart:Object.fromEntries(Object.entries(data.chart).map(([k,v])=>[k,Array.isArray(v)?v.slice():v])),chart_timeframe:timeframe});
+   if(preferSignals&&data.display_current_daily?.status!=='UNVERIFIED_COMPLETED'&&shouldUseAnalysisSignalChart(current.chart)){
      timeframe='analysis';const el=byId('candleTimeframe');if(el)el.value='analysis';
      await selectPeriod(false,false);
      const status=byId('candleStatus');if(status)status.textContent+=' · 신호 확인을 위해 분석 완료 일봉으로 전환 (가격차트와 분석 자료 불일치/범위 차이)';
      return;
    }
    startLive(id);
-   setStatus(`${timeframeLabel[timeframe]} ${data.chart.dates.length}개 표시 / 전체 ${data.count??data.chart.dates.length}개 · ${timeframe==='1d'?'분석용 완료봉':'기간 자료 날짜'} ${String(data.last_completed_daily||'').slice(0,10)||'미확인'}${data.partial_last?' · 차트 전용 미완성 봉 포함':''}${data.display_current_daily?.status==='PROVISIONAL'?' · KIS 원본 당일 봉(정규장 확정 전)'+(data.display_current_daily.calendar_verified===false?' · 거래일 달력 미확인':''):''} · 신호 계산과 분리${data.kis_chart_preview?.state==='PREVIEW_ONLY'?` · KIS Preview(정식 MAX 아님) ${data.kis_chart_preview.day} / 1일 ${data.kis_chart_preview.metrics.return_1d_pct}% / 5일 ${data.kis_chart_preview.metrics.return_5d_pct}% / 20일 ${data.kis_chart_preview.metrics.return_20d_pct}% / 20일 고점대비 ${data.kis_chart_preview.metrics.prior_20d_high_distance_pct}% / 거래량 ${data.kis_chart_preview.metrics.native_volume_ratio_20d}배(원본 범위 미검증)`:data.kis_chart_preview?` · KIS Preview 보류: ${{CLOCK_UNKNOWN:'조회 시각 미확인',LATEST_SESSION_UNAVAILABLE:'최신 거래일 자료 부족',SETTLEMENT_PENDING:'정규장 검증 대기',LATEST_KIS_INTEGRITY_HOLD:'최신 일봉 검증 보류',REGULAR_REFERENCE_UNAVAILABLE:'정규장 비교 자료 부족',INSUFFICIENT_HISTORY:'21거래일 자료 부족',HISTORY_GAP_OR_DUPLICATE:'일봉 누락 또는 중복',INVALID_BAR:'비정상 일봉',NATIVE_REGULAR_PRICE_MISMATCH:'원본과 정규장 가격 불일치',INVALID_METRICS:'비정상 계산값',PREVIEW_UNAVAILABLE:'검증 실패'}[data.kis_chart_preview.reason]||'확인 필요'}`:''}${data.daily_integrity?.session_reconstructed?' · 최신 정규장 일봉 재구성 / 이전 봉 세션 미검증':''}${data.daily_integrity?.signal_hold?' · '+(data.daily_integrity.rejected_date||'최신')+' 분석용 봉 제외: '+(data.daily_integrity.reason||'검증 보류'):''}`,data.daily_integrity?.signal_hold?'error':undefined);
+   setStatus(`${timeframeLabel[timeframe]} ${data.chart.dates.length}개 표시 / 전체 ${data.count??data.chart.dates.length}개 · ${timeframe==='1d'?'분석용 완료봉':'기간 자료 날짜'} ${String(data.last_completed_daily||'').slice(0,10)||'미확인'}${data.display_current_daily?.status==='UNVERIFIED_COMPLETED'?' · 최신일 '+data.display_current_daily.date+' KIS 원본 미검증 봉(차트 전용, 신호 제외)':data.partial_last?' · 차트 전용 미완성 봉 포함':''}${data.display_current_daily?.status==='PROVISIONAL'?' · KIS 원본 당일 봉(정규장 확정 전)'+(data.display_current_daily.calendar_verified===false?' · 거래일 달력 미확인':''):''} · 신호 계산과 분리${data.kis_chart_preview?.state==='PREVIEW_ONLY'?` · KIS Preview(정식 MAX 아님) ${data.kis_chart_preview.day} / 1일 ${data.kis_chart_preview.metrics.return_1d_pct}% / 5일 ${data.kis_chart_preview.metrics.return_5d_pct}% / 20일 ${data.kis_chart_preview.metrics.return_20d_pct}% / 20일 고점대비 ${data.kis_chart_preview.metrics.prior_20d_high_distance_pct}% / 거래량 ${data.kis_chart_preview.metrics.native_volume_ratio_20d}배(원본 범위 미검증)`:data.kis_chart_preview?` · KIS Preview 보류: ${{CLOCK_UNKNOWN:'조회 시각 미확인',LATEST_SESSION_UNAVAILABLE:'최신 거래일 자료 부족',SETTLEMENT_PENDING:'정규장 검증 대기',LATEST_KIS_INTEGRITY_HOLD:'최신 일봉 검증 보류',REGULAR_REFERENCE_UNAVAILABLE:'정규장 비교 자료 부족',INSUFFICIENT_HISTORY:'21거래일 자료 부족',HISTORY_GAP_OR_DUPLICATE:'일봉 누락 또는 중복',INVALID_BAR:'비정상 일봉',NATIVE_REGULAR_PRICE_MISMATCH:'원본과 정규장 가격 불일치',INVALID_METRICS:'비정상 계산값',PREVIEW_UNAVAILABLE:'검증 실패'}[data.kis_chart_preview.reason]||'확인 필요'}`:''}${data.daily_integrity?.session_reconstructed?' · 최신 정규장 일봉 재구성 / 이전 봉 세션 미검증':''}${data.daily_integrity?.signal_hold?' · '+(data.daily_integrity.rejected_date||'최신')+' 분석용 봉 제외: '+(data.daily_integrity.reason||'검증 보류'):''}`,data.daily_integrity?.signal_hold?'error':undefined);
  }
  function changeTimeframe(period){
    if(!base||!periods.has(period))return;
