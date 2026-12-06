@@ -1,0 +1,21 @@
+name: NOVA early KIS pilot protocol
+on:
+  pull_request:
+    paths: ['nova_early_kis_daily.py','.github/workflows/early-kis-pilot-test.yml']
+  push:
+    branches: [main]
+    paths: ['nova_early_kis_daily.py','.github/workflows/early-kis-pilot-test.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: python nova_early_kis_daily.py
