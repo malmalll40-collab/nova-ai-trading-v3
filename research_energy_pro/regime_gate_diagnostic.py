@@ -33,7 +33,10 @@ def diagnostic_features(raw,idx,days):
     eligible=(g.cumcount()>=144)&np.isfinite(bb_cut)&np.isfinite(d.idx_ret20)&(atr/c).gt(0)&(atr/c).le(.1)&np.isfinite(d.turnover_log)
     d['ret5']=c/lag(c,5)-1;d['atr_pct']=atr/c;d['compression']=atr5/atr20
     d['range_ratio']=width/lag(width,10);d['cmf_value']=cmf
-    cols=['BAS_DD','ISU_CD','market','core','stock_gate','market_gate','turnover_log','atr_pct','compression','ret5','range_ratio','cmf_value','ret20']
+    d['ret1']=c/prev-1;d['relative20']=d.ret20-d.idx_ret20
+    d['close_position']=(c-d.Low)/(d.High-d.Low).where(d.High>d.Low)
+    d['breakout20']=c>d.p_high20;d['risk_gate']=masks.risk_gate
+    cols=['BAS_DD','ISU_CD','market','core','stock_gate','market_gate','turnover_log','atr_pct','compression','ret5','range_ratio','cmf_value','ret20','ret1','relative20','close_position','breakout20','risk_gate','rsi','vol_ratio']
     return d.loc[eligible,cols].rename(columns={'BAS_DD':'day','ISU_CD':'code'}).copy()
 
 def aggregate(a,opportunities):
@@ -81,6 +84,8 @@ def assess(raw,idx,days,base,panel,source_sha):
     mature=days[:-5]
     r=regimes(idx,days)
     q=compare(f[f.day.isin(mature)],panel[panel.day.isin(mature)],r[r.day.isin(mature)])
-    return dict(version='NOVA-REGIME-GATE-DIAGNOSTIC-V1',source_sha256=source_sha,
+    from research_energy_pro.regime_recovery import assess as recovery_assess
+    recovery=recovery_assess(f,panel,r,days)
+    return dict(version='NOVA-REGIME-GATE-DIAGNOSTIC-V1',source_sha256=source_sha,recovery=recovery,
         frozen_feature_parity=True,scope='two slots per market-day; not production global selector',
         regimes=q,retrospective_only=True,independent_future_verified=False,live_promotion_authorized=False,orders_enabled=False)
