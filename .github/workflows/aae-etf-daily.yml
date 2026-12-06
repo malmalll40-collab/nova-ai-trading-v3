@@ -9,7 +9,10 @@ on:
       - '.github/workflows/aae-etf-daily.yml'
       - 'server.py'
   schedule:
-    # One date-specific provider pilot; year and hour also checked below and in OIDC.
+    # Dec 7 KST 08:50, 11:35 and 20:10. Later slots can proceed only
+    # if no durable claim exists; never repeat a provider call after a claim.
+    - cron: '50 23 6 12 *'
+    - cron: '35 2 7 12 *'
     - cron: '10 11 7 12 *'
   workflow_dispatch:
 permissions:
@@ -45,7 +48,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$GITHUB_EVENT_NAME" = schedule ]; then
-            case "$(date -u +%Y%m%d%H)" in 2026120711|2026120712) ;; *) echo 'One-time pilot window expired'; exit 0 ;; esac
+            case "$(date -u +%Y%m%d%H)" in 2026120623|2026120700|2026120702|2026120703|2026120711|2026120712) ;; *) echo 'One-time pilot window expired'; exit 0 ;; esac
           fi
           endpoint='https://nova-ai-trading-v3-mobile.onrender.com/api/research/etf-daily/pilot-v1'
           ready=false

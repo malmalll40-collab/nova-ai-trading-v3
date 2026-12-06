@@ -21,11 +21,14 @@ def test_reject_bad_payloads():
 def test_no_stock_mutation_and_no_early_calls(monkeypatch):
     def forbidden(*a,**k):raise AssertionError('unexpected database or provider call')
     monkeypatch.setattr(e.stock,'tx',forbidden)
-    for at in ((5,20),(7,19),(7,22)):
+    for at in ((5,20),(7,7),(7,8),(7,22)):
         q=e.run('dsn','key','identity',datetime(2026,12,at[0],at[1],tzinfo=ZoneInfo('Asia/Seoul')),forbidden,request=forbidden)
         assert q['state']=='OUTSIDE_WINDOW' and q['provider_calls_attempted']==0
-    q=e.run('dsn','key','identity',datetime(2026,12,7,20,tzinfo=ZoneInfo('Asia/Seoul')),lambda:False,request=forbidden)
-    assert q['state']=='ADMISSION_DEFERRED' and q['provider_calls_attempted']==0
+    for hour,minute in ((8,45),(8,50),(11,35),(20,10)):
+        q=e.run('dsn','key','identity',datetime(2026,12,7,hour,minute,tzinfo=ZoneInfo('Asia/Seoul')),lambda:False,request=forbidden)
+        assert q['state']=='ADMISSION_DEFERRED' and q['provider_calls_attempted']==0
+    q=e.run('dsn','key','identity',datetime(2026,12,7,8,44,tzinfo=ZoneInfo('Asia/Seoul')),forbidden,request=forbidden)
+    assert q['state']=='OUTSIDE_WINDOW' and q['provider_calls_attempted']==0
     assert set(e.c.SERVICES)=={'stk_bydd_trd','ksq_bydd_trd','kospi_dd_trd','kosdaq_dd_trd'}
 def test_plan_and_auth():
     assert e.plan(['20261126','20261127'],{'20261126':1191})==['20261127']
@@ -34,6 +37,12 @@ def test_plan_and_auth():
     assert oidc.identity(claims)
     scheduled=dict(claims,event_name='schedule',iat=int(datetime(2026,12,7,20,10,tzinfo=ZoneInfo('Asia/Seoul')).timestamp()))
     assert oidc.identity(scheduled)
+    for hour,minute in ((8,50),(9,5),(11,35),(12,5)):
+        at=datetime(2026,12,7,hour,minute,tzinfo=ZoneInfo('Asia/Seoul'))
+        assert oidc.identity(dict(scheduled,iat=int(at.timestamp())))
+    for day,hour,minute in ((6,8,50),(7,7,59),(7,10,30),(8,8,50)):
+        at=datetime(2026,12,day,hour,minute,tzinfo=ZoneInfo('Asia/Seoul'))
+        assert not oidc.identity(dict(scheduled,iat=int(at.timestamp())))
     assert not oidc.identity(dict(scheduled,iat=scheduled['iat']+86400))
     assert not oidc.identity(dict(scheduled,iat=scheduled['iat']+7200))
     for changes in ({'event_name':'schedule'},{'ref':'refs/heads/other'},{'workflow_ref':'wrong'},{'aud':'wrong'}):
