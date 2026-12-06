@@ -2,7 +2,7 @@ from datetime import datetime
 import pandas as pd
 from market_sessions import KST
 from krx_calendar_verified import get_krx_calendar
-from nova_chart_preview import evaluate
+from nova_chart_preview import evaluate,diagnostic_fields
 NOW=datetime(2026,12,6,16,56,tzinfo=KST)
 
 def fixture():
@@ -20,6 +20,8 @@ def test_weekend_preview_native_series_no_trade_authority():
     assert q['state']=='PREVIEW_ONLY' and q['day']=='2026-12-04'
     assert q['metrics']==dict(return_1d_pct=10.,return_5d_pct=10.,return_20d_pct=10.,prior_20d_high_distance_pct=0.,native_volume_ratio_20d=2.)
     assert q['latest_native_volume_matches_regular'] is False and q['volume_scope_verified'] is False
+    assert diagnostic_fields(q)==('PREVIEW_ONLY','2026-12-04','NONE')
+    assert diagnostic_fields(dict(state='raw\nsecret',day='raw\nsecret',reason='raw\nsecret'))==('BLOCKED','UNKNOWN','UNKNOWN')
     assert not q['model_executed'] and not q['activation_authorized'] and q['extra_provider_calls']==0
 
 def test_preview_blocks_stale_missing_or_disputed_inputs():
@@ -31,3 +33,4 @@ def test_preview_blocks_stale_missing_or_disputed_inputs():
         q=evaluate(bars,meta,NOW);assert q['state']=='BLOCKED' and q['metrics'] is None
     today=datetime(2026,12,4,16,tzinfo=KST)
     assert evaluate(frame,integrity,today)['reason']=='SETTLEMENT_PENDING'
+    assert diagnostic_fields(evaluate(frame,integrity,today))==('BLOCKED','2026-12-04','SETTLEMENT_PENDING')
