@@ -2477,6 +2477,13 @@ def _ops_preflight_loop(stop):
     from ops_diagnostics import emit
     first=True
     while not stop.is_set():
+        if first:
+            # One read-only probe after the startup gate-install decision.
+            try:
+                from nova_early_kis_readiness import probe
+                emit('early_kis_readiness',probe(os.getenv('DATABASE_URL','').strip()))
+            except Exception:
+                emit('early_kis_readiness',{'state':'READINESS_UNAVAILABLE','execution_authorized':False,'provider_calls':0,'orders_enabled':False})
         try:
             now=datetime.now(KST)
             if first or now.hour>=20 or now.hour<=7:
