@@ -433,11 +433,15 @@ def connected_chart(page, url, sample):
         pps_requests.append((a,b))
         d=b.replace('-','')
         route.fulfill(json={'version':'NOVA-PPS-DAILY-CHART-V1','status':'AVAILABLE','symbol':symbol,'start':a,'end':b,'source_cutoff':'2026-12-29','covered_days':[d],'rows':[{'day':d,'lanes':['atr'],'score':4,'features':{'p20':.8,'p120':.55,'peer_rs':.8,'atr_pct':.03,'vr':1.2,'dist_atr':.5}}],'research_only':True,'price_verified':False,'orders_enabled':False})
+    minute_throttle={'value':False}
     def minutes(route):
         query = parse_qs(urlparse(route.request.url).query)
         p = query['mode'][0]
         assert query.get('history')==['true']
         period_requests.append(p)
+        if minute_throttle['value']:
+            route.fulfill(status=429,headers={'Retry-After':'60'},json={'detail':'fixture rate limited'})
+            return
         if p == '15분':
             route.fulfill(status=503,json={'detail':'local fixture unavailable'})
             return
@@ -499,6 +503,13 @@ def connected_chart(page, url, sample):
     page.locator('[data-terminal-period="1w"]').click()
     expect(page.locator('#candleStatus')).to_contain_text('신호 계산과 분리')
     assert {'5분','15분','1w','1mo','1d'}.issubset(period_requests)
+    minute_throttle['value']=True
+    page.locator('[data-terminal-period="5분"]').click()
+    expect(page.locator('#terminalNotice')).to_contain_text('HTTP 429')
+    before=list(period_requests)
+    page.locator('[data-terminal-period="15분"]').click()
+    expect(page.locator('#terminalNotice')).to_contain_text('초 후')
+    assert before==period_requests, 'Retry-After must suppress duplicate manual calls'
     assert len(decisions)==1, 'Display period controls must not run a new stock decision'
 
 def assert_dialog_fits(page, selector):

@@ -1081,8 +1081,10 @@
    void selectPeriod();
  }
  // Minute shortcuts load a read-only chart. The decision engine retains its selected mode.
+ let manualMinuteRetryAt=0;
  async function selectMinutePeriod(id){
    const period=timeframe,symbol=base.symbol;
+   if(base.is_demo===false&&base.mode!==period&&Date.now()<manualMinuteRetryAt){blank('분봉 요청 제한 · '+Math.ceil((manualMinuteRetryAt-Date.now())/1000)+'초 후 같은 주기를 다시 선택하세요.');return;}
    blank(period+'봉 조회 중…');
    const ctrl=new AbortController();request=ctrl;
    const timer=setTimeout(()=>ctrl.abort(),38000);
@@ -1096,6 +1098,12 @@
        if(demo)params.set('source','demo');else params.set('history','true');
        const response=await fetch((demo?'/api/analysis?':'/api/chart/analysis-live?')+params,
          {headers:getAuth(),credentials:'same-origin',cache:'no-store',signal:ctrl.signal});
+       if(response.status===429){
+         const retry=Number(response.headers?.get('Retry-After'));
+         const seconds=Number.isFinite(retry)&&retry>0?Math.max(1,Math.ceil(retry)):60;
+         if(!demo)manualMinuteRetryAt=Math.max(manualMinuteRetryAt,Date.now()+seconds*1000);
+         throw Error('분봉 요청 제한 (HTTP 429) · '+seconds+'초 후 같은 주기를 다시 선택하세요.');
+       }
        if(!response.ok)throw Error('시세 조회 실패 (HTTP '+response.status+')');
        const result=await response.json();
        if(result.symbol!==symbol||result.mode!==period)throw Error('종목 또는 주기 불일치');
