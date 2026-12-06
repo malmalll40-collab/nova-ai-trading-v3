@@ -108,9 +108,9 @@ class ResearchHistoryClient:
         except Exception:raise ResearchBlocked('ACCOUNT_QUOTA_UNVERIFIED') from None
         k=self._kis
         if not k.token:raise ResearchBlocked('TOKEN_UNAVAILABLE')
-        with self._telemetry.research_attempt(proof):
-            if recheck is not None and not recheck():
-                raise ResearchBlocked('EARLY_RAW_WINDOW_CLOSED')
+        admission=(self._telemetry.research_attempt(proof) if recheck is None else
+                   self._telemetry.research_attempt(proof,pre_dispatch=recheck))
+        with admission:
             try:
                 r=k.session.get(k.BASE+path,headers={'authorization':f'Bearer {k.token}',
                     'appkey':k.key,'appsecret':k.secret,'tr_id':tr_id,'custtype':'P',
