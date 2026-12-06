@@ -1,0 +1,111 @@
+"""Fixed six-session read-only audit of already archived official KRX index bundles.
+No KIS/other provider requests, no DB writes, no signal or membership inference.
+"""
+import gzip,hashlib,io,json,os,argparse
+from decimal import Decimal,InvalidOperation
+from collections import Counter
+DAYS=('20261126','20261127','20261130','20261201','20261202','20261203')
+SERVICES={'KOSPI':'kospi_dd_trd','KOSDAQ':'kosdaq_dd_trd'}
+ALL=set(SERVICES.values())|{'stk_bydd_trd','ksq_bydd_trd'}
+LIMIT=64*1024*1024
+
+def require(ok,reason):
+    if not ok:raise ValueError(reason)
+
+def digest(b):return hashlib.sha256(b).hexdigest()
+
+def canonical(p):return json.dumps(p,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()
+
+def audit(row):
+    day,packed,h,n,summary=row
+    require(day in DAYS and 0<len(packed)<=LIMIT and type(n) is int and n>0,'scope')
+    with gzip.GzipFile(fileobj=io.BytesIO(bytes(packed))) as f:raw=f.read(LIMIT+1)
+    require(0<len(raw)<=LIMIT and digest(raw)==h,'bundle hash')
+    p=json.loads(raw)
+    require(set(p)==ALL and summary.get('day')==day and summary.get('source')=='KRX_OFFICIAL' and summary.get('complete') is True,'identity')
+    hashes=summary.get('response_sha256')
+    require(isinstance(hashes,dict) and hashes=={s:digest(canonical(v)) for s,v in p.items()},'response hashes')
+    result={}
+    for market,service in SERVICES.items():
+        rows=p[service].get('OutBlock_1')
+        require(isinstance(rows,list) and 0<len(rows)<=1000,'index rows')
+        indexes={}
+        for r in rows:
+            require(isinstance(r,dict) and r.get('BAS_DD')==day,'date')
+            name=r.get('IDX_NM');group=r.get('IDX_CLSS','')
+            require(isinstance(name,str) and 0<len(name.strip())<=120 and isinstance(group,str) and len(group)<=120,'index identity')
+            identity=(group.strip(),name.strip())
+            require(identity not in indexes,'duplicate index')
+            try:close=Decimal(str(r['CLSPRC_IDX']).replace(',',''))
+            except (KeyError,InvalidOperation,ValueError):raise ValueError('close') from None
+            require(close.is_finite() and close>0 and close<=10**12,'close')
+            indexes[identity]=close
+        broad=[v for (_,name),v in indexes.items() if name in ({'코스피','KOSPI'} if market=='KOSPI' else {'코스닥','KOSDAQ'})]
+        require(len(broad)==1 and broad[0]==Decimal(str(summary['index_close'][market])),'broad index mismatch')
+        result[market]=indexes
+    return result
+
+def coverage(daily):
+    require(set(daily)<=set(DAYS),'scope')
+    out={}
+    for market in SERVICES:
+        counts=Counter(k for d in daily.values() for k in d[market])
+        full={k for k,v in counts.items() if v==len(DAYS)}
+        # Classification labels are provider metadata, not constituent verification.
+        groups=Counter(k[0] or 'UNCLASSIFIED' for k in full)
+        out[market]={'unique_index_identities':len(counts),'complete_six_session_identities':len(full),
+                     'complete_identity_count_by_provider_class':dict(sorted(groups.items())),
+                     'partial_index_identities':len(counts)-len(full)}
+    return {'state':'AUDIT_COMPLETE' if len(daily)==len(DAYS) else 'PARTIAL',
+            'verified_sessions':sorted(daily),'missing_days':[d for d in DAYS if d not in daily],
+            'markets':out,'index_identity_scope':'KRX_NAME_AND_CLASS_ONLY',
+            'membership_verified':False,'program_data_verified':False,
+            'twenty_session_history_verified':False,'independent_publication_verified':False,
+            'provider_calls':0,'storage_written':False,'orders_enabled':False,'live_promotion_authorized':False}
+
+def run(uri):
+    import psycopg,certifi
+    from nova_aae_max_cloud_smoke import parse
+    opts=parse(uri);opts['sslrootcert']=certifi.where()
+    daily={}
+    with psycopg.connect(**opts) as db,db.cursor() as cur:
+        cur.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
+        cur.execute("SET LOCAL statement_timeout='20s'")
+        cur.execute("SELECT current_database(),current_user,has_table_privilege(current_user,'nova_max_checkpoint_v1.stock_input','INSERT,UPDATE,DELETE,TRUNCATE')")
+        require(cur.fetchone()==('neondb','nova_max_research_reader',False),'identity')
+        for day in DAYS:
+            cur.execute('SELECT day,body,digest,stock_rows,summary FROM nova_max_checkpoint_v1.stock_input WHERE day=%s',(day,))
+            r=cur.fetchone()
+            if r:daily[day]=audit(r)
+    return coverage(daily)
+
+def self_test():
+    def fixture(day):
+        p={s:{'OutBlock_1':[]} for s in ALL}
+        for m,s in SERVICES.items():
+            p[s]['OutBlock_1']=[dict(BAS_DD=day,IDX_CLSS='대표지수',IDX_NM=m,CLSPRC_IDX='100'),dict(BAS_DD=day,IDX_CLSS='업종',IDX_NM='test',CLSPRC_IDX='101')]
+        raw=canonical(p)
+        return (day,gzip.compress(raw),digest(raw),2,dict(day=day,source='KRX_OFFICIAL',complete=True,index_close={m:100 for m in SERVICES},response_sha256={s:digest(canonical(v)) for s,v in p.items()}))
+    daily={d:audit(fixture(d)) for d in DAYS}
+    r=coverage(daily)
+    assert r['state']=='AUDIT_COMPLETE' and r['markets']['KOSPI']['complete_six_session_identities']==2
+    assert not r['membership_verified'] and not r['program_data_verified'] and r['provider_calls']==0
+    daily.pop(DAYS[-1]);assert coverage(daily)['markets']['KOSPI']['complete_six_session_identities']==0
+    a=list(fixture(DAYS[0]));a[2]='0'*64
+    try:audit(a)
+    except ValueError:pass
+    else:raise AssertionError('hash mismatch accepted')
+    a=list(fixture(DAYS[0]));a[4]['index_close']['KOSPI']=999
+    try:audit(a)
+    except ValueError:pass
+    else:raise AssertionError('broad mismatch accepted')
+    print('SECTOR_KRX_ARCHIVE_AUDIT_SYNTHETIC_OK')
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser();p.add_argument('--test',action='store_true');a=p.parse_args()
+    if a.test:self_test()
+    else:
+        try:print(json.dumps(run(os.environ.pop('NOVA_MAX_READONLY_DSN')),ensure_ascii=False,allow_nan=False))
+        except Exception as e:
+            print(json.dumps({'state':'AUDIT_FAILED','error_type':type(e).__name__,'provider_calls':0,'orders_enabled':False}))
+            raise SystemExit(1) from None

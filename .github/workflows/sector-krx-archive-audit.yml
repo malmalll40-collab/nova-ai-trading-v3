@@ -1,0 +1,44 @@
+name: NOVA sector existing KRX archive audit
+on:
+  pull_request:
+    paths: ['nova_sector_krx_archive_audit.py','.github/workflows/sector-krx-archive-audit.yml']
+  push:
+    branches: [main]
+    paths: ['nova_sector_krx_archive_audit.py','.github/workflows/sector-krx-archive-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nova-sector-krx-audit-${{ github.event_name == 'pull_request' && github.run_id || 'runtime' }}
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: python nova_sector_krx_archive_audit.py --test
+  audit:
+    needs: test
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    environment: nova-max-research
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: python -m pip install 'psycopg[binary]==3.3.9' 'certifi==2026.5.20'
+      - name: Audit already stored KRX index identities without provider calls
+        env:
+          NOVA_MAX_READONLY_DSN: ${{ secrets.NOVA_MAX_READONLY_DSN }}
+        run: python nova_sector_krx_archive_audit.py
