@@ -34,3 +34,19 @@ def test_preview_blocks_stale_missing_or_disputed_inputs():
     today=datetime(2026,12,4,16,tzinfo=KST)
     assert evaluate(frame,integrity,today)['reason']=='SETTLEMENT_PENDING'
     assert diagnostic_fields(evaluate(frame,integrity,today))==('BLOCKED','2026-12-04','SETTLEMENT_PENDING')
+
+def test_mismatch_diagnostics_do_not_authorize_model(caplog):
+    import logging
+    frame,integrity=fixture()
+    integrity=dict(integrity,session_reconstructed=True,
+                   independent_reference_ohlc=dict(integrity['independent_reference_ohlc'],High=121,Close=109))
+    with caplog.at_level(logging.INFO,logger='uvicorn.error'):
+        q=evaluate(frame,integrity,NOW)
+    assert q['state']=='BLOCKED' and q['metrics'] is None
+    assert q['reason']=='NATIVE_REGULAR_PRICE_MISMATCH'
+    assert q['price_mismatch_fields']==['High','Close']
+    assert q['regular_session_reconstructed'] is True
+    assert 'fields=High,Close regular_reconstructed=True' in caplog.text
+    assert not q['model_executed'] and not q['activation_authorized'] and not q['orders_enabled']
+    assert q['extra_provider_calls']==0
+    assert diagnostic_fields(q)==('BLOCKED','2026-12-04','NATIVE_REGULAR_PRICE_MISMATCH')

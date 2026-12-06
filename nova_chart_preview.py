@@ -39,8 +39,18 @@ def evaluate(raw,integrity,now):
                 return dict(out,reason='INVALID_BAR')
             values.append((o,h,l,c,v))
         o,h,l,c,v=values[-1]
-        if any(float(ref[k])!=x for k,x in zip(cols[:4],(o,h,l,c))):
-            return dict(out,reason='NATIVE_REGULAR_PRICE_MISMATCH')
+        mismatches=[k for k,x in zip(cols[:4],(o,h,l,c)) if float(ref[k])!=x]
+        if mismatches:
+            # The native series may have a different session or adjustment basis.
+            # Report only bounded field names, never symbol or OHLC values.
+            import logging
+            reconstructed=integrity.get('session_reconstructed') is True
+            logging.getLogger('uvicorn.error').info(
+                'NOVA_KIS_PREVIEW_MISMATCH fields=%s regular_reconstructed=%s',
+                ','.join(mismatches),reconstructed)
+            return dict(out,reason='NATIVE_REGULAR_PRICE_MISMATCH',
+                        price_mismatch_fields=mismatches,
+                        regular_session_reconstructed=reconstructed)
         prior_high=max(x[1] for x in values[:-1]);avg_vol=sum(x[4] for x in values[:-1])/20
         metrics=dict(return_1d_pct=round(100*(c/values[-2][3]-1),4),
                      return_5d_pct=round(100*(c/values[-6][3]-1),4),
