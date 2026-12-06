@@ -48,8 +48,8 @@
   function freshnessText(f,archive){
     if(!f)return '';
     const labels={CURRENT:'최신 완료 거래일 일치',STALE:'최신 자료 대기 · 이전 기준일 참고',WAIT_PUBLICATION:'공급원 최신 자료 공개 대기 · 신규 매수 보류',CALENDAR_UNKNOWN:'거래일 달력 미확인 · 신호 보류',DATE_INVALID:'기준일 오류 · 신호 보류',NO_RESULT:'추천 기준일 미확인'};
-    let msg='추천: '+(labels[f.state]||'미확인')+' · 사용 '+dateLabel(f.basis_day)+' / 최신 완료 '+dateLabel(f.latest_completed_day)+' / 공급원 예정 '+dateLabel(f.provider_expected_day);
-    if(archive)msg+=' · 연구 DB '+dateLabel(archive.latest_day)+(archive.refresh_pending?' / 확인 중':Number.isInteger(archive.missing_days)?' / 누락 '+archive.missing_days+'거래일':' / 확인 불가')+' (추천과 별도)';
+    let msg='추천: '+(labels[f.state]||'미확인')+' · 실제 추천 사용일 '+dateLabel(f.basis_day)+' / 최신 완료 거래일 '+dateLabel(f.latest_completed_day)+' / 공급원 예상일 '+dateLabel(f.provider_expected_day);
+    if(archive)msg+=' · KRX 연구 DB 실제 저장일 '+dateLabel(archive.latest_day)+(archive.refresh_pending?' / 확인 중':Number.isInteger(archive.missing_days)?' / 누락 '+archive.missing_days+'거래일':' / 확인 불가')+' (추천과 별도)';
     return msg;
   }
   function renderHistorical(target,res){
