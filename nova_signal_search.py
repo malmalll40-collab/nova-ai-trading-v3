@@ -110,11 +110,22 @@ def attach_names(cur,result,cutoff):
 def search(dsn,keys,mode,market,day,lookback):
     with tx(dsn) as cur:
         cur.execute("SET LOCAL statement_timeout='5s'")
-        days=calendar(cur,datetime.now(KST))
+        now=datetime.now(KST)
+        days=calendar(cur,now)
         if not days:raise ValueError("calendar")
+        # Keep exchange completion, publication eligibility and stored projection separate.
+        _,deferred=analysis_publication(now)
+        dates=dict(latest_completed=max([days[-1],*deferred]),latest_projection_day=None)
+        try:
+            with cur.connection.transaction():
+                cur.execute(f"SELECT max(day) FROM {TABLE} WHERE day<=%s",(date.fromisoformat(days[-1]),))
+                saved=cur.fetchone()[0]
+                if saved:dates["latest_projection_day"]=saved.strftime("%Y%m%d")
+        except Exception:
+            pass
         end=day or days[-1]
         if end not in days or days.index(end)+1<lookback:
-            return dict(version=VERSION,status="DATE_UNAVAILABLE",day=end,latest_published=days[-1],days=[],rows=[],missing=[],verified_days=[],signals=list(keys),mode=mode,market=market,research_only=True,orders_enabled=False,inventory_verified=False)
+            return dict(version=VERSION,status="DATE_UNAVAILABLE",day=end,latest_published=days[-1],days=[],rows=[],missing=[],verified_days=[],signals=list(keys),mode=mode,market=market,research_only=True,orders_enabled=False,inventory_verified=False,**dates)
         window=days[days.index(end)+1-lookback:days.index(end)+1]
         covered=set();events={}
         old=[d for d in window if d<=CUTOFF]
@@ -146,7 +157,7 @@ def search(dsn,keys,mode,market,day,lookback):
             covered.update(pc)
             for key,hits in pe.items():events.setdefault(key,set()).update(hits)
         result=dict(version=VERSION,day=end,latest_published=days[-1],days=window,signals=list(keys),mode=mode,market=market,
-            research_only=True,orders_enabled=False,inventory_verified=False,**combine(window,keys,mode,market,covered,events))
+            research_only=True,orders_enabled=False,inventory_verified=False,**dates,**combine(window,keys,mode,market,covered,events))
         annotate(result['rows'],pp)
         from nova_pps_return_order import order_rows
         result['return_order']=order_rows(result['rows'],pp)

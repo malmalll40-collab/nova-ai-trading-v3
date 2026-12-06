@@ -27,12 +27,21 @@
      if(!/^\d{8}$/.test(p.latest_published))throw Error('latest date');
      const iso=p.latest_published.replace(/^(\d{4})(\d{2})(\d{2})$/,'$1-$2-$3');
      $('signalSearchDay').max=iso;
-     $('signalSearchLatestInfo').textContent='최신 공개 대상 거래일: '+iso+' · 실제 검증 여부는 결과에서 확인';
+     const fmt=v=>typeof v==='string'&&/^\d{8}$/.test(v)?v.slice(0,4)+'-'+v.slice(4,6)+'-'+v.slice(6):'미확인';
+     const completed=fmt(p.latest_completed);
+     const stored=fmt(p.latest_projection_day);
+     $('signalSearchLatestInfo').textContent='최신 완료 거래일 '+completed+' / 연구 공개 허용일 '+iso+' / ATR·ENERGY·PRO 저장 최신일 '+stored+' · 전체시장 추천 기준일과 별도';
+     if(typeof p.latest_completed==='string'&&p.latest_completed>p.latest_published){
+       box.append(node('p','최신 완료 거래일 '+completed+'은 다음 거래일 오전 8시 이후 연구자료 공개 허용 대상입니다. 실제 수집·신호 생성 및 검증 후 검색할 수 있습니다.','note'));
+     }
      if(p.status==='DATE_UNAVAILABLE'){
        $('signalSearchStatus').textContent='선택 기준일 또는 조회 기간을 사용할 수 없습니다. 최신 기준일 '+iso+' 또는 더 짧은 기간을 선택하세요.';
        return;
      }
-     box.append(node('p','기준일 '+p.day+' · 최신 공개 대상 '+p.latest_published+' · '+p.days.length+'거래일 · 연구 전용','note'));
+     box.append(node('p','검색 요청 기준일 '+fmt(p.day)+' · '+p.days.length+'거래일 · 연구 전용','note'));
+     const verified=Array.isArray(p.verified_days)?p.verified_days.filter(d=>/^\d{8}$/.test(d)):[];
+     const usable=Array.isArray(p.usable_days)?p.usable_days.filter(d=>/^\d{8}$/.test(d)):[];
+     box.append(node('p','선택 신호 전체 검증 최신일 '+(verified.length?fmt(verified[verified.length-1]):'없음')+' / 검색 가능 최신일 '+(usable.length?fmt(usable[usable.length-1]):'없음')+' (요청 기간 내)','note'));
      if(p.status==='INCOMPLETE'||p.status==='PARTIAL'){
        $('signalSearchStatus').textContent='선택 신호의 검증 자료 부족 · 0건으로 해석하지 마세요.';
        box.append(node('p','미확인: '+p.missing.map(x=>x.day+' '+(labels[x.signal]||x.signal)).join(' · '),'note'));
