@@ -70,3 +70,50 @@ def test_history_api_provisional_separate_from_verified_guard(monkeypatch,hour,e
     assert j['daily_integrity']['latest_date']=='2026-11-24'
     assert j['chart']['close'][-1]==(190000 if expected else REG['Close'])
     server.CACHE.clear();server.RATE.clear()
+
+
+def unavailable_report(day='2026-11-25'):
+    return dict(state='UNVERIFIED',verified=False,signal_hold=True,latest_date=day,rejected_date=day,independent_reference_ohlc=None,errors=['KIS_REGULAR_COVERAGE_INCOMPLETE'],minute_coverage={'reason':'COVERAGE_MISSING'})
+
+
+def test_completed_unverified_native_bar_is_display_only_on_following_day():
+    prior,raw=frames();before=raw.copy()
+    out,meta=display.display_daily(raw,prior,datetime(2026,11,26,2,tzinfo=KST),integrity=unavailable_report())
+    assert meta['status']=='UNVERIFIED_COMPLETED' and meta['analysis_excluded'] and not meta['regular_volume_verified']
+    assert out.index[-1]==raw.index[-1] and out.iloc[-1].Close==190000
+    pd.testing.assert_frame_equal(raw,before);pd.testing.assert_frame_equal(out.iloc[:-1],prior,check_freq=False)
+
+
+def test_completed_preview_refuses_conflicts_invalid_bars_wrong_date_and_gap():
+    prior,raw=frames();now=datetime(2026,11,26,2,tzinfo=KST)
+    for bad in [dict(unavailable_report(),state='PRICE_CONFLICT'),dict(unavailable_report(),minute_coverage={'reason':'CONFLICTING_DUPLICATE'}),unavailable_report('2026-11-24'),dict(unavailable_report(),errors=[])]:
+        out,meta=display.display_daily(raw,prior,now,integrity=bad)
+        assert meta['status']=='NOT_AVAILABLE'
+        pd.testing.assert_frame_equal(out,prior)
+    bad_raw=raw.copy();bad_raw.loc[bad_raw.index[-1],'Volume']=0
+    assert display.display_daily(bad_raw,prior,now,integrity=unavailable_report())[1]['status']=='NOT_AVAILABLE'
+    assert display.display_daily(raw,prior,datetime(2026,11,27,2,tzinfo=KST),integrity=unavailable_report())[1]['status']=='NOT_AVAILABLE'
+
+
+def test_history_api_exposes_unverified_bar_without_releasing_analysis_guard(monkeypatch):
+    prior,raw=frames()
+    class Clock(datetime):
+        @classmethod
+        def now(cls,tz=None):return datetime(2026,11,26,2,tzinfo=KST)
+    monkeypatch.setattr(server,'datetime',Clock)
+    monkeypatch.setattr(server,'fetch_kis_native_period',lambda *_:raw)
+    monkeypatch.setattr(guard,'verify_latest_kis_daily',lambda *a,**kw:(prior,unavailable_report()))
+    monkeypatch.setenv('KIS_APP_KEY','test');monkeypatch.setenv('KIS_APP_SECRET','test');monkeypatch.delenv('NOVA_ACCESS_TOKEN',raising=False)
+    monkeypatch.setattr('data_sources.KIS',lambda *a:object())
+    monkeypatch.setattr(server,'_payload',lambda *a,**kw:pytest.fail('analysis engine touched'))
+    server.CACHE.clear();server.RATE.clear()
+    try:
+        r=TestClient(server.app).get('/api/chart/history?symbol=000660.KS&timeframe=1d')
+        assert r.status_code==200,r.text
+        j=r.json()
+        assert j['display_current_daily']['status']=='UNVERIFIED_COMPLETED'
+        assert j['last_completed_daily']=='2026-11-24' and j['chart']['dates'][-1]=='2026-11-25'
+        assert j['chart']['partial'][-1] is True and j['chart']['display_only'][-1] is True
+        assert j['daily_integrity']['signal_hold'] is True and j['kis_chart_preview']['state']=='BLOCKED'
+    finally:
+        server.CACHE.clear();server.RATE.clear()

@@ -65,12 +65,13 @@
     const label = ({'1d':'일봉','1w':'주봉','1mo':'월봉','1y':'연봉'})[tf] || tf;
     const name = demo ? '가상 종목' : window.NOVAConnect?.stockName?.(symbol) || symbol.slice(0,6);
     const exchange = symbol.endsWith('.KQ') ? 'KOSDAQ' : 'KOSPI';
-    const source = demo ? '예시 데이터' : archive ? '과거 일봉' : x.partial?.[index] ? '미완성 봉' : data.is_stale ? '지연 데이터' : data.source==='kis' ? 'KIS · 종가' : '차트 종가';
+    const unverified = data.display_current_daily?.status==='UNVERIFIED_COMPLETED' && stamp===data.display_current_daily.date && x.display_only?.[index]===true;
+    const source = demo ? '예시 데이터' : archive ? '과거 일봉' : unverified ? '미검증 일봉' : x.partial?.[index] ? '미완성 봉' : data.is_stale ? '지연 데이터' : data.source==='kis' ? 'KIS · 종가' : '차트 종가';
     const star=byId('terminalWatch');
     if(star) star.hidden=demo || window.NOVAConnect?.analyzedSymbol?.()!==symbol;
     text('terminalName', name);
     text('terminalSource', source);
-    text('terminalTicker', (demo ? 'DEMO' : symbol.slice(0,6)+' · '+exchange)+' · '+stamp+' · '+label);
+    text('terminalTicker', (demo ? 'DEMO' : symbol.slice(0,6)+' · '+exchange)+' · '+stamp+' · '+label+(unverified?' · 차트 전용':''));
     text('terminalPrice', money.format(x.close[index])+'원');
     const prev = x.close[index-1];
     let change = '';

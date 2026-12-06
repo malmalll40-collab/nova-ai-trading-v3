@@ -994,14 +994,21 @@ def long_chart(request: Request, symbol: str = '005930.KS', source: str = 'kis',
                     logging.getLogger('uvicorn.error').info(
                         'NOVA_KIS_PREVIEW state=%s day=%s reason=%s',*diagnostic_fields(preview))
                     completed_date=(pd.Timestamp(completed.index[-1]).date().isoformat() if not completed.empty else None)
-                    bars,provisional=display_daily(bars,completed,moment,schedule=schedule)
+                    bars,provisional=display_daily(bars,completed,moment,schedule=schedule,integrity=integrity)
+                    if integrity.get('signal_hold'):
+                        from kis_minute_coverage import CODES, STOPS
+                        detail=integrity.get('minute_coverage') or {}
+                        reason=detail.get('reason');stop=detail.get('stop');missing=detail.get('missing_count')
+                        logging.getLogger('uvicorn.error').info('NOVA_KIS_DAILY_HOLD coverage=%s stop=%s missing=%s display=%s',reason if reason in CODES else 'UNKNOWN',stop if stop in STOPS else 'UNKNOWN',missing if type(missing) is int and 0<=missing<=500 else 'UNKNOWN',provisional.get('status'))
                 result = chart_data(bars, timeframe, symbol, source, now=moment)
                 if provisional is not None:
                     result['display_current_daily']=provisional
                     result['last_completed_daily']=completed_date
-                    if provisional['status']=='PROVISIONAL':
+                    if provisional['status'] in ('PROVISIONAL','UNVERIFIED_COMPLETED'):
                         result['chart']['partial'][-1]=True
                         result['partial_last']=True
+                    if provisional['status']=='UNVERIFIED_COMPLETED':
+                        result['chart']['display_only']=[False]*(len(result['chart']['dates'])-1)+[True]
                 if integrity is not None:
                     result['daily_integrity']=integrity
                 if preview is not None:
@@ -1015,6 +1022,8 @@ def long_chart(request: Request, symbol: str = '005930.KS', source: str = 'kis',
                 result['note'] = ('최신 일봉: KIS 정규장 분봉 재구성 · 이전 봉 세션 미검증. ' if integrity and integrity.get('session_reconstructed') else '') + 'KIS REST 기간별 OHLCV(15분 이내 캐시 가능). 장중 현재 봉은 별도 20초 조회로 갱신합니다. 분석·매매신호에는 미반영됩니다.' + (' · 분석용 최신 일봉 검증 보류: '+str(integrity.get('reason')) if integrity and integrity.get('signal_hold') else '')
                 if provisional and provisional['status']=='PROVISIONAL':
                     result['note'] += ' · 당일 KIS 원본 봉은 차트 전용 미확정 OHLCV이며 정규장 확정 종가가 아닙니다.'
+                if provisional and provisional['status']=='UNVERIFIED_COMPLETED':
+                    result['note'] += ' · 최신 거래일 KIS 원본 일봉은 미검증 차트 전용(분석·신호 제외)입니다.'
                 result['chart_processed_at']=datetime.now(KST).isoformat(timespec='seconds')
                 return result
             # Cache the display payload briefly, not a trading decision. Partition
