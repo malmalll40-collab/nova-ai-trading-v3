@@ -107,6 +107,15 @@ def attach_names(cur,result,cutoff):
         pass
     return result
 
+def lookup_window(published,completed,day,lookback):
+    """Allow the latest completed day to be requested, not to be certified."""
+    days=list(published)
+    if completed and completed>days[-1]:
+        days.append(completed)
+    end=day or days[-1]
+    if end not in days or days.index(end)+1<lookback:return end,[]
+    return end,days[days.index(end)+1-lookback:days.index(end)+1]
+
 def search(dsn,keys,mode,market,day,lookback):
     with tx(dsn) as cur:
         cur.execute("SET LOCAL statement_timeout='5s'")
@@ -123,12 +132,13 @@ def search(dsn,keys,mode,market,day,lookback):
                 if saved:dates["latest_projection_day"]=saved.strftime("%Y%m%d")
         except Exception:
             pass
-        end=day or days[-1]
-        if end not in days or days.index(end)+1<lookback:
+        end,window=lookup_window(days,dates['latest_completed'],day,lookback)
+        if not window:
             return dict(version=VERSION,status="DATE_UNAVAILABLE",day=end,latest_published=days[-1],days=[],rows=[],missing=[],verified_days=[],signals=list(keys),mode=mode,market=market,research_only=True,orders_enabled=False,inventory_verified=False,**dates)
-        window=days[days.index(end)+1-lookback:days.index(end)+1]
+        # Never read a projection for a date whose publication gate has not opened.
+        eligible_window=[d for d in window if d in days]
         covered=set();events={}
-        old=[d for d in window if d<=CUTOFF]
+        old=[d for d in eligible_window if d<=CUTOFF]
         if old and any(k in LEGACY_LANES for k in keys):
             lanes=historical(cur)
             for k in keys:
@@ -137,7 +147,7 @@ def search(dsn,keys,mode,market,day,lookback):
                     if k!="ai" or AI_START<=d<=AI_END:covered.add((d,k))
                 for d,s in lanes[k]:
                     if d in old:events.setdefault((d,s),set()).add(k)
-        fresh=[d for d in window if d>CUTOFF]
+        fresh=[d for d in eligible_window if d>CUTOFF]
         if fresh and any(k in LEGACY_LANES for k in keys):
             try:
                 with cur.connection.transaction():
@@ -151,13 +161,15 @@ def search(dsn,keys,mode,market,day,lookback):
                 pass
         from nova_pps_display import load_days, search_events
         from nova_pps_grade import annotate
-        pp=load_days(cur,window)
+        pp=load_days(cur,eligible_window)
         if any(k in PPS_LANES for k in keys):
             pc,pe=search_events(pp,PPS_LANES)
             covered.update(pc)
             for key,hits in pe.items():events.setdefault(key,set()).update(hits)
         result=dict(version=VERSION,day=end,latest_published=days[-1],days=window,signals=list(keys),mode=mode,market=market,
             research_only=True,orders_enabled=False,inventory_verified=False,**dates,**combine(window,keys,mode,market,covered,events))
+        result['publication_pending_days']=[d for d in window if d not in days]
+        result['latest_price_preview_available_to_request']=bool(end==dates['latest_completed'] and any(x['day']==end for x in result['missing']))
         annotate(result['rows'],pp)
         from nova_pps_return_order import order_rows
         result['return_order']=order_rows(result['rows'],pp)

@@ -26,13 +26,13 @@
      const box=$('signalSearchResults');
      if(!/^\d{8}$/.test(p.latest_published))throw Error('latest date');
      const iso=p.latest_published.replace(/^(\d{4})(\d{2})(\d{2})$/,'$1-$2-$3');
-     $('signalSearchDay').max=iso;
      const fmt=v=>typeof v==='string'&&/^\d{8}$/.test(v)?v.slice(0,4)+'-'+v.slice(4,6)+'-'+v.slice(6):'미확인';
      const completed=fmt(p.latest_completed);
+     $('signalSearchDay').max=completed==='미확인'?iso:completed;
      const stored=fmt(p.latest_projection_day);
      $('signalSearchLatestInfo').textContent='최신 완료 거래일 '+completed+' / 연구 공개 허용일 '+iso+' / ATR·ENERGY·PRO 저장 최신일 '+stored+' · 전체시장 추천 기준일과 별도';
      if(typeof p.latest_completed==='string'&&p.latest_completed>p.latest_published){
-       box.append(node('p','최신 완료 거래일 '+completed+'은 다음 거래일 오전 8시 이후 연구자료 공개 허용 대상입니다. 실제 수집·신호 생성 및 검증 후 검색할 수 있습니다.','note'));
+       box.append(node('p','최신 완료 거래일 '+completed+'은 다음 거래일 오전 8시 이후 KRX 연구 공개 허용 대상입니다. 날짜 조회는 가능하지만 확정 신호는 수집·검증 전까지 미확인입니다.','note'));
      }
      if(p.status==='DATE_UNAVAILABLE'){
        $('signalSearchStatus').textContent='선택 기준일 또는 조회 기간을 사용할 수 없습니다. 최신 기준일 '+iso+' 또는 더 짧은 기간을 선택하세요.';
@@ -42,6 +42,10 @@
      const verified=Array.isArray(p.verified_days)?p.verified_days.filter(d=>/^\d{8}$/.test(d)):[];
      const usable=Array.isArray(p.usable_days)?p.usable_days.filter(d=>/^\d{8}$/.test(d)):[];
      box.append(node('p','선택 신호 전체 검증 최신일 '+(verified.length?fmt(verified[verified.length-1]):'없음')+' / 검색 가능 최신일 '+(usable.length?fmt(usable[usable.length-1]):'없음')+' (요청 기간 내)','note'));
+     if(p.latest_price_preview_available_to_request===true&&p.day===p.latest_completed){
+       await appendPricePreview(box,p,headers,controller.signal,rev);
+       if(rev!==revision)return;
+     }
      if(p.status==='INCOMPLETE'||p.status==='PARTIAL'){
        $('signalSearchStatus').textContent='선택 신호의 검증 자료 부족 · 0건으로 해석하지 마세요.';
        box.append(node('p','미확인: '+p.missing.map(x=>x.day+' '+(labels[x.signal]||x.signal)).join(' · '),'note'));
@@ -90,9 +94,34 @@
    }catch(e){if(rev===revision){$('signalSearchResults').replaceChildren();$('signalSearchStatus').textContent=e.name==='AbortError'?'검색 시간 초과 · 재시도 가능':'검색 결과 검증 실패';}}
    finally{clearTimeout(timer);if(rev===revision){active=null;$('signalSearchRun').disabled=!selected().length;$('signalSearchCancel').disabled=true;}}
  }
+ async function appendPricePreview(box,p,headers,signal,rev){
+   const section=node('section','','recommend-card');
+   section.append(node('h3','최신일 KIS 가격 연구 · 선택 신호와 별도'),node('p','ATR·ENERGY·PRO·AI·PPS 발생 여부를 계산한 결과가 아닙니다. 거래량 미사용 · 매수 및 순위 제외.','note'));
+   box.append(section);
+   try{
+     const r=await fetch('/api/research/hybrid-preview',{headers,credentials:'same-origin',cache:'no-store',signal});
+     if(rev!==revision)return;
+     if(!r.ok)throw Error('unavailable');
+     const q=await r.json();
+     const day=p.day.slice(0,4)+'-'+p.day.slice(4,6)+'-'+p.day.slice(6);
+     if(q.version!=='NOVA-HYBRID-ARCHIVE-PREVIEW-V1'||q.day!==day||q.marketwide!==false||q.selection_authorized!==false||q.orders_enabled!==false||q.db_write!==false||q.provider_calls!==0||!Array.isArray(q.rows)||q.rows.length>60||!Number.isInteger(q.observed_symbols))throw Error('invalid');
+     const rows=q.rows.filter(x=>x.status==='PRICE_PREVIEW_ONLY'&&(p.market==='all'||(p.market==='kospi'&&x.symbol.endsWith('.KS'))||(p.market==='kosdaq'&&x.symbol.endsWith('.KQ'))));
+     for(const x of rows){
+       if(!/^[0-9]{6}[.]K[SQ]$/.test(x.symbol)||x.day!==day||x.research_only!==true||x.selection_authorized!==false||x.model_executed!==false||x.orders_enabled!==false||x.krx_latest_confirmed!==false||x.volume_used!==false||!x.metrics||!['return_1d_pct','return_5d_pct','prior_5d_high_distance_pct'].every(k=>Number.isFinite(x.metrics[k])))throw Error('row');
+     }
+     section.append(node('p','저장 관측 '+q.observed_symbols+'종목 · 선택 시장 가격 연구 '+rows.length+'종목 · 전체시장 검색 아님','note'));
+     for(const x of rows){
+       const m=x.metrics,card=node('article','','recommend-card');
+       const pct=v=>(v>0?'+':'')+v.toFixed(2)+'%';
+       card.append(node('strong',x.symbol,'recommend-name'),node('p','1일 '+pct(m.return_1d_pct)+' · 5일 '+pct(m.return_5d_pct)+' · 직전 5일 고점 대비 '+pct(m.prior_5d_high_distance_pct),'recommend-meta'));
+       section.append(card);
+     }
+     if(!rows.length)section.append(node('p','이용 가능한 저장 가격자료 없음 · 선택 신호 0건을 의미하지 않습니다.','note'));
+   }catch(e){if(rev===revision)section.append(node('p','조기 가격자료 조회 불가 · 확정 신호 결과와 별도','note'));}
+ }
  function init(){
    if(!$('signalSearchRun'))return;
-   $('signalSearchLatest').onclick=()=>{$('signalSearchDay').value='';reset('최신 공개 대상 거래일로 검색합니다.');void run();};
+   $('signalSearchLatest').onclick=()=>{$('signalSearchDay').value='';reset('최신 완료 거래일로 검색합니다.');void run();};
    $('signalSearchRun').onclick=run;$('signalSearchCancel').onclick=()=>reset('검색 취소');
    $('signalSearchAll').onclick=()=>{const inputs=[...$('signalSearchKinds').querySelectorAll('input')];const next=!inputs.every(x=>x.checked);inputs.forEach(x=>x.checked=next);reset();};
    for(const id of ['signalSearchMarket','signalSearchKinds','signalSearchMode','signalSearchDay','signalSearchLookback'])$(id).addEventListener('change',()=>reset());
