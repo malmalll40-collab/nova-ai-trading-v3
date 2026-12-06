@@ -1,0 +1,45 @@
+name: NOVA MAX stock append diagnostic
+on:
+  pull_request:
+    paths: ['nova_aae_max_stock_append.py','.github/workflows/aae-max-stock-append.yml']
+  push:
+    branches: [main]
+    paths: ['nova_aae_max_stock_append.py','.github/workflows/aae-max-stock-append.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nova-max-stock-append-${{ github.event_name == 'pull_request' && github.run_id || 'runtime' }}
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: python -m pip install 'numpy==2.3.5' 'pandas==2.2.3'
+      - run: python nova_aae_max_stock_append.py --test
+  stock-append:
+    needs: test
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    environment: nova-max-research
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: python -m pip install 'numpy==2.3.5' 'pandas==2.2.3' 'psycopg[binary]==3.3.9' 'certifi==2026.5.20'
+      - name: Replay fixed six verified stock sessions (aggregate output only)
+        env:
+          NOVA_MAX_READONLY_DSN: ${{ secrets.NOVA_MAX_READONLY_DSN }}
+        run: python nova_aae_max_stock_append.py --cloud
