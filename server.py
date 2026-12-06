@@ -947,6 +947,7 @@ def long_chart(request: Request, symbol: str = '005930.KS', source: str = 'kis',
                                       lambda: {'bars': fetch_kis_native_period(symbol, timeframe)}, ttl=900)
                 bars = cached_bars['bars']
                 integrity = None
+                preview = None
                 provisional = None
                 completed_date = None
                 if timeframe == '1d':
@@ -965,6 +966,8 @@ def long_chart(request: Request, symbol: str = '005930.KS', source: str = 'kis',
                         api=KIS(key,secret)
                     completed,integrity=verify_latest_kis_daily(
                         bars,api=api,code=symbol[:6],symbol=symbol,now=moment)
+                    from nova_chart_preview import evaluate as chart_preview
+                    preview=chart_preview(bars,integrity,moment)
                     completed_date=(pd.Timestamp(completed.index[-1]).date().isoformat() if not completed.empty else None)
                     bars,provisional=display_daily(bars,completed,moment,schedule=schedule)
                 result = chart_data(bars, timeframe, symbol, source, now=moment)
@@ -976,6 +979,8 @@ def long_chart(request: Request, symbol: str = '005930.KS', source: str = 'kis',
                         result['partial_last']=True
                 if integrity is not None:
                     result['daily_integrity']=integrity
+                if preview is not None:
+                    result['kis_chart_preview']=preview
                 result['provider'] = 'KIS 기간별 시세(KRX) · 이전 봉 세션 미검증'
                 if integrity and integrity.get('session_reconstructed'):
                     result['provider'] += ' · 최신 정규장 분봉 재구성'
