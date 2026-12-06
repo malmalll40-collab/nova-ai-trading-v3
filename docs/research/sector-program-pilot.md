@@ -1,0 +1,20 @@
+# NOVA sector and program research pilot V1
+
+Research-only. Not activated in the web server, recommendations, signal search, storage or scheduled jobs.
+
+## Source contracts
+- KIS official examples: `examples_llm/domestic_stock/inquire_daily_indexchartprice/` (FHKUP03500100; U, sector code, date range, D; output1 identity and output2 OHLC).
+- KIS official examples: `examples_llm/domestic_stock/program_trade_by_stock_daily/` (FHPPG04650201; J, six-digit code, date; output daily gross buy/sell and net share quantity).
+- https://github.com/koreainvestment/open-trading-api
+- No Naver Finance scraping. Index codes must be checked against the official master. Current stock-sector membership is not proof of historical membership.
+
+## Scope
+One explicitly requested symbol and reviewed sector; two index requests (sector and broad market) and one program request. No continuation/pagination, no automatic retry beyond existing KIS client. Strict 21 index sessions and 5 program sessions. Exact date/market/identity validation and share accounting. Missing data remains unavailable. No currency amount or whole-market volume ratio until units and session scope are confirmed. KRX next-session publication eligibility is a conservative pilot restriction, not proof of KIS availability.
+
+Run locally only when existing KIS credentials are securely configured:
+`python -m nova_sector_program_pilot --symbol <code.KS> --market KOSPI --sector-code <reviewed-code> --asof YYYY-MM-DD --execute`
+
+## Next steps
+1. Verify actual API entitlements, response identity, units and coverage on a bounded sample. Do not print credentials or raw provider errors.
+2. Independently review sector master and historical membership; store observations with actual availability timestamps, immutable hashes and verified date/market identities. No bulk collection yet.
+3. Freeze baseline, sector-only, program-only and combined alternatives before observing future results. Compare next-open 5-session net returns, adverse movement, coverage and equal-slot opportunity cost, with time-ordered holdout and block intervals; never tune repeatedly on the same holdout. Existing signals remain unchanged until independent prospective verification. No score or expected accuracy claimed.
