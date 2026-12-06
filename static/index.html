@@ -585,7 +585,7 @@
           <button type="button" id="recommendDiagnose" class="recommend-diag-button">KRX 운영 API 연결 진단 (인증키 비공개)</button>
           <div id="recommendDiagnosis" class="recommend-diagnosis" role="status" aria-live="polite" hidden></div></details>
           </section></div>
-<section id="v6FullResults" class="v6-result-block" aria-label="전체 시장 결과"><h3>전체 시장 결과</h3><div id="recommendNumbers" class="recommend-numbers" hidden></div><div id="recommendResults" class="recommend-results" aria-live="polite"></div><p class="workspace-result-empty note" data-result-note="recommend">전체 시장 검색을 실행하면 이곳에 결과가 표시됩니다.</p><section class="recommend-card" aria-label="AI PRO 병행 연구"><h3>AI PRO v3 병행 연구</h3><p id="aiProRecommendStatus" role="status">연구 기록 미조회 · 기존 추천 순위와 별도</p><button type="button" id="aiProRecommendLoad" class="secondary-button">연구 상태 확인</button><p class="note">최신 연구 자료 기준 · 실제 매수 추천 및 주문에 미반영</p></section></section>
+<section id="v6FullResults" class="v6-result-block" aria-label="전체 시장 결과"><h3>전체 시장 결과</h3><div id="recommendNumbers" class="recommend-numbers" hidden></div><div id="recommendResults" class="recommend-results" aria-live="polite"></div><p class="workspace-result-empty note" data-result-note="recommend">전체 시장 검색을 실행하면 이곳에 결과가 표시됩니다.</p><section class="recommend-card" aria-label="Hybrid 최신 가격 연구"><h3>Hybrid 최신 가격 연구</h3><p class="note">저장된 KIS 정규장 자료와 KRX 직전 5거래일 결합 · 전체시장 검색 아님 · 매수 및 추천 순위와 별도</p><button id="hybridPreviewLoad" type="button" class="secondary-button">최신 가격 연구 조회</button><p id="hybridPreviewStatus" role="status">수동 조회 대기</p><div id="hybridPreviewResults" aria-live="polite"></div></section><section class="recommend-card" aria-label="AI PRO 병행 연구"><h3>AI PRO v3 병행 연구</h3><p id="aiProRecommendStatus" role="status">연구 기록 미조회 · 기존 추천 순위와 별도</p><button type="button" id="aiProRecommendLoad" class="secondary-button">연구 상태 확인</button><p class="note">최신 연구 자료 기준 · 실제 매수 추천 및 주문에 미반영</p></section></section>
           <section id="v6SignalSearchResults" class="v6-result-block workspace-off" aria-label="선택 신호 결과"><h3>선택 신호 결과 · 과거 평균 수익순</h3><div id="signalSearchResults" class="recommend-results" aria-live="polite"></div></section>
           <section id="v6PatternResults" class="v6-result-block" aria-label="신호패턴 결과"><h3>신호패턴 결과</h3><div id="patternResults" class="recommend-results" aria-live="polite"></div><p class="workspace-result-empty note" data-result-note="pattern">신호패턴 검색을 실행하면 이곳에 결과가 표시됩니다.</p></section>
           <details id="popularPanel" class="popular-expander"><summary>★ 인기종목 · 네이버 인기순위 / NOVA TOP 20</summary>
@@ -803,6 +803,7 @@
   <script src="/static/pps_research.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/signal_search.js?v=__NOVA_APP_VERSION__-pps3-dateclarity1" defer></script>
   <script src="/static/recommendations.js?v=__NOVA_APP_VERSION__-dateclarity1" defer></script>
+  <script src="/static/hybrid_preview.js?v=__NOVA_APP_VERSION__-hybrid1" defer></script>
   <script src="/static/aae_etf_info.js?v=__NOVA_APP_VERSION__-etf2" defer></script>
   <script src="/static/aae_dashboard.js?v=__NOVA_APP_VERSION__-aae2" defer></script>
   <script src="/static/popular.js" defer></script>
