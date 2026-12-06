@@ -832,6 +832,24 @@ def etf_info(request: Request, query: str = ''):
     except Exception:raise HTTPException(503,'ETF_INFO_UNAVAILABLE') from None
     return JSONResponse(result,headers={'Cache-Control':'private, no-store'})
 
+_HYBRID_PREVIEW_LOCK=threading.Lock()
+
+@app.get('/api/research/hybrid-preview')
+def hybrid_price_preview(request: Request):
+    """Manual bounded read-only price research, never a recommendation."""
+    _authorize(request)
+    _limit(request)
+    if not _HYBRID_PREVIEW_LOCK.acquire(blocking=False):
+        raise HTTPException(409,'HYBRID_PREVIEW_BUSY')
+    try:
+        from nova_hybrid_archive_preview import run
+        result=run(os.getenv('DATABASE_URL','').strip(),datetime.now(ZoneInfo('Asia/Seoul')))
+        return JSONResponse(result,headers={'Cache-Control':'private, no-store'})
+    except Exception:
+        raise HTTPException(503,'HYBRID_PREVIEW_UNAVAILABLE') from None
+    finally:
+        _HYBRID_PREVIEW_LOCK.release()
+
 @app.get('/api/research/signal-search')
 def signal_search(request: Request, signals: str = 'pro', mode: str = 'any', market: str = 'all', day: str = '', lookback: int = 1):
     _authorize(request)
