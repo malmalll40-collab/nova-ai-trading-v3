@@ -85,3 +85,20 @@ def test_search_clarity_preserves_independent_preview_and_accessibility():
     rec=Path('static/recommendations.js').read_text()
     assert 'nova-scan-verdict' in rec and '자료 제한 · 전체 판단 불가' in rec
     assert 'nova-scan-verdict' in Path('static/terminal.css').read_text()
+
+
+def test_shared_data_status_is_manual_and_separate_from_scan_results():
+    s=html()
+    for selector in ('#view-home #homeAaeStatus','#view-recommendations #recommendAaeStatus'):
+        panel=s.select_one(selector)
+        assert panel and panel.select_one('[data-aae-refresh]')
+        assert panel.select_one('[data-aae-summary]')['role']=='status'
+        assert not panel.has_attr('open')
+    j=Path('static/aae_dashboard.js').read_text()
+    assert j.count("fetch('/api/research/aae-dashboard'")==1
+    assert 'setInterval(' not in j and 'renderShared(p)' in j
+    assert 'generation++' in j and 'rev!==generation' in j
+    assert s.select_one('#novaConnectionPanel #novaConnectionRefresh')
+    assert "fetch('/api/status'" in j and '설정됨 · 호출 미검증' in j
+    assert '동일 연구 범위 비교 · 순위 및 추천 아님' in j
+    assert "path==='/static/aae_dashboard.js'?'-aae2-ux2'" in Path('static/sw.js').read_text()
