@@ -44,8 +44,9 @@ def self_test():
             return SimpleNamespace(status_code=200,json=lambda:{'rt_cd':'0'})
     class Telemetry:
         @contextmanager
-        def research_attempt(self,proof):
+        def research_attempt(self,proof,*,pre_dispatch=None):
             if proof!='accepted':raise ResearchBlocked('ACCOUNT_QUOTA_UNVERIFIED')
+            if pre_dispatch is not None and pre_dispatch() is not True:raise ResearchBlocked('EARLY_RAW_WINDOW_CLOSED')
             yield
         def failure(self):pass
     kis=SimpleNamespace(BASE='https://example.invalid',key='fake',secret='fake',token='fake',session=Session())
@@ -63,5 +64,27 @@ def self_test():
         except ResearchBlocked:pass
         else:raise AssertionError('expired window')
     assert len(calls)==1
+    # Exercise actual telemetry + shared gate, not only the mock admission.
+    from nova_v578_kis_telemetry import LocalTelemetry
+    from research_kis_transport_gate import SharedRequestGate
+    class Ledger:
+        def __init__(self):self.claimed=0;self.marked=0;self.finished=0
+        def claim(self,kind,limit):self.claimed+=1;return object()
+        def mark_research_dispatched(self,lease):self.marked+=1;return True
+        def finish(self,lease):self.finished+=1;return True
+    ledger=Ledger();gate=SharedRequestGate(ledger,3,operational_policy=True)
+    telemetry=LocalTelemetry(shared_gate=gate)
+    actual=ResearchHistoryClient(kis,telemetry,gate.reserve)
+    with patch('nova_early_kis_transport.current_request_allowed',side_effect=[True,False]):
+        try:actual.get_early_raw(p)
+        except ResearchBlocked as exc:assert str(exc)=='EARLY_RAW_WINDOW_CLOSED'
+        else:raise AssertionError('expired window accepted')
+    assert (ledger.claimed,ledger.marked,ledger.finished)==(1,0,1)
+    assert telemetry.snapshot()['physical_attempts_total']==0
+    assert telemetry.snapshot()['recent_provider_errors']==0 and len(calls)==1
+    with patch('nova_early_kis_transport.current_request_allowed',return_value=True):
+        assert actual.get_early_raw(p)=={'rt_cd':'0'}
+    assert (ledger.claimed,ledger.marked,ledger.finished)==(2,1,2)
+    assert telemetry.snapshot()['physical_attempts_total']==1 and len(calls)==2
     print('EARLY_RAW_TRANSPORT_SYNTHETIC_OK')
 if __name__=='__main__':self_test()
