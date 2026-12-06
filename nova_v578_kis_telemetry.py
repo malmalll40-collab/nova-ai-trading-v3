@@ -88,7 +88,7 @@ class LocalTelemetry:
         return admission_reason(proof,self._wall(),**state)
 
     @contextmanager
-    def research_attempt(self,proof):
+    def research_attempt(self,proof,*,pre_dispatch=None):
         """Require independent proof and recheck after shared reservation.
 
         The optional ledger is another guard, not evidence of account quota.
@@ -99,6 +99,10 @@ class LocalTelemetry:
             reason=self._research_reason(proof,self._clock())
             if reason:raise ResearchBlocked(reason)
         with self._shared_slot('research') as start:
+            # Refuse before counting or marking a physical dispatch. The gate
+            # releases an undispatched lease on a local refusal.
+            if pre_dispatch is not None and pre_dispatch() is not True:
+                raise ResearchBlocked('EARLY_RAW_WINDOW_CLOSED')
             with self._lock:
                 now=self._clock()
                 reason=self._research_reason(proof,now)
