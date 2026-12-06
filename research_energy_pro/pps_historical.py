@@ -126,6 +126,11 @@ def run(dsn):
     paired=paired_assess(rows,days,h)
     Path('aae-paired-runtime-report.json').write_text(canonical(paired),encoding='utf-8')
     print(json.dumps(dict(status='AAE_PAIRED_RUNTIME_REVIEW',**paired),allow_nan=False),flush=True)
+    # Independent diagnostic, never feeds the existing projection or selector.
+    from research_energy_pro.regime_gate_diagnostic import assess as regime_assess
+    regime=regime_assess(raw,idx,days,base,panel,h)
+    Path('regime-gate-diagnostic.json').write_text(canonical(regime),encoding='utf-8')
+    print(json.dumps(dict(status='REGIME_GATE_DIAGNOSTIC',**regime),allow_nan=False),flush=True)
     print(json.dumps(dict(status='PPS_HISTORICAL_REPLAY_DONE',raw_rows=len(raw),sessions=len(days),
                           comparison=compact,independent_future_observations=False,orders_enabled=False),
                      allow_nan=False),flush=True)
