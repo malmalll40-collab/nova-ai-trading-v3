@@ -256,6 +256,34 @@ def independent_searches(page):
     expect(page.locator('#v6FullResults')).to_be_hidden()
 
 
+def shared_data_status(page):
+    calls=[]
+    fail={'value':False}
+    def dashboard(route):
+        calls.append(route.request.url)
+        if fail['value']:
+            route.fulfill(status=503,json={'detail':'fixture unavailable'})
+            return
+        route.fulfill(json={'version':'NOVA-AAE-DASHBOARD-V1','queried_at':'2026-12-07T02:00:00+09:00','orders_enabled':False,'training_started':False,'live_promotion_authorized':False,'live_rollback_authorized':False,'collection':{'physical_delete_enabled':False,'stock_latest_reported':'20261203','etf_latest_reported':None,'stock_rows':16629,'etf_rows':0,'etf_table_present':True,'latest_eligible_day':'20261204','stock_missing':['20261204'],'etf_missing':['20261126']},'strategies':[],'prospective_receipt_days':0})
+    page.route('**/api/research/aae-dashboard',dashboard)
+    open_view(page,'home')
+    page.locator('#homeAaeStatus summary').click()
+    assert not calls
+    page.locator('#homeAaeStatus [data-aae-refresh]').click()
+    expect(page.locator('#homeAaeStatus [data-aae-summary]')).to_contain_text('2026-12-03')
+    assert len(calls)==1
+    open_view(page,'recommendations')
+    page.locator('#recommendAaeStatus summary').click()
+    expect(page.locator('#recommendAaeStatus [data-aae-summary]')).to_contain_text('2026-12-03')
+    assert len(calls)==1
+    fail['value']=True
+    page.locator('#recommendAaeStatus [data-aae-refresh]').click()
+    expect(page.locator('#recommendAaeStatus [data-aae-summary]')).to_contain_text('AAE 상태 확인 실패')
+    assert len(calls)==2
+    assert '2026-12-03' not in page.locator('#homeAaeStatus [data-aae-summary]').text_content()
+    page.unroute('**/api/research/aae-dashboard',dashboard)
+
+
 def research_and_settings(page):
     open_view(page, 'research')
     picker = page.locator('#researchPicker')
@@ -637,6 +665,7 @@ def main():
         public_chart(page)
         responsive_routes(page)
         independent_searches(page)
+        shared_data_status(page)
         research_and_settings(page)
         connected = browser.new_page(**mobile)
         connected.add_init_script("localStorage.setItem('nova-onboard-v2-seen','1');localStorage.setItem('nova-token-guide-hidden-until-v1',String(Date.now()+86400000))")

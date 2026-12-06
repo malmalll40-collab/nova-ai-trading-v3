@@ -9,19 +9,34 @@
  const count=x=>Number.isSafeInteger(x)&&x>=0?x.toLocaleString('ko-KR'):'미확인';
  const day=x=>typeof x==='string'&&/^\d{8}$/.test(x)?x.replace(/^(\d{4})(\d{2})(\d{2})$/,'$1-$2-$3'):'미확인';
  function section(box,title,lines){const s=el('section','','recommend-card');s.append(el('h4',title));for(const t of lines)s.append(el('p',t,'note'));box.append(s);return s;}
- let busy=false;
+ let busy=false,generation=0;
+ const summaryBoxes=()=>[...document.querySelectorAll('[data-aae-summary]')];
+ const controls=()=>[$('aaeDashboardRefresh'),...document.querySelectorAll('[data-aae-refresh]')].filter(Boolean);
+ function sharedStatus(message){for(const box of summaryBoxes()){box.replaceChildren(el('p',message,'note'));}}
+ function renderShared(p){
+   const w=p.collection;
+   const lines=[['공개 허용 대상',day(w.latest_eligible_day)],['주식 실제 저장일',day(w.stock_latest_reported)],['ETF 실제 저장일',day(w.etf_latest_reported)],['연구 누락 거래일','주식 '+count(w.stock_missing.length)+'일 / ETF '+count(w.etf_missing.length)+'일'],['미래 기록 저장일 수',count(p.prospective_receipt_days)+'일']];
+   for(const box of summaryBoxes()){
+     box.replaceChildren();
+     for(const [label,value] of lines){const row=el('div','','scan-overview');row.append(el('span',label),el('span',value));box.append(row);}
+     box.append(el('p','조회 시각 '+String(p.queried_at||'미확인')+' · 운영 저장 메타데이터 기준. 추천 기준일 및 현재가와 별도. 미래 기록 수는 성과가 아닙니다.','note'));
+   }
+ }
+ function invalidate(){generation++;sharedStatus('인증 상태 재확인 필요 · 자료 상태를 다시 조회하세요.');$('aaeDashboardResult')?.replaceChildren();if($('aaeDashboardStatus'))$('aaeDashboardStatus').textContent='자료 상태 재조회 필요';}
  async function refresh(){
    if(busy)return;
    const b=$('aaeDashboardRefresh'),status=$('aaeDashboardStatus'),box=$('aaeDashboardResult');
+   const rev=++generation;
    box.replaceChildren();
-   if(window.NOVA_PREVIEW_DATA){status.textContent='체험판에서는 실제 DB를 조회하지 않습니다.';return;}
-   busy=true;b.disabled=true;status.textContent='Neon 연구 기록 확인 중…';
+   if(window.NOVA_PREVIEW_DATA){status.textContent='체험판에서는 실제 DB를 조회하지 않습니다.';sharedStatus(status.textContent);return;}
+   busy=true;controls().forEach(x=>{x.disabled=true;x.setAttribute('aria-busy','true');});status.textContent='Neon 연구 기록 확인 중…';sharedStatus(status.textContent);
    const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),20000);
    try{
      const headers={};try{const token=sessionStorage.getItem('nova3-token');if(token)headers.Authorization='Bearer '+token;}catch{}
      const r=await fetch('/api/research/aae-dashboard',{headers,credentials:'same-origin',cache:'no-store',signal:controller.signal});
+     if(rev!==generation)return;
      if(!r.ok){status.textContent=r.status===401?'로그인 필요 · 연결 설정 확인':'AAE 상태 확인 실패 · 기존 성과 정상 여부 판단 불가';return;}
-     const p=await r.json(),w=p.collection;
+     const p=await r.json(),w=p.collection;if(rev!==generation)return;
      if(p.version!=='NOVA-AAE-DASHBOARD-V1'||p.orders_enabled!==false||p.training_started!==false||p.live_promotion_authorized!==false||p.live_rollback_authorized!==false||w?.physical_delete_enabled!==false||!Array.isArray(p.strategies)||!Array.isArray(w.stock_missing)||!Array.isArray(w.etf_missing))throw Error('invalid');
      section(box,'일봉 수집 · 보관 상태',[
        '주식 최신 저장 '+day(w.stock_latest_reported)+' · 추가 '+count(w.stock_rows)+'행',
@@ -50,10 +65,11 @@
      ]);
      if(q)for(const [k,v] of Object.entries(q.states)){if(!Object.hasOwn(labels,k)||!Object.hasOwn(states,v))throw Error('plan');t.append(el('p',labels[k]+' · '+states[v],'note'));}
      section(box,'연구 기록 무결성',['저장된 연구 버전 '+count(p.review_count)+'개','최근 연구 해시 '+(typeof p.review_head_sha256==='string'?p.review_head_sha256.slice(0,12)+'…':'미등록'),'기록 해시 검증 · 전체 시스템 복원 검증과는 별개']);
+     renderShared(p);
      status.textContent='조회 완료 · '+String(p.queried_at||'')+' · 연구 전용';
-   }catch(e){box.replaceChildren();status.textContent=e.name==='AbortError'?'AAE 조회 시간 초과':'AAE 자료 검증 실패 · 결과 숨김';}
-   finally{clearTimeout(timer);busy=false;b.disabled=false;}
+   }catch(e){if(rev===generation){box.replaceChildren();status.textContent=e.name==='AbortError'?'AAE 조회 시간 초과':'AAE 자료 검증 실패 · 결과 숨김';}}
+   finally{clearTimeout(timer);busy=false;controls().forEach(x=>{x.disabled=false;x.setAttribute('aria-busy','false');});if(rev===generation&&!status.textContent.startsWith('조회 완료'))sharedStatus(status.textContent);}
  }
- function init(){const b=$('aaeDashboardRefresh');if(b)b.onclick=refresh;}
+ function init(){controls().forEach(b=>b.onclick=refresh);const auth=$('authBadge');if(auth)new MutationObserver(()=>{if(['required','unknown','preview'].includes(auth.dataset.state))invalidate();}).observe(auth,{attributes:true,attributeFilter:['data-state']});}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();

@@ -33,8 +33,8 @@ jobs:
           s=Path('static/sw.js').read_text()
           assert h.count('id="aaeDashboardPanel"')==1
           assert 'data-research-target="aaeDashboardPanel"' in h
-          assert 'aae_dashboard.js?v=__NOVA_APP_VERSION__-aae2' in h
-          assert "path==='/static/aae_dashboard.js'?'-aae2'" in s
+          assert 'aae_dashboard.js?v=__NOVA_APP_VERSION__-aae2-ux2' in h
+          assert "path==='/static/aae_dashboard.js'?'-aae2-ux2'" in s
           assert '/api/research/aae-dashboard' in j
           assert 'setInterval(' not in j and "method:'POST'" not in j
           assert '미래 상승 확률이 아닙니다' in j
