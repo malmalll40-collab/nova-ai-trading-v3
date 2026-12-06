@@ -99,6 +99,44 @@ def coverage(daily):
             'twenty_session_history_verified':False,'independent_publication_verified':False,
             'provider_calls':0,'storage_written':False,'orders_enabled':False,'live_promotion_authorized':False}
 
+def relative_strength_summary(daily):
+    """Compute only 1/5-session features on the exact six-session panel.
+    Never infer industrial classification, stock membership or 20-day strength.
+    Aggregate output avoids redistribution of individual index price histories.
+    """
+    if set(daily)!=set(DAYS):
+        return {'state':'INCOMPLETE','market_results':{},'live_promotion_authorized':False}
+    from statistics import median
+    markets={}
+    for market in SERVICES:
+        frames=[daily[d][market]['valid'] for d in DAYS]
+        common=set.intersection(*(set(f) for f in frames))
+        bad=set().union(*(set(daily[d][market]['quarantine']) for d in DAYS))
+        common-=bad
+        broad_names={'코스피','KOSPI'} if market=='KOSPI' else {'코스닥','KOSDAQ'}
+        broad=[k for k in common if k[1] in broad_names]
+        require(len(broad)==1,'broad index mismatch')
+        benchmark=broad[0]
+        def ret(k,n):return (frames[-1][k]/frames[-1-n][k]-1)*100
+        market_returns={n:ret(benchmark,n) for n in (1,5)}
+        candidates=sorted(common-{benchmark})
+        excess={n:[ret(k,n)-market_returns[n] for k in candidates] for n in (1,5)}
+        def metric(n):
+            vals=excess[n]
+            return {'benchmark_return_pct':round(float(market_returns[n]),6),
+                    'outperforming':sum(x>0 for x in vals),'underperforming':sum(x<0 for x in vals),
+                    'equal':sum(x==0 for x in vals),
+                    'median_excess_pp':round(float(median(vals)),6) if vals else None}
+        markets[market]={'complete_nonbenchmark_indices':len(candidates),
+                         'one_session':metric(1),'five_sessions':metric(5),
+                         'positive_both':sum(a>0 and b>0 for a,b in zip(excess[1],excess[5]))}
+    return {'state':'RESEARCH_FEATURES_READY','first_day':DAYS[0],'last_day':DAYS[-1],
+            'market_results':markets,'scope':'NONBENCHMARK_KRX_INDICES_NOT_VERIFIED_SECTORS',
+            'twenty_session_available':False,'membership_verified':False,
+            'historical_availability_verified':False,'program_data_verified':False,
+            'research_only':True,'live_promotion_authorized':False,'orders_enabled':False}
+
+
 def run(uri):
     import psycopg,certifi
     from nova_aae_max_cloud_smoke import parse
@@ -119,6 +157,7 @@ def run(uri):
     report=coverage(daily)
     report['rejected_days']=rejected
     if rejected:report['state']='AUDIT_REJECTED'
+    report['relative_strength']=relative_strength_summary(daily)
     return report
 
 def self_test():
@@ -157,6 +196,26 @@ def self_test():
         try:audit(bad)
         except AuditRejected:pass
         else:raise AssertionError('invalid broad or duplicate accepted')
+    # Equal, positive, and negative excess returns; one invalid close must
+    # exclude the whole index from the complete six-session panel.
+    panel={}
+    for i,d in enumerate(DAYS):
+        panel[d]={}
+        for m in SERVICES:
+            panel[d][m]={'valid':{('broad',m):Decimal(100+i),('other','up'):Decimal(100+2*i),
+                              ('other','down'):Decimal(100-i),('other','same'):Decimal(100+i),
+                              ('other','gap'):Decimal(100+3*i)},'quarantine':{}}
+    for m in SERVICES:
+        del panel[DAYS[2]][m]['valid'][('other','gap')]
+        panel[DAYS[2]][m]['quarantine'][('other','gap')]='NOT_REPORTED'
+    strength=relative_strength_summary(panel)
+    assert strength['state']=='RESEARCH_FEATURES_READY' and not strength['twenty_session_available']
+    for result in strength['market_results'].values():
+        assert result['complete_nonbenchmark_indices']==3 and result['positive_both']==1
+        assert result['five_sessions']=={'benchmark_return_pct':5.0,'outperforming':1,'underperforming':1,'equal':1,'median_excess_pp':0.0}
+        assert result['one_session']['outperforming']==1
+    panel.pop(DAYS[0])
+    assert relative_strength_summary(panel)['state']=='INCOMPLETE'
     assert safe_reason(AuditRejected('response hashes'))=='response hashes'
     assert safe_reason(ValueError('private provider detail'))=='UNCLASSIFIED_VALIDATION_FAILURE'
     assert safe_reason(AuditRejected('unrecognized'))=='UNCLASSIFIED_VALIDATION_FAILURE'
