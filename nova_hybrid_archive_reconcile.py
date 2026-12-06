@@ -33,10 +33,12 @@ def preview(cur,day,now):
     iso=datetime.strptime(day,'%Y%m%d').date().isoformat()
     cur.execute("SELECT id,lookup_key,payload FROM public.nova_kis_regular_v542 WHERE payload::jsonb->>'day'=%s ORDER BY id LIMIT %s",(iso,LIMIT+1))
     obs,conflicts=regular_rows(cur.fetchall(),iso)
+    if not obs:
+        return dict(compare(iso,obs,{},conflicts),reference_archive_verified=False,reference_state='NO_USABLE_KIS_OBSERVATIONS')
     cur.execute("SELECT body,digest,summary,stock_rows FROM nova_krx_daily_v1.daily WHERE day=%s AND octet_length(body)<=2000000",(day,))
     row=cur.fetchone()
     ref=history_rows(row,day,obs) if row else {}
-    return dict(compare(iso,obs,ref,conflicts),reference_archive_verified=row is not None)
+    return dict(compare(iso,obs,ref,conflicts),reference_archive_verified=row is not None,reference_state='VERIFIED' if row is not None else 'MISSING')
 
 def run(dsn,day,now):
     import psycopg
@@ -44,6 +46,26 @@ def run(dsn,day,now):
         cur.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
         cur.execute("SET LOCAL statement_timeout='5s'")
         return preview(cur,day,now)
+
+def after_collection(dsn,report,now,admit):
+    """At most one comparison, after a committed new latest published archive.
+    No new schedule, no retry, no raw payload or symbol list in collection logs.
+    Failure here must not change the successful collection outcome.
+    """
+    try:
+        _,eligible,_=publication_scope(now)
+        added=report.get('added_days')
+        if not eligible or not isinstance(added,list) or eligible[-1] not in added or report.get('latest_day')!=eligible[-1]:
+            return dict(state='SKIPPED_NO_NEW_LATEST_ARCHIVE')
+        day=eligible[-1]
+        if not admit():return dict(state='SKIPPED_BUSY',day=day)
+        q=run(dsn,day,now)
+        keys=('day','observed','compared','exact_ohlc','exact_volume','volume_lower','reference_archive_verified','reference_state')
+        return dict(state='COMPARED' if q['compared'] else 'NO_COMPARABLE_OBSERVATIONS',
+                    **{k:q[k] for k in keys},conflict_count=len(q['conflicts']),
+                    selection_authorized=False,provider_calls=0,db_write=False,orders_enabled=False)
+    except Exception:
+        return dict(state='RECONCILIATION_UNAVAILABLE',selection_authorized=False,orders_enabled=False)
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--day',required=True);a=p.parse_args()

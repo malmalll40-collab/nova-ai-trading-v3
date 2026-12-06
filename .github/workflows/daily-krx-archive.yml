@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'forward_shadow/daily_*.py'
+      - 'nova_hybrid_archive_reconcile.py'
+      - 'tests/test_daily_hybrid_reconcile.py'
       - 'krx_publication.py'
       - 'forward_shadow/collector.py'
       - 'tests/test_daily_krx_archive.py'
@@ -33,7 +35,7 @@ jobs:
           python-version: '3.11'
       - run: python -m pip install -r requirements.txt pytest
       - run: python krx_publication.py
-      - run: python -m pytest -q tests/test_daily_krx_archive.py
+      - run: python -m pytest -q tests/test_daily_krx_archive.py tests/test_daily_hybrid_reconcile.py
       - run: python -m py_compile server.py forward_shadow/daily_archive.py forward_shadow/daily_oidc.py
   collect:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -63,5 +65,5 @@ jobs:
           echo "::add-mask::$token"
           curl --silent --show-error --fail-with-body --max-time 600 \
             -X POST -H "Authorization: Bearer $token" "$endpoint" -o /tmp/nova-daily.json
-          jq '{state,latest_day,added_days,missing_days,not_yet_published_days,added_stock_rows,error,provider_failure,provider_calls_attempted,orders_enabled}' /tmp/nova-daily.json
+          jq '{state,latest_day,added_days,missing_days,not_yet_published_days,added_stock_rows,error,provider_failure,provider_calls_attempted,hybrid_reconciliation,orders_enabled}' /tmp/nova-daily.json
           jq -e '.state == "COMPLETE" or .state == "PARTIAL" or .state == "ALREADY_ATTEMPTED" or .state == "OUTSIDE_WINDOW" or .state == "ADMISSION_DEFERRED"' /tmp/nova-daily.json >/dev/null
