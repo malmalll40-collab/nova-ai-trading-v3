@@ -43,7 +43,7 @@ def history_rows(record,day,wanted):
     if any(manifest[k]!=summary.get(k) for k in ('sha256','response_sha256','market_counts','index_close')):
         raise ValueError('KRX_READBACK')
     found={}
-    fields={'Open':'TDD_OPNPRC','High':'TDD_HGPRC','Low':'TDD_LWPRC','Close':'TDD_CLSPRC','shares':'LIST_SHRS','delta':'CMPPREVDD_PRC'}
+    fields={'Open':'TDD_OPNPRC','High':'TDD_HGPRC','Low':'TDD_LWPRC','Close':'TDD_CLSPRC','shares':'LIST_SHRS','delta':'CMPPREVDD_PRC','Volume':'ACC_TRDVOL'}
     for service,(kind,market) in SERVICES.items():
         if kind!='sto':continue
         for r in p[service]['OutBlock_1']:

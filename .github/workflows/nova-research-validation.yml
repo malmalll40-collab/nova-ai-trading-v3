@@ -60,9 +60,9 @@ jobs:
           import xml.etree.ElementTree as ET
           root = ET.parse('/tmp/nova-regression.xml').getroot()
           cases = list(root.iter('testcase'))
-          assert len(cases) == 1132, f'Expected 1132 cases, got {len(cases)}'
+          assert len(cases) == 1134, f'Expected 1134 cases, got {len(cases)}'
           assert not any(c.find(k) is not None for c in cases for k in ('failure','error','skipped'))
-          print('All 1132 regression cases passed without skips')
+          print('All 1134 regression cases passed without skips')
           PY
       - name: Verify Render archive overlay
         if: always()

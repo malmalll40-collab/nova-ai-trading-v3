@@ -842,8 +842,8 @@ def hybrid_price_preview(request: Request):
     if not _HYBRID_PREVIEW_LOCK.acquire(blocking=False):
         raise HTTPException(409,'HYBRID_PREVIEW_BUSY')
     try:
-        from nova_hybrid_archive_preview import run
-        result=run(os.getenv('DATABASE_URL','').strip(),datetime.now(ZoneInfo('Asia/Seoul')))
+        from nova_hybrid_read_cache import read
+        result=read(os.getenv('DATABASE_URL','').strip(),datetime.now(ZoneInfo('Asia/Seoul')))
         return JSONResponse(result,headers={'Cache-Control':'private, no-store'})
     except Exception:
         raise HTTPException(503,'HYBRID_PREVIEW_UNAVAILABLE') from None
