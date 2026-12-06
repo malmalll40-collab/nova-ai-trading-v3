@@ -120,6 +120,11 @@ async def _app_lifespan(application):
             except Exception:
                 emit('history_archive_probe',{'status':'UNAVAILABLE','training_ready':False,'orders_enabled':False})
         threading.Thread(target=probe_history_archive,daemon=True,name='nova-history-archive-probe').start()
+    try:
+        from nova_render_egress_probe import start_if_enabled as start_egress_probe
+        start_egress_probe()
+    except Exception:
+        logging.getLogger('uvicorn.error').warning('NOVA egress diagnostic unavailable')
     stop_preflight = threading.Event()
     install_forward_snapshot(_ops_preflight_snapshot)
     if os.getenv('NOVA_FORWARD_BRIDGE_ON_START')=='1':
