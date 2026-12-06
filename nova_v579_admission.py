@@ -91,12 +91,26 @@ class ResearchHistoryClient:
 
     def get(self,path,tr_id,params):
         if not valid_request(path,tr_id,params):raise ResearchBlocked('RESEARCH_ENDPOINT_BLOCKED')
+        return self._get_admitted(path,tr_id,params)
+
+    def get_early_raw(self,params):
+        # Only the fixed one-day early pilot panel in reviewed post-close slots.
+        # No caller-supplied clock or calendar; never relax the historical allowlist.
+        from nova_early_kis_transport import current_request_allowed
+        if not current_request_allowed(params):
+            raise ResearchBlocked('EARLY_RAW_REQUEST_BLOCKED')
+        return self._get_admitted(STOCK_PATH,'FHKST03010100',params,
+                                  recheck=lambda:current_request_allowed(params))
+
+    def _get_admitted(self,path,tr_id,params,recheck=None):
         if self._proof is None:raise ResearchBlocked('ACCOUNT_QUOTA_UNVERIFIED')
         try:proof=self._proof()
         except Exception:raise ResearchBlocked('ACCOUNT_QUOTA_UNVERIFIED') from None
         k=self._kis
         if not k.token:raise ResearchBlocked('TOKEN_UNAVAILABLE')
         with self._telemetry.research_attempt(proof):
+            if recheck is not None and not recheck():
+                raise ResearchBlocked('EARLY_RAW_WINDOW_CLOSED')
             try:
                 r=k.session.get(k.BASE+path,headers={'authorization':f'Bearer {k.token}',
                     'appkey':k.key,'appsecret':k.secret,'tr_id':tr_id,'custtype':'P',
