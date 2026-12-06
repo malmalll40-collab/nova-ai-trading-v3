@@ -109,7 +109,7 @@
      for(const x of rows){
        if(!/^[0-9]{6}[.]K[SQ]$/.test(x.symbol)||x.day!==day||x.research_only!==true||x.selection_authorized!==false||x.model_executed!==false||x.orders_enabled!==false||x.krx_latest_confirmed!==false||x.volume_used!==false||!x.metrics||!['return_1d_pct','return_5d_pct','prior_5d_high_distance_pct'].every(k=>Number.isFinite(x.metrics[k])))throw Error('row');
      }
-     section.append(node('p','저장 관측 '+q.observed_symbols+'종목 · 선택 시장 가격 연구 '+rows.length+'종목 · 전체시장 검색 아님','note'));
+     section.append(node('p','저장 관측 '+q.observed_symbols+'종목 · 선택 시장 가격 연구 '+rows.length+'종목 · 최대 60종목 표본, 전체시장 검색 아님','note'));
      for(const x of rows){
        const m=x.metrics,card=node('article','','recommend-card');
        const pct=v=>(v>0?'+':'')+v.toFixed(2)+'%';

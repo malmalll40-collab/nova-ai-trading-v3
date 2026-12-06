@@ -18,7 +18,7 @@
      if(!response.ok){status.textContent=response.status===401?'로그인 필요':response.status===409?'다른 연구 조회 진행 중 · 수동 재시도 가능':'저장 자료 확인 불가 · 추천 0건 아님';return;}
      const p=await response.json();
      if(p.version!=='NOVA-HYBRID-ARCHIVE-PREVIEW-V1'||p.marketwide!==false||p.selection_authorized!==false||p.orders_enabled!==false||p.db_write!==false||p.provider_calls!==0||!Array.isArray(p.rows)||!Array.isArray(p.conflicts)||!Array.isArray(p.missing_archive_days)||!Array.isArray(p.sessions)||p.sessions.length!==6||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(p.day)||!Number.isInteger(p.observed_symbols)||!Number.isInteger(p.ready)||p.rows.length>60||p.ready!==p.rows.filter(r=>r.status==='PRICE_PREVIEW_ONLY').length)throw Error('invalid');
-     status.textContent=p.day+' · 저장 관측 '+p.observed_symbols+'종목 / 가격 연구 '+p.ready+'종목 · 전체시장 범위 아님';
+     status.textContent=p.day+' · 저장 관측 '+p.observed_symbols+'종목 / 가격 연구 '+p.ready+'종목 · 최대 60종목 표본, 전체시장 범위 아님';
      box.append(node('p','최신 KRX 가격 및 기업행사 교차검증 전 · 거래량 미사용 · 매수신호 및 순위 아님','note'));
      if(p.missing_archive_days.length)box.append(node('p','누락 연구일: '+p.missing_archive_days.join(', '),'note'));
      if(p.conflicts.length)box.append(node('p','충돌 관측 제외 '+p.conflicts.length+'종목','note'));

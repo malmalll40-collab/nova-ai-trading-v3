@@ -29,9 +29,9 @@ def test_hybrid_preview_is_separate_manual_workspace():
     assert len(s.select('#v6FullResults #hybridPreviewLoad'))==1
     assert len(s.select('#v6FullResults #hybridPreviewResults'))==1
     assert not s.select('#recommendResults #hybridPreviewResults')
-    assert s.select_one('script[src*="/static/hybrid_preview.js?"]')['src'].endswith('-hybrid1')
+    assert s.select_one('script[src*="/static/hybrid_preview.js?"]')['src'].endswith('-hybrid2')
     sw=Path('static/sw.js').read_text()
-    assert "path==='/static/hybrid_preview.js'?'-hybrid1'" in sw
+    assert "path==='/static/hybrid_preview.js'?'-hybrid2'" in sw
     js=Path('static/hybrid_preview.js').read_text()
     assert "btn.onclick=load" in js and 'setInterval(' not in js
     assert 'selection_authorized!==false' in js and 'marketwide!==false' in js

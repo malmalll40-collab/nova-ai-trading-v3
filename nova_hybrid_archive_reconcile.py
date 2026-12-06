@@ -3,7 +3,7 @@ No provider call, persistence, training, inventory certification or order signal
 """
 import argparse,json,os
 from datetime import datetime
-from nova_hybrid_archive_preview import regular_rows,history_rows,LIMIT
+from nova_hybrid_archive_preview import read_observations,history_rows,LIMIT
 from forward_shadow.daily_archive import publication_scope
 from market_sessions import KST
 
@@ -20,7 +20,7 @@ def compare(day,observations,reference,conflicts=()):
                          volume_ratio=round(v['Volume']/k['Volume'],8)))
     compared=[r for r in rows if r['state']=='COMPARED']
     return dict(version='NOVA-HYBRID-RECONCILIATION-V1',day=day,
-                observed=len(observations)+len(conflicts),compared=len(compared),
+                observed=len(observations)+len(conflicts),sample_cap=LIMIT,sample_cap_reached=len(observations)+len(conflicts)>=LIMIT,compared=len(compared),
                 exact_ohlc=sum(all(r['exact'][f] for f in fields[:4]) for r in compared),
                 exact_volume=sum(r['exact']['Volume'] for r in compared),
                 volume_lower=sum(r['volume_ratio']<1 for r in compared),
@@ -31,8 +31,7 @@ def compare(day,observations,reference,conflicts=()):
 def preview(cur,day,now):
     if day not in publication_scope(now)[1]:raise ValueError('REFERENCE_NOT_ELIGIBLE')
     iso=datetime.strptime(day,'%Y%m%d').date().isoformat()
-    cur.execute("SELECT id,lookup_key,payload FROM public.nova_kis_regular_v542 WHERE payload::jsonb->>'day'=%s ORDER BY id LIMIT %s",(iso,LIMIT+1))
-    obs,conflicts=regular_rows(cur.fetchall(),iso)
+    obs,conflicts=read_observations(cur,iso)
     if not obs:
         return dict(compare(iso,obs,{},conflicts),reference_archive_verified=False,reference_state='NO_USABLE_KIS_OBSERVATIONS')
     cur.execute("SELECT body,digest,summary,stock_rows FROM nova_krx_daily_v1.daily WHERE day=%s AND octet_length(body)<=2000000",(day,))
@@ -62,7 +61,7 @@ def after_collection(dsn,report,now,admit):
         q=run(dsn,day,now)
         keys=('day','observed','compared','exact_ohlc','exact_volume','volume_lower','reference_archive_verified','reference_state')
         return dict(state='COMPARED' if q['compared'] else 'NO_COMPARABLE_OBSERVATIONS',
-                    **{k:q[k] for k in keys},conflict_count=len(q['conflicts']),
+                    **{k:q[k] for k in keys},conflict_count=len(q['conflicts']),sample_cap=LIMIT,sample_cap_reached=q['observed']>=LIMIT,
                     selection_authorized=False,provider_calls=0,db_write=False,orders_enabled=False)
     except Exception:
         return dict(state='RECONCILIATION_UNAVAILABLE',selection_authorized=False,orders_enabled=False)

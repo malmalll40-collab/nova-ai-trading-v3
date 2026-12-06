@@ -473,6 +473,9 @@ def _payload(symbol:str,mode:str,source:str,cost_bps:int,asof_date:str|None=None
         except Exception:
             if g is not None:g['archive_state']='WRITE_FAILED'
             # archive failure never alters signals or existing evidence
+    if resolved_source=='kis' and scan_profile is not None:
+        from nova_hybrid_passive_capture import capture_latest
+        capture_latest(symbol,market.bars,getattr(market,'daily_integrity',None),datetime.now(KST),source='scan')
     completed_session=None
     if mode=='스윙' and not market.synthetic and asof_date is None:
         # Strip any still-open daily bar *before* indicators/backtests/signals.
@@ -984,6 +987,8 @@ def long_chart(request: Request, symbol: str = '005930.KS', source: str = 'kis',
                         api=KIS(key,secret)
                     completed,integrity=verify_latest_kis_daily(
                         bars,api=api,code=symbol[:6],symbol=symbol,now=moment)
+                    from nova_hybrid_passive_capture import capture_latest
+                    capture_latest(symbol,completed,integrity,moment,source='chart')
                     from nova_chart_preview import evaluate as chart_preview, diagnostic_fields
                     preview=chart_preview(bars,integrity,moment)
                     logging.getLogger('uvicorn.error').info(
