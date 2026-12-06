@@ -15,7 +15,7 @@ def evaluate(symbol, sessions, history, regular):
              latest_corporate_action_verified=False,volume_used=False,
              extra_provider_calls=0)
     try:
-        if not isinstance(symbol,str) or not re.fullmatch(r'[0-9]{6}\\.K[SQ]',symbol):
+        if not isinstance(symbol,str) or not re.fullmatch(r'[0-9]{6}[.]K[SQ]',symbol):
             return dict(out,reason='SYMBOL')
         if len(sessions)!=6 or list(sessions)!=sorted(set(sessions)) or any(date.fromisoformat(d).isoformat()!=d for d in sessions):
             return dict(out,reason='SESSION_WINDOW')

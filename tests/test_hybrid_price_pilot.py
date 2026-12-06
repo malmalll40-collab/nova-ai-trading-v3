@@ -18,10 +18,12 @@ def test_hybrid_price_preview_never_authorizes_selection_or_volume():
 
 def test_hybrid_rejects_missing_days_identity_and_historical_actions():
     h,r=inputs()
-    for history,regular in [(h[1:],r),(h,dict(r,symbol='000660.KS')),
-                            (h,dict(r,basis='NATIVE')),(h,dict(r,day=DAYS[-2])),
-                            ([*h[:-1],dict(h[-1],shares=2000)],r),
-                            ([*h[:-1],dict(h[-1],delta=1)],r),
-                            (h,dict(r,ohlcv=dict(r['ohlcv'],Close=999)))]:
+    for history,regular,reason in [(h[1:],r,'HISTORY_GAP'),(h,dict(r,symbol='000660.KS'),'IDENTITY'),
+                            (h,dict(r,basis='NATIVE'),'REGULAR_BASIS'),(h,dict(r,day=DAYS[-2]),'IDENTITY'),
+                            ([*h[:-1],dict(h[-1],shares=2000)],r,'HISTORY_SHARE_CHANGE'),
+                            ([*h[:-1],dict(h[-1],delta=1)],r,'HISTORY_PRICE_CHAIN'),
+                            (h,dict(r,ohlcv=dict(r['ohlcv'],Close=999)),'INVALID_INPUT')]:
         q=evaluate(SYM,DAYS,history,regular)
-        assert q['status']=='BLOCKED' and q['metrics'] is None
+        assert q['status']=='BLOCKED' and q['metrics'] is None and q['reason']==reason
+    assert evaluate('005930XKS',DAYS,h,r)['reason']=='SYMBOL'
+    assert evaluate(SYM,DAYS[::-1],h,r)['reason']=='SESSION_WINDOW'
