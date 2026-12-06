@@ -99,5 +99,12 @@ def read(dsn,symbol,now,native=None):
                 if r[2].get('day')!=d or r[2].get('source')!='KRX_OFFICIAL' or r[2].get('complete') is not True:raise ValueError('daily metadata')
                 bar=daily_bar(daily.verify(bytes(r[0]),r[1],d),d,symbol)
                 if bar is not None:bars[d]=bar
-            return project(symbol,days,bars,native)
+            if native is not None:
+                try:
+                    if native.empty or native.index[-1].date()>now.date():native=None
+                except (AttributeError,TypeError,ValueError):native=None
+            result=project(symbol,days,bars,native)
+            result['latest_eligible_day']=date.fromisoformat(eligible[-1]).isoformat() if eligible else date.fromisoformat(LAST).isoformat()
+            result['archive_lag_sessions']=sum(d>latest for d in eligible)
+            return result
     finally:LOCK.release()
