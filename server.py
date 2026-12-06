@@ -966,8 +966,10 @@ def long_chart(request: Request, symbol: str = '005930.KS', source: str = 'kis',
                         api=KIS(key,secret)
                     completed,integrity=verify_latest_kis_daily(
                         bars,api=api,code=symbol[:6],symbol=symbol,now=moment)
-                    from nova_chart_preview import evaluate as chart_preview
+                    from nova_chart_preview import evaluate as chart_preview, diagnostic_fields
                     preview=chart_preview(bars,integrity,moment)
+                    logging.getLogger('uvicorn.error').info(
+                        'NOVA_KIS_PREVIEW state=%s day=%s reason=%s',*diagnostic_fields(preview))
                     completed_date=(pd.Timestamp(completed.index[-1]).date().isoformat() if not completed.empty else None)
                     bars,provisional=display_daily(bars,completed,moment,schedule=schedule)
                 result = chart_data(bars, timeframe, symbol, source, now=moment)

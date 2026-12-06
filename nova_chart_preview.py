@@ -53,3 +53,21 @@ def evaluate(raw,integrity,now):
                     processed_at=now.isoformat(timespec='seconds'))
     except Exception:
         return dict(out,reason='PREVIEW_UNAVAILABLE')
+
+# Log only a bounded state, date and reason. Never log symbol, prices, or broker payload.
+LOG_REASONS=frozenset(('CLOCK_UNKNOWN','LATEST_SESSION_UNAVAILABLE','SETTLEMENT_PENDING',
+    'LATEST_KIS_INTEGRITY_HOLD','REGULAR_REFERENCE_UNAVAILABLE','INSUFFICIENT_HISTORY',
+    'HISTORY_GAP_OR_DUPLICATE','INVALID_BAR','NATIVE_REGULAR_PRICE_MISMATCH',
+    'INVALID_METRICS','PREVIEW_UNAVAILABLE'))
+
+def diagnostic_fields(report):
+    from datetime import date
+    state=report.get('state')
+    if state not in ('PREVIEW_ONLY','BLOCKED'):state='BLOCKED'
+    reason=report.get('reason')
+    reason='NONE' if state=='PREVIEW_ONLY' and reason is None else reason if isinstance(reason,str) and reason in LOG_REASONS else 'UNKNOWN'
+    day=report.get('day')
+    try:
+        day=day if isinstance(day,str) and len(day)==10 and date.fromisoformat(day).isoformat()==day else 'UNKNOWN'
+    except ValueError:day='UNKNOWN'
+    return state,day,reason
