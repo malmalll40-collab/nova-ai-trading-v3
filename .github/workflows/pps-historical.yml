@@ -4,6 +4,7 @@ on:
     paths:
       - 'research_energy_pro/pps_historical.py'
       - 'research_energy_pro/paired_runtime_review.py'
+      - 'research_energy_pro/regime_gate_diagnostic.py'
       - 'research_energy_pro/pps_robustness.py'
       - 'research_energy_pro/pps_projection.py'
       - '.github/workflows/pps-historical.yml'
@@ -12,6 +13,7 @@ on:
     paths:
       - 'research_energy_pro/pps_historical.py'
       - 'research_energy_pro/paired_runtime_review.py'
+      - 'research_energy_pro/regime_gate_diagnostic.py'
       - 'research_energy_pro/pps_robustness.py'
       - 'research_energy_pro/pps_projection.py'
       - '.github/workflows/pps-historical.yml'
@@ -67,5 +69,11 @@ jobs:
         with:
           name: aae-paired-runtime-review
           path: aae-paired-runtime-report.json
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/upload-artifact@v4
+        with:
+          name: regime-gate-diagnostic
+          path: regime-gate-diagnostic.json
           if-no-files-found: error
           retention-days: 90
