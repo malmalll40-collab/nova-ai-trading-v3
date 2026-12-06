@@ -84,3 +84,22 @@ def test_window_and_admission():
     store=FakeStore();store.clear=lambda _:False
     q=invoke(store,forbidden)
     assert q['state']=='FAILED' and q['provider_calls_attempted']==0
+
+
+def test_max_etf_handoff_waits_and_preserves_verified_prefix():
+    from nova_aae_max_etf_handoff import plan
+    assert plan(None,[],[],set())[1]['state']=='WAIT_FOR_PILOT'
+    a=(*archive(b.DAYS[0]),NOW);c=(*archive(b.DAYS[1]),NOW)
+    pending,q=plan(PILOT,[a,c],[a],set(b.DAYS))
+    assert pending==[c] and q['pending_days']==[b.DAYS[1]]
+    assert plan(PILOT,[a,c],[a,c],set(b.DAYS))[0]==[]
+    assert not q['orders_enabled']
+
+def test_max_etf_handoff_rejects_conflict_gap_and_unverified_pilot():
+    from nova_aae_max_etf_handoff import plan
+    a=(*archive(b.DAYS[0]),NOW);c=(*archive(b.DAYS[1]),NOW)
+    for pilot,src,dst,stock in [(None,[a],[],set(b.DAYS)),(PILOT,[c],[],set(b.DAYS)),
+        (PILOT,[a,c],[c],set(b.DAYS)),(PILOT,[a],[a[:-1]+(datetime(2026,12,9,20,tzinfo=e.stock.KST),)],set(b.DAYS)),
+        (PILOT,[a],[],set()),(PILOT,[(*archive(b.DAYS[0],conflict=True),NOW)],[],set(b.DAYS)),
+        (PILOT,[a,c],[a,a],set(b.DAYS))]:
+        with pytest.raises(ValueError):plan(pilot,src,dst,stock)
