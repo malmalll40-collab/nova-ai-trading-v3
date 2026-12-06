@@ -121,6 +121,11 @@ def run(dsn):
     print(json.dumps(dict(status='PPS_DISPLAY_PROJECTION_READY',days=len(projection['payload']['days']),sha256=projection['sha256'],orders_enabled=False)),flush=True)
     Path('pps-historical-report.json').write_text(canonical(out),encoding='utf-8')
     compact={k:{s:v[s] for s in ('all','pps','not_pps','unavailable')} for k,v in out['summary'].items()}
+    # Reuse the existing replay data; no additional provider or archive reads.
+    from research_energy_pro.paired_runtime_review import assess as paired_assess
+    paired=paired_assess(rows,days,h)
+    Path('aae-paired-runtime-report.json').write_text(canonical(paired),encoding='utf-8')
+    print(json.dumps(dict(status='AAE_PAIRED_RUNTIME_REVIEW',**paired),allow_nan=False),flush=True)
     print(json.dumps(dict(status='PPS_HISTORICAL_REPLAY_DONE',raw_rows=len(raw),sessions=len(days),
                           comparison=compact,independent_future_observations=False,orders_enabled=False),
                      allow_nan=False),flush=True)
