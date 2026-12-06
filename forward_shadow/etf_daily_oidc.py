@@ -19,7 +19,7 @@ lock=threading.Lock()
 def pilot_event(c):
     if c.get('event_name')=='workflow_dispatch':return True
     if c.get('event_name')!='schedule' or type(c.get('iat')) is not int:return False
-    try:return datetime.fromtimestamp(c['iat'],timezone.utc).strftime('%Y%m%d%H') in ('2026120711','2026120712')
+    try:return datetime.fromtimestamp(c['iat'],timezone.utc).strftime('%Y%m%d%H') in ('2026120623','2026120700','2026120702','2026120703','2026120711','2026120712')
     except (ValueError,OverflowError,OSError):return False
 
 def identity(c):
