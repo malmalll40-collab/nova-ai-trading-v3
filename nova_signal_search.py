@@ -114,8 +114,8 @@ def search(dsn,keys,mode,market,day,lookback):
         days=calendar(cur,now)
         if not days:raise ValueError("calendar")
         # Keep exchange completion, publication eligibility and stored projection separate.
-        _,deferred=analysis_publication(now)
-        dates=dict(latest_completed=max([days[-1],*deferred]),latest_projection_day=None)
+        from recommendation_freshness import targets
+        dates=dict(latest_completed=targets(now)['completed'],latest_projection_day=None)
         try:
             with cur.connection.transaction():
                 cur.execute(f"SELECT max(day) FROM {TABLE} WHERE day<=%s",(date.fromisoformat(days[-1]),))
