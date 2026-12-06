@@ -29,13 +29,14 @@ def test_controls_and_results_are_independently_accessible():
     assert not s.select_one('[data-v6-recommend-target="v6FullResults"]')
     assert s.select_one('[data-v6-recommend-target="signalSearchMenu"]')['aria-controls']=='signalSearchMenu v6SignalSearchResults'
     assert s.select_one('#signalSearchMenu #signalSearchRun') and s.select_one('#v6SignalSearchResults #signalSearchResults')
-    assert s.select_one('script[src*="/static/signal_search.js?"]')['src'].endswith('-pps3-dateclarity1-latest3')
+    assert s.select_one('script[src*="/static/signal_search.js?"]')['src'].endswith('-pps3-dateclarity1-latest3-ux1')
     assert {x['value'] for x in s.select('#signalSearchKinds input')}=={'atr','energy','pro','ai','pps_atr','pps_energy','pps_pro','pps_core'}
     assert "pps-research-v1-pps-search3" in Path('static/sw.js').read_text()
-    assert "path==='/static/signal_search.js'?'-pps3-dateclarity1-latest3'" in Path('static/sw.js').read_text()
-    assert "path==='/static/recommendations.js'?'-dateclarity1'" in Path('static/sw.js').read_text()
+    assert "path==='/static/signal_search.js'?'-pps3-dateclarity1-latest3-ux1'" in Path('static/sw.js').read_text()
+    assert "path==='/static/recommendations.js'?'-dateclarity1-ux1'" in Path('static/sw.js').read_text()
     assert "path==='/static/candles.js'?'-ppschart4'" in Path('static/sw.js').read_text()
-    assert "['/static/app.js','/static/terminal.css'].includes(path)?'-date6'" in Path('static/sw.js').read_text()
+    assert "path==='/static/terminal.css'?'-date6-ux1'" in Path('static/sw.js').read_text()
+    assert "path==='/static/app.js'?'-date6'" in Path('static/sw.js').read_text()
     assert [o['value'] for o in s.select('#signalSearchLookback option')]==['1','3','5','10','20','30']
     assert s.select_one('#terminalSettings').name=='section'
     assert s.select_one('#authBadge[data-state="checking"]')
@@ -49,7 +50,7 @@ def test_chart_and_risk_summary_preserve_research_links():
         assert len(s.select('#'+x))==1
     assert s.select_one('#chartViewport .terminal-expand #tvCompareOpen')
     assert s.select_one('#chartViewport .terminal-expand #chartExpand')
-    assert s.select_one('link[href*="/static/terminal.css?"]')['href'].endswith('-date6')
+    assert s.select_one('link[href*="/static/terminal.css?"]')['href'].endswith('-date6-ux1')
     assert s.select_one('#ppsChartOverlay') and s.select_one('#ppsChartStatus')
     assert not s.select_one('#legacyBuyOverlay').has_attr('checked')
     assert not s.select_one('#legacySellOverlay').has_attr('checked')
@@ -69,3 +70,18 @@ def test_home_has_no_automatic_market_scan_and_versioned_assets():
     assert s.select_one('#v6MarketRefresh')
     assert s.select_one('#v6RecentStocks')
     assert s.select_one('#v6HomeFull') and s.select_one('#v6HomePattern')
+
+
+def test_search_clarity_preserves_independent_preview_and_accessibility():
+    s=html()
+    assert s.select_one('#recommendStatus')['role']=='status'
+    assert s.select_one('#signalSearchStatus')['aria-live']=='polite'
+    assert s.select_one('.research-shortcuts').has_attr('open')
+    js=Path('static/signal_search.js').read_text()
+    assert 'if(previewAvailable)appendPreviewControl' in js
+    assert 'await appendPricePreview(box,p,headers,controller.signal,rev)' not in js
+    assert 'previewActive?.abort()' in js
+    assert '서버 처리 종료 여부는 확인되지 않았습니다.' in js
+    rec=Path('static/recommendations.js').read_text()
+    assert 'nova-scan-verdict' in rec and '자료 제한 · 전체 판단 불가' in rec
+    assert 'nova-scan-verdict' in Path('static/terminal.css').read_text()

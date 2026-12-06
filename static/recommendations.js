@@ -107,6 +107,13 @@
       cell('NOVA 심층 분석',`${res.deep_succeeded??0}/${res.deep_target??0}종목`),
       cell('엄격 매수 후보',`${res.recommended_count??0}종목`),
       cell('관심 후보 (매수 아님)',`${res.interest_count??0}종목`));
+    const assessment=res.scan_assessment;
+    const items=Array.isArray(res.recommendations)?res.recommendations:[];
+    const verdict=document.createElement('div');verdict.className='nova-scan-verdict';
+    const labels={NO_STRICT_CANDIDATES:'엄격 조건 충족 종목 없음',NO_SCREENED_CANDIDATES:'1차 선별 통과 없음',DATA_LIMITED:'자료 제한 · 전체 판단 불가',COUNT_MISMATCH:'집계 불일치 · 결과 확인 필요',STRICT_CANDIDATES:'엄격 조건 충족 후보 확인'};
+    const title=document.createElement('strong');title.textContent=labels[assessment?.status]||'결과 판정 근거 미확인';
+    const detail=document.createElement('p');detail.className='note';detail.textContent=`엄격 후보 ${items.length}개 · 실제 심층 분석 ${res.deep_succeeded??'미확인'}/${res.deep_target??'미확인'}개 · 분석 실패 ${res.deep_failed??'미확인'}개. 표시 범위는 전체 시장 정밀 검증과 다릅니다.`;
+    verdict.append(title,detail);list.append(verdict);
     const pre=document.createElement('div');pre.className='recommend-status';
     const m=(res.markets_scanned||[]).map(x=>x==='kospi'?'코스피':x==='kosdaq'?'코스닥':'국내 시장').join(' + ');
     pre.textContent=freshnessText(res.freshness_guard,res.research_freshness)+'\n'+`${res.data_source||'일별 자료'} · 기준일 ${res.data_date||'미확인'} · ${m}\n${res.coverage_scope||'일별 스냅샷 기반 제한 분석'} · 1차 ${res.screen_passed??0}개 → ${res.deep_target??0}개 심층 검증 · 실패 ${res.deep_failed||0}개. 실시간 추천이 아닙니다.`;
@@ -134,8 +141,6 @@
     }
     if(res.selection_lanes){const p=document.createElement('p');p.className='note';p.textContent=`후보 구성: 유동성 ${res.selection_lanes['유동성']||0}개 · 거래활동 ${res.selection_lanes['거래활동']||0}개 · 수급 자료 확보 관심후보 ${res.flow_auxiliary_coverage||0}개. 수급은 매수 승인에 사용하지 않습니다.`;list.append(p);}
     if(res.scan_freshness_method){const p=document.createElement('p');p.className='note';p.textContent=`시세 신선도: ${res.scan_freshness_method} · 현재가가 아닌 기준일 스윙 연구`;list.append(p);}
-    const items=Array.isArray(res.recommendations)?res.recommendations:[];
-    const assessment=res.scan_assessment;
     if(assessment){const p=document.createElement('p');p.className='note';const labels={NO_STRICT_CANDIDATES:'분석한 후보 중 엄격 매수 기준 통과 없음',DATA_LIMITED:'자료·검증 제한: 전체 후보가 평가되었다고 볼 수 없음',COUNT_MISMATCH:'검증 집계 불일치: 결과 신뢰 보류',NO_SCREENED_CANDIDATES:'1차 선별 통과 종목 없음',STRICT_CANDIDATES:'엄격 매수 후보 확인'};p.textContent=(labels[assessment.status]||'판정 미확인')+' · 자료 미확인/오류 사유 '+(assessment.data_limited_first_rejections??'미확인')+'개 · 독립 검증 부족 '+(assessment.validation_first_rejections??'미확인')+'개 (첫 제외 사유 기준)';list.append(p);}
     const strictHeading=document.createElement('h3');strictHeading.textContent=`엄격 매수 후보 · ${items.length}개`;list.append(strictHeading);
     if(items.length){const ranking=document.createElement('p');ranking.className='recommend-rank-intro';ranking.textContent='엄격 매수 순위: 최근 별도 검증의 Wilson 신뢰하한 → 평균 순수익 → 검증 표본 → 손익비 순. 같은 검색 결과 안에서의 상대 순위이며 실제 상승 확률이나 매수 우선 명령이 아닙니다.';list.append(ranking);}

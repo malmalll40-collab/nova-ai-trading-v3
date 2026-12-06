@@ -116,3 +116,12 @@ html,body { background:var(--bg); }
 /* Window count makes native gesture movement observable without inspecting canvas internals. */
 .terminal-expand .chart-window-count{grid-column:1/-1;margin:0;color:var(--muted);font-size:11px;text-align:center;line-height:1.4;}
 #chartPanel #candleCanvas{touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:contain;}
+
+/* Search feedback remains readable at narrow mobile widths. */
+.nova-scan-verdict{margin:8px 0 12px;padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--inset);overflow-wrap:anywhere;}
+.nova-scan-verdict strong{font-size:15px;color:var(--text);line-height:1.45;}
+.nova-scan-verdict .note{margin:5px 0 0;line-height:1.6;}
+.nova-preview-result .recommend-card{min-width:0;overflow-wrap:anywhere;}
+#signalSearchLatestInfo,#signalSearchStatus,#recommendStatus,#patternStatus{font-size:13px;line-height:1.6;overflow-wrap:anywhere;}
+#signalSearchMenu .secondary-button,#signalSearchResults .secondary-button{min-height:44px;}
+@media(max-width:380px){.terminal-nav .nav-item{font-size:12px;white-space:normal;line-height:1.2;word-break:keep-all;}.terminal-notice,.terminal-guest p{font-size:13px;}.brand-sub{font-size:10px;}}
