@@ -1,0 +1,33 @@
+from datetime import datetime
+import pandas as pd
+from market_sessions import KST
+from krx_calendar_verified import get_krx_calendar
+from nova_chart_preview import evaluate
+NOW=datetime(2026,12,6,16,56,tzinfo=KST)
+
+def fixture():
+    cal=get_krx_calendar(NOW.date())
+    days=cal.sessions_in_range('2026-10-26','2026-12-04')[-21:]
+    frame=pd.DataFrame(dict(Open=100,High=110,Low=90,Close=100,Volume=1000),index=pd.DatetimeIndex(days))
+    frame.iloc[-1]=[100,120,90,110,2000]
+    integrity=dict(verified=True,signal_hold=False,latest_date='2026-12-04',regular_volume_verified=True,
+                   independent_reference_ohlc=dict(Open=100,High=120,Low=90,Close=110,Volume=1900))
+    return frame,integrity
+
+def test_weekend_preview_native_series_no_trade_authority():
+    frame,integrity=fixture()
+    q=evaluate(frame,integrity,NOW)
+    assert q['state']=='PREVIEW_ONLY' and q['day']=='2026-12-04'
+    assert q['metrics']==dict(return_1d_pct=10.,return_5d_pct=10.,return_20d_pct=10.,prior_20d_high_distance_pct=0.,native_volume_ratio_20d=2.)
+    assert q['latest_native_volume_matches_regular'] is False and q['volume_scope_verified'] is False
+    assert not q['model_executed'] and not q['activation_authorized'] and q['extra_provider_calls']==0
+
+def test_preview_blocks_stale_missing_or_disputed_inputs():
+    frame,integrity=fixture()
+    for bars,meta in [(frame.iloc[:-1],integrity),(frame.drop(frame.index[4]),integrity),
+                      (frame,dict(integrity,signal_hold=True)),(frame,dict(integrity,verified=False)),
+                      (frame,dict(integrity,independent_reference_ohlc=dict(integrity['independent_reference_ohlc'],Close=109))),
+                      (pd.concat([frame,frame.iloc[-1:]]),integrity)]:
+        q=evaluate(bars,meta,NOW);assert q['state']=='BLOCKED' and q['metrics'] is None
+    today=datetime(2026,12,4,16,tzinfo=KST)
+    assert evaluate(frame,integrity,today)['reason']=='SETTLEMENT_PENDING'
