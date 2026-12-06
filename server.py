@@ -999,7 +999,8 @@ def long_chart(request: Request, symbol: str = '005930.KS', source: str = 'kis',
                         from kis_minute_coverage import CODES, STOPS
                         detail=integrity.get('minute_coverage') or {}
                         reason=detail.get('reason');stop=detail.get('stop');missing=detail.get('missing_count')
-                        logging.getLogger('uvicorn.error').info('NOVA_KIS_DAILY_HOLD coverage=%s stop=%s missing=%s display=%s',reason if reason in CODES else 'UNKNOWN',stop if stop in STOPS else 'UNKNOWN',missing if type(missing) is int and 0<=missing<=500 else 'UNKNOWN',provisional.get('status'))
+                        missing_times=[x for x in (detail.get('missing_minutes') or []) if isinstance(x,str) and re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',x)][:4]
+                        logging.getLogger('uvicorn.error').info('NOVA_KIS_DAILY_HOLD coverage=%s stop=%s missing=%s times=%s display=%s',reason if reason in CODES else 'UNKNOWN',stop if stop in STOPS else 'UNKNOWN',missing if type(missing) is int and 0<=missing<=500 else 'UNKNOWN',','.join(missing_times) or 'NONE',provisional.get('status'))
                 result = chart_data(bars, timeframe, symbol, source, now=moment)
                 if provisional is not None:
                     result['display_current_daily']=provisional
@@ -1060,7 +1061,7 @@ def long_chart(request: Request, symbol: str = '005930.KS', source: str = 'kis',
 
 
 @app.get('/api/chart/analysis-live')
-def analysis_live_chart(request: Request, symbol: str='005930.KS', mode: str='스윙'):
+def analysis_live_chart(request: Request, symbol: str='005930.KS', mode: str='스윙', history: bool=False):
     _authorize(request);_limit(request)
     try:
         symbol=ticker_format(symbol)
@@ -1069,7 +1070,12 @@ def analysis_live_chart(request: Request, symbol: str='005930.KS', mode: str='�
     key,secret=_kis_creds()
     from analysis_chart_live import fetch
     try:
-        data=_cached(('v552-analysis-display',symbol,mode,datetime.now(KST).date().isoformat()),lambda:fetch(symbol,mode,key,secret),ttl=12)
+        moment=datetime.now(KST)
+        if history and mode!='스윙':
+            data=_cached(('v552-manual-minute-history',symbol,mode,moment.date().isoformat()),lambda:fetch(symbol,mode,key,secret,moment,True),ttl=12)
+            logging.getLogger('uvicorn.error').info('NOVA_MINUTE_CHART status=%s session=%s rows=%s pages=%s',data.get('history_status'),data.get('session_day'),len(data.get('rows',[])),data.get('pages',0))
+        else:
+            data=_cached(('v552-analysis-display',symbol,mode,moment.date().isoformat()),lambda:fetch(symbol,mode,key,secret),ttl=12)
         return JSONResponse(data,headers={'Cache-Control':'no-store'})
     except Exception:raise HTTPException(502,'KIS 분석주기 차트 조회 실패 · 마지막 확인 봉 유지') from None
 

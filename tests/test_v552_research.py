@@ -87,3 +87,58 @@ def test_analysis_chart_api_contract(monkeypatch):
     assert c.get('/api/research/core552/evidence?symbol=005930.KS').status_code==200
     assert server.healthz()['v552_live_adoption'] is False
     server.CACHE.clear();server.RATE.clear()
+
+
+class ChartMinuteBroker:
+    def __init__(self,day,conflict=False):
+        self.day=day;self.calls=[];self.conflict=conflict
+    def get(self,path,tr,params):
+        self.calls.append(params.copy())
+        assert params['FID_INPUT_DATE_1']==self.day
+        # Short pages are valid; do not stop merely because length < 120.
+        cursor=params['FID_INPUT_HOUR_1']
+        stamps=pd.date_range(self.day+' 09:00',self.day+' 15:30',freq='min')
+        chosen=[x for x in reversed(stamps) if x.strftime('%H%M%S')<=cursor][:30]
+        rows=[dict(stck_bsop_date=self.day,stck_cntg_hour=x.strftime('%H%M%S'),stck_oprc='100',stck_hgpr='105',stck_lwpr='99',stck_prpr='102',cntg_vol='10') for x in chosen]
+        if self.conflict and rows:rows.append(dict(rows[0],stck_prpr='103'))
+        return {'output2':rows}
+
+
+@pytest.mark.parametrize('moment',[datetime(2026,12,7,2,54,tzinfo=KST),datetime(2026,12,6,12,tzinfo=KST)])
+def test_manual_minutes_previous_verified_session_and_short_pages(moment):
+    api=ChartMinuteBroker('20261204')
+    r=live.minute_history(api,'000660','15분',moment,live.krx_session(moment))
+    assert r['session_day']=='2026-12-04' and r['previous_session']
+    assert r['history_status']=='REACHED_OPEN' and len(api.calls)>5
+    assert len(r['rows'])==26 and all(x['date'].startswith('2026-12-04') for x in r['rows'])
+    assert r['rows'][0]['bar']['volume']==150 and not r['rows'][0]['partial']
+
+
+def test_manual_minutes_refuses_conflicts_and_unknown_calendar():
+    moment=datetime(2026,12,7,2,tzinfo=KST)
+    api=ChartMinuteBroker('20261204',conflict=True)
+    r=live.minute_history(api,'000660','5분',moment,live.krx_session(moment))
+    assert r['history_status']=='CONFLICTING_ROWS' and r['rows']==[]
+    before=len(api.calls)
+    assert live.minute_history(api,'000660','5분',moment,UNKNOWN)['rows']==[]
+    assert len(api.calls)==before
+
+
+def test_manual_minutes_api_isolated_from_default_live_fetch(monkeypatch):
+    from fastapi.testclient import TestClient
+    import server
+    calls=[]
+    def fixture(s,m,key,secret,*extra):
+        calls.append(extra)
+        return {'symbol':s,'mode':m,'display_only':True,'rows':[]}
+    monkeypatch.setattr(live,'fetch',fixture)
+    monkeypatch.setenv('KIS_APP_KEY','test');monkeypatch.setenv('KIS_APP_SECRET','test');monkeypatch.delenv('NOVA_ACCESS_TOKEN',raising=False)
+    server.CACHE.clear();server.RATE.clear()
+    try:
+        c=TestClient(server.app)
+        url='/api/chart/analysis-live?symbol=000660.KS&mode=5분'
+        assert c.get(url).status_code==200
+        assert c.get(url+'&history=true').status_code==200
+        assert len(calls)==2 and calls[0]==() and calls[1][-1] is True
+    finally:
+        server.CACHE.clear();server.RATE.clear()

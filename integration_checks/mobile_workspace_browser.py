@@ -436,6 +436,7 @@ def connected_chart(page, url, sample):
     def minutes(route):
         query = parse_qs(urlparse(route.request.url).query)
         p = query['mode'][0]
+        assert query.get('history')==['true']
         period_requests.append(p)
         if p == '15분':
             route.fulfill(status=503,json={'detail':'local fixture unavailable'})
@@ -443,7 +444,7 @@ def connected_chart(page, url, sample):
         bars = [{'date':f'2026-11-10T09:{i*5:02}:00+09:00',
                  'bar':{'open':1100+i,'high':1115+i,'low':1090+i,'close':1110+i,'volume':100+i},
                  'partial':i==4} for i in range(5)]
-        route.fulfill(json={'symbol':symbol,'mode':p,'display_only':True,'rows':bars})
+        route.fulfill(json={'symbol':symbol,'mode':p,'display_only':True,'rows':bars,'session_day':'2026-11-10','previous_session':True,'history_status':'REACHED_OPEN'})
     page.route('**/api/auth/status', lambda route: route.fulfill(json={'authenticated':True,'token_required':True}))
     page.route('**/api/search?**',lambda route:route.fulfill(json={'results':[{'name':'삼성전자','symbol':symbol,'market':'코스피'}]}))
     page.route('**/api/market/session', lambda route:route.fulfill(json={'calendar_verified':True,'is_open':False,'status':'CLOSED'}))
@@ -463,6 +464,7 @@ def connected_chart(page, url, sample):
         page.locator(f'[data-terminal-period="{p}"]').click()
         expect(page.locator(f'[data-terminal-period="{p}"]')).to_have_attribute('aria-pressed','true')
         expect(page.locator('#terminalTicker')).to_contain_text({'1w':'주봉','1mo':'월봉','5분':'5분'}[p])
+    expect(page.locator('#terminalNotice')).to_contain_text('직전 거래일')
     expect(page.locator('#terminalPrice')).to_have_text('1,114원')
     expect(page.locator('#terminalSource')).to_have_text('미완성 봉')
     page.locator('[data-terminal-period="15분"]').click()

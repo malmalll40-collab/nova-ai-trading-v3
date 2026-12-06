@@ -1085,15 +1085,15 @@
    const period=timeframe,symbol=base.symbol;
    blank(period+'봉 조회 중…');
    const ctrl=new AbortController();request=ctrl;
-   const timer=setTimeout(()=>ctrl.abort(),25000);
+   const timer=setTimeout(()=>ctrl.abort(),38000);
    try{
-     let data;
+     let data,historyMeta=null;
      if(base.mode===period){data=base;}
      else if(window.NOVA_PREVIEW_DATA){data=window.NOVA_PREVIEW_DATA[period];}
      else{
        const demo=base.is_demo===true;
        const params=new URLSearchParams({symbol,mode:period});
-       if(demo)params.set('source','demo');
+       if(demo)params.set('source','demo');else params.set('history','true');
        const response=await fetch((demo?'/api/analysis?':'/api/chart/analysis-live?')+params,
          {headers:getAuth(),credentials:'same-origin',cache:'no-store',signal:ctrl.signal});
        if(!response.ok)throw Error('시세 조회 실패 (HTTP '+response.status+')');
@@ -1102,17 +1102,19 @@
        if(demo){if(result.is_demo!==true)throw Error('가상 시세 확인 실패');data=result;}
        else{
          if(result.display_only!==true||!Array.isArray(result.rows))throw Error('차트 전용 응답 확인 실패');
-         const rows=result.rows;
+         const rows=result.rows;historyMeta=result;
          const chart={dates:rows.map(row=>row.date),partial:rows.map(row=>row.partial===true),display_only:rows.map(()=>true)};
          for(const key of ['open','high','low','close','volume'])chart[key]=rows.map(row=>row.bar[key]);
          data={symbol,mode:period,is_demo:false,chart};
        }
      }
      if(id!==serial)return;
-     if(!valid(data))throw Error('표시할 분봉이 부족합니다.');
+     if(!valid(data))throw Error(historyMeta?.session_day?historyMeta.session_day+' 분봉 자료 부족 · KIS 조회 '+(historyMeta.history_status||'미확인'):'최근 거래일 분봉 자료 부족 · 거래일 또는 공급원 응답 미확인');
      setCurrent({symbol,mode:period,is_demo:base.is_demo,source:base.source,chart:data.chart,chart_timeframe:period});
-     setStatus(period+'봉 · 차트 전용 조회');liveStatus('조회 시점 기준 · 분석 판단과 분리');
-     if(byId('terminalNotice'))byId('terminalNotice').textContent=period+'봉 조회 시점 기준 · 같은 주기를 다시 누르면 갱신합니다.';
+     const session=historyMeta?.session_day?historyMeta.session_day+(historyMeta.previous_session?' · 직전 거래일':' · 당일'):'';
+     const coverage=historyMeta?.history_status&&historyMeta.history_status!=='REACHED_OPEN'?' · 조회 범위 제한: '+historyMeta.history_status:'';
+     setStatus(period+'봉 · 차트 전용 조회'+(session?' · '+session:'')+coverage);liveStatus('조회 시점 기준 · 분석 판단과 분리');
+     if(byId('terminalNotice'))byId('terminalNotice').textContent=period+'봉 '+(session||'조회 시점 기준')+coverage+' · 같은 주기를 다시 누르면 갱신합니다.';
    }catch(e){if(id===serial)blank(e.name==='AbortError'?'분봉 조회 시간이 초과되었습니다.':e.message);}
    finally{clearTimeout(timer);if(request===ctrl)request=null;}
  }
