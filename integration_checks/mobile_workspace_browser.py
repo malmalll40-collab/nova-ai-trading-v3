@@ -145,9 +145,14 @@ def independent_searches(page):
     assert signal_requests==[(True,None),(True,None),(False,None),(False,'Bearer legacy-fixture')]
     page.evaluate("sessionStorage.removeItem('nova3-token')")
     page.unroute('**/api/research/signal-search?**',selected_signal)
+    preview_calls=[]
+    def failed_preview(route):
+        preview_calls.append(route.request.url)
+        route.fulfill(status=503,json={'detail':'fixture preview unavailable'})
+    page.route('**/api/research/hybrid-preview',failed_preview)
     def named_signal(route):
         assert parse_qs(urlparse(route.request.url).query)['lookback']==['30']
-        route.fulfill(json={'version':'NOVA-SIGNAL-SEARCH-V1','day':'20261203','latest_published':'20261203','days':['20261203'],'research_only':True,'orders_enabled':False,'status':'READY','return_order':{'version':'NOVA-PPS-RETURN-ORDER-V1','research_only':True,'orders_enabled':False,'individual_prediction':False,'retrospective':True,'mature_cutoff':'20261126'},'rows':[{'day':'20261203','symbol':'089860.KS','signals':['pro'],'research_rank':1,'return_research':{'status':'AVAILABLE','mean_net_pct':8.47825,'known_n':15,'lane':'pro','cohort':'PPS'},'pps_grade':{'grade':'A','research_only':True,'orders_enabled':False},'name':'롯데렌탈','name_asof':'20261203'}],'missing':[]})
+        route.fulfill(json={'version':'NOVA-SIGNAL-SEARCH-V1','day':'20261203','latest_published':'20261203','days':['20261203'],'research_only':True,'orders_enabled':False,'status':'READY','latest_completed':'20261203','latest_price_preview_available_to_request':True,'return_order':{'version':'NOVA-PPS-RETURN-ORDER-V1','research_only':True,'orders_enabled':False,'individual_prediction':False,'retrospective':True,'mature_cutoff':'20261126'},'rows':[{'day':'20261203','symbol':'089860.KS','signals':['pro'],'research_rank':1,'return_research':{'status':'AVAILABLE','mean_net_pct':8.47825,'known_n':15,'lane':'pro','cohort':'PPS'},'pps_grade':{'grade':'A','research_only':True,'orders_enabled':False},'name':'롯데렌탈','name_asof':'20261203'}],'missing':[]})
     page.route('**/api/research/signal-search?**',named_signal)
     page.locator('#signalSearchLookback').select_option('30')
     page.locator('#signalSearchRun').click()
@@ -156,6 +161,14 @@ def independent_searches(page):
     expect(page.locator('#signalSearchResults')).to_contain_text('소표본 주의')
     expect(page.locator('#signalSearchResults')).to_contain_text('PPS A · ATR PPS 우선 검증군')
     expect(page.locator('#signalSearchResults p.recommend-meta')).to_contain_text('089860.KS')
+    expect(page.get_by_role('button',name='KIS 가격자료 조회',exact=True)).to_be_visible()
+    assert not preview_calls, 'Optional preview must not run automatically'
+    page.get_by_role('button',name='KIS 가격자료 조회',exact=True).click()
+    expect(page.locator('#signalSearchResults')).to_contain_text('조기 가격자료 조회 불가')
+    expect(page.locator('#signalSearchResults .recommend-name')).to_have_text('롯데렌탈')
+    expect(page.locator('#signalSearchStatus')).to_contain_text('검색 완료 · 1건')
+    assert len(preview_calls)==1
+    page.unroute('**/api/research/hybrid-preview',failed_preview)
     calls=[]
     def signal_chart(route):
         calls.append(parse_qs(urlparse(route.request.url).query))

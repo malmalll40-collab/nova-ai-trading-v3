@@ -124,4 +124,4 @@ html,body { background:var(--bg); }
 .nova-preview-result .recommend-card{min-width:0;overflow-wrap:anywhere;}
 #signalSearchLatestInfo,#signalSearchStatus,#recommendStatus,#patternStatus{font-size:13px;line-height:1.6;overflow-wrap:anywhere;}
 #signalSearchMenu .secondary-button,#signalSearchResults .secondary-button{min-height:44px;}
-@media(max-width:380px){.terminal-nav .nav-item{font-size:12px;white-space:normal;line-height:1.2;word-break:keep-all;}.terminal-notice,.terminal-guest p{font-size:13px;}.brand-sub{font-size:10px;}}
+@media(max-width:380px){.terminal-notice,.terminal-guest p{font-size:13px;}}
