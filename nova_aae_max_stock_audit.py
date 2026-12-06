@@ -1,11 +1,27 @@
 """Read-only, fixed-scope stock source audit; no training, signals, collection or writes."""
 import argparse,gzip,hashlib,io,json,os
+from datetime import date,datetime
+from krx_publication import KST,split_sessions
 from nova_aae_max_cloud_smoke import parse
 from nova_aae_precision_runtime_readback import unpack_stock,MARKETS
 from nova_aae_precision_source_gate import require
 
 DAYS=('20261126','20261127','20261130','20261201','20261202','20261203','20261204')
 LIMIT=64*1024*1024
+# Fixed diagnostic scope only; the trailing session determines release of Dec 4.
+# This is the existing NOVA policy, not independent KRX publication evidence.
+REVIEW_SESSIONS=tuple(date.fromisoformat(d) for d in (*DAYS,'20261207'))
+def scope(now):
+    eligible,_=split_sessions(now,REVIEW_SESSIONS)
+    ready=tuple(d for d in DAYS if date.fromisoformat(d) in eligible)
+    return ready,tuple(d for d in DAYS if d not in ready)
+def coverage(ready,pending,out,early):
+    seen={x['day'] for x in out}
+    require(len(seen)==len(out) and seen<=set(ready) and set(early)<=set(pending),'publication scope')
+    return {'sessions':out,'missing_days':[d for d in ready if d not in seen],
+            'not_yet_eligible_days':list(pending),'unexpected_early_stored_days':list(early),
+            'publication_basis':'NOVA_NEXT_SESSION_0800_KST_FIXED_AUDIT_SCOPE',
+            'publication_independently_verified':False}
 def digest(b):return hashlib.sha256(b).hexdigest()
 def normalized_hash(stock):
     return digest('\n'.join('|'.join(map(str,(code,*stock[code]))) for code in sorted(stock)).encode('utf-8'))
@@ -20,20 +36,24 @@ def audit(row):
     counts={m:sum(v[0]==m for v in stock.values()) for m in MARKETS}
     require(summary.get('day')==day and summary.get('source')=='KRX_OFFICIAL' and summary.get('complete') is True and summary.get('market_counts')==counts and len(stock)==n,'metadata')
     return {'day':day,'rows':n,'market_counts':counts,'archive_hash_verified':True,'normalized_sha256':normalized_hash(stock)}
-def run(uri):
+def run(uri,now=None):
     import psycopg,certifi
     opts=parse(uri);opts['sslrootcert']=certifi.where()
-    out=[]
+    ready,pending=scope(datetime.now(KST) if now is None else now)
+    out=[];early=[]
     with psycopg.connect(**opts) as db,db.cursor() as cur:
         cur.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
         cur.execute("SET LOCAL statement_timeout='30s'")
         cur.execute("SELECT current_database(),current_user,has_table_privilege(current_user,'nova_max_checkpoint_v1.stock_input','INSERT,UPDATE,DELETE,TRUNCATE')")
         require(cur.fetchone()==('neondb','nova_max_research_reader',False),'identity')
-        for day in DAYS:
+        for day in ready:
             cur.execute('SELECT day,body,digest,stock_rows,summary FROM nova_max_checkpoint_v1.stock_input WHERE day=%s',(day,))
             row=cur.fetchone()
             if row:out.append(audit(row))
-    return {'sessions':out,'missing_days':[d for d in DAYS if d not in {x['day'] for x in out}]}
+        for day in pending:
+            cur.execute('SELECT day FROM nova_max_checkpoint_v1.stock_input WHERE day=%s',(day,))
+            if cur.fetchone():early.append(day)
+    return coverage(ready,pending,out,early)
 def self_test():
     from nova_aae_precision_runtime_readback import NUMERIC
     d=DAYS[0]
@@ -47,6 +67,13 @@ def self_test():
         try:audit(r)
         except ValueError:continue
         raise AssertionError('bad input accepted')
+    for now,ready_count in [(datetime(2026,12,4,7,59,tzinfo=KST),5),(datetime(2026,12,4,8,tzinfo=KST),6),(datetime(2026,12,6,13,tzinfo=KST),6),(datetime(2026,12,7,7,59,tzinfo=KST),6),(datetime(2026,12,7,8,tzinfo=KST),7)]:
+        ready,pending=scope(now);assert ready==DAYS[:ready_count] and pending==DAYS[ready_count:]
+        result=coverage(ready,pending,[{'day':d} for d in ready],[])
+        assert not result['missing_days'] and not result['publication_independently_verified']
+    ready,pending=scope(datetime(2026,12,6,13,tzinfo=KST))
+    result=coverage(ready,pending,[{'day':d} for d in ready[:-1]],['20261204'])
+    assert result['missing_days']==['20261203'] and result['not_yet_eligible_days']==['20261204'] and result['unexpected_early_stored_days']==['20261204']
     print('MAX_STOCK_AUDIT_TEST_OK')
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--test',action='store_true');a=p.parse_args()
