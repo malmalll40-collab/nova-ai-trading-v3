@@ -836,7 +836,7 @@ def sector_program_dashboard(request: Request):
     from datetime import datetime
     from zoneinfo import ZoneInfo
     try:
-        result=_cached(('rolling-sector-dashboard-v1',datetime.now(ZoneInfo('Asia/Seoul')).strftime('%Y%m%d%H%M')),60,lambda:read_dashboard(os.getenv('DATABASE_URL','').strip(),datetime.now(ZoneInfo('Asia/Seoul'))))
+        result=_cached(('rolling-sector-dashboard-v1',datetime.now(ZoneInfo('Asia/Seoul')).strftime('%Y%m%d%H%M')),lambda:read_dashboard(os.getenv('DATABASE_URL','').strip(),datetime.now(ZoneInfo('Asia/Seoul'))),ttl=60)
     except Exception:raise HTTPException(503,'SECTOR_PROGRAM_DASHBOARD_UNAVAILABLE') from None
     return JSONResponse(result,headers={'Cache-Control':'private, no-store'})
 
