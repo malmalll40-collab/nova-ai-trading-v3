@@ -1,0 +1,5 @@
+# MAX ETF handoff — fixed six-session research scope
+
+The Dec 7 official ETF pilot must succeed first. No automatic copy trigger or cross-schema grant is added. The MAX reader stays read-only and cannot read the operational ETF table.
+
+Run `python nova_aae_max_etf_handoff.py` with an already authorized operator connection supplied locally as NOVA_MAX_TRANSFER_DSN. This is a read-only plan. Only after real pilot success and review, explicitly use `--apply` with the authorized operator connection. Never put credentials in GitHub, logs or chat. The command validates the fixed Nov 26–Dec 3 prefix, complete archived payload and ETF proxy consensus, matching stock metadata, exact existing private prefix, source timestamps and storage budget. It inserts missing verified rows only, under collection and table locks, with transactional readback. It never deletes, updates, fetches provider data, grants privileges or runs a model. The six-session scope is intentionally unchanged. A later date extension requires separately reviewed continuity. The scheduled MAX read-only audit does not copy any data.
