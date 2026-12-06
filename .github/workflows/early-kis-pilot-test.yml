@@ -1,10 +1,10 @@
 name: NOVA early KIS pilot protocol
 on:
   pull_request:
-    paths: ['nova_early_kis_daily.py','nova_early_kis_transport.py','nova_early_kis_runner.py','nova_v579_admission.py','.github/workflows/early-kis-pilot-test.yml']
+    paths: ['nova_early_kis_daily.py','nova_early_kis_transport.py','nova_early_kis_runner.py','nova_early_kis_store.py','nova_v579_admission.py','.github/workflows/early-kis-pilot-test.yml']
   push:
     branches: [main]
-    paths: ['nova_early_kis_daily.py','nova_early_kis_transport.py','nova_early_kis_runner.py','nova_v579_admission.py','.github/workflows/early-kis-pilot-test.yml']
+    paths: ['nova_early_kis_daily.py','nova_early_kis_transport.py','nova_early_kis_runner.py','nova_early_kis_store.py','nova_v579_admission.py','.github/workflows/early-kis-pilot-test.yml']
 permissions:
   contents: read
 jobs:
@@ -21,3 +21,4 @@ jobs:
       - run: python nova_early_kis_daily.py
       - run: python -m nova_early_kis_transport
       - run: python -m nova_early_kis_runner
+      - run: python -m nova_early_kis_store
