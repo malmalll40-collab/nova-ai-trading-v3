@@ -6,6 +6,23 @@ from market_sessions import KST
 from completed_session import completed_swing_bars
 from krx_calendar_verified import get_krx_calendar
 
+def volume_comparison(native,integrity):
+    """Diagnostic relations only; missing cumulative evidence stays unknown."""
+    from kis_zero_gap import nonnegative_int
+    def positive(v):
+        n=nonnegative_int(v)
+        return n if n and n>0 else None
+    def relation(a,b):
+        a,b=positive(a),positive(b)
+        return 'UNAVAILABLE' if a is None or b is None else 'MATCH' if a==b else 'LOWER' if a<b else 'HIGHER'
+    ref=integrity.get('independent_reference_ohlc') or {}
+    minute=ref.get('Volume') if integrity.get('regular_volume_verified') is True else None
+    detail=integrity.get('minute_coverage') or {}
+    cumulative=detail.get('closing_cumulative_volume') if detail.get('reason')=='VERIFIED' and not integrity.get('archive_reused') else None
+    return dict(minute_vs_native=relation(minute,native),minute_vs_close_cumulative=relation(minute,cumulative),
+                native_vs_close_cumulative=relation(native,cumulative),krx_comparison='UNAVAILABLE',
+                volume_scope_verified=False,extra_provider_calls=0)
+
 def evaluate(raw,integrity,now):
     out=dict(state='BLOCKED',day=None,kind='KIS_CHART_PREVIEW_ONLY',basis='KIS_NATIVE_ADJUSTED_DAILY',
              model_executed=False,activation_authorized=False,orders_enabled=False,
@@ -39,11 +56,16 @@ def evaluate(raw,integrity,now):
                 return dict(out,reason='INVALID_BAR')
             values.append((o,h,l,c,v))
         o,h,l,c,v=values[-1]
+        audit=volume_comparison(v,integrity)
+        out['volume_comparison']=audit
+        import logging
+        logging.getLogger('uvicorn.error').info(
+            'NOVA_KIS_VOLUME_BASIS minute_vs_native=%s minute_vs_close_cumulative=%s native_vs_close_cumulative=%s',
+            audit['minute_vs_native'],audit['minute_vs_close_cumulative'],audit['native_vs_close_cumulative'])
         mismatches=[k for k,x in zip(cols[:4],(o,h,l,c)) if float(ref[k])!=x]
         if mismatches:
             # The native series may have a different session or adjustment basis.
             # Report only bounded field names, never symbol or OHLC values.
-            import logging
             reconstructed=integrity.get('session_reconstructed') is True
             logging.getLogger('uvicorn.error').info(
                 'NOVA_KIS_PREVIEW_MISMATCH fields=%s regular_reconstructed=%s',

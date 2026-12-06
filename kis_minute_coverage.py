@@ -22,7 +22,10 @@ def collect(api, code, day, start, close):
     day_key = day.strftime('%Y%m%d')
     def diagnostic(reason):
         missing = [t for t in expected if t not in rows]
+        # This is a provider observation, not proof of a common volume scope.
+        close_cumulative=cumulative.get(close) if reason=='VERIFIED' and close not in (cumulative_missing|cumulative_invalid|cumulative_conflict) else None
         return {'reason':reason,'stop':stop,'pages':pages,'gap_pages':gaps,
+                'closing_cumulative_volume':close_cumulative,
                 'alternate_pages':alternate,'same_day_probe':comparison,
                 'zero_proofs':zero_proofs,'zero_proof_diagnostics':proof_diagnostics,
                 'cumulative_field_missing_rows':len(cumulative_missing),

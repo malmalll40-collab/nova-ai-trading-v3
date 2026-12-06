@@ -57,3 +57,16 @@ def test_page_budget_and_diagnostic_sanitization():
     assert v is None and len(api.calls)<=MAX_PAGES+MAX_GAP_PAGES and d['stop']=='PAGE_LIMIT'
     detail=integrity_detail({'daily_integrity':{'minute_coverage':{**d,'missing_minutes':['09:01','secret'],'secret':'x'}}})
     assert detail['minute_coverage']['missing_minutes']==['09:01'] and 'secret' not in detail['minute_coverage']
+
+
+def test_closing_cumulative_observation_does_not_change_aggregate():
+    rows=[{**row(t),'acml_vol':str((i+1)*10+100)} for i,t in enumerate(TIMES)]
+    v,d=run(API(rows,100))
+    assert v['Volume']==3810 and d['closing_cumulative_volume']==3910
+    # A contradictory duplicate is not a valid cumulative observation.
+    conflict=[*rows,{**rows[-1],'acml_vol':'4000'}]
+    v,d=run(API(conflict,100))
+    assert v['Volume']==3810 and d['closing_cumulative_volume'] is None
+    rows[-1].pop('acml_vol')
+    v,d=run(API(rows,100))
+    assert v['Volume']==3810 and d['closing_cumulative_volume'] is None

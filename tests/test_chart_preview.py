@@ -50,3 +50,21 @@ def test_mismatch_diagnostics_do_not_authorize_model(caplog):
     assert not q['model_executed'] and not q['activation_authorized'] and not q['orders_enabled']
     assert q['extra_provider_calls']==0
     assert diagnostic_fields(q)==('BLOCKED','2026-12-04','NATIVE_REGULAR_PRICE_MISMATCH')
+
+
+def test_volume_basis_diagnostics_without_extra_calls_or_authority(caplog):
+    import logging
+    from nova_chart_preview import volume_comparison
+    frame,integrity=fixture()
+    integrity['minute_coverage']=dict(reason='VERIFIED',closing_cumulative_volume=2000)
+    with caplog.at_level(logging.INFO,logger='uvicorn.error'):
+        q=evaluate(frame,integrity,NOW)
+    assert q['volume_comparison']==dict(minute_vs_native='LOWER',minute_vs_close_cumulative='LOWER',native_vs_close_cumulative='MATCH',krx_comparison='UNAVAILABLE',volume_scope_verified=False,extra_provider_calls=0)
+    assert 'minute_vs_native=LOWER minute_vs_close_cumulative=LOWER native_vs_close_cumulative=MATCH' in caplog.text
+    assert q['state']=='PREVIEW_ONLY' and q['metrics']['native_volume_ratio_20d']==2.
+    assert not q['model_executed'] and not q['orders_enabled'] and not q['volume_scope_verified']
+    assert volume_comparison(2000,dict(integrity,archive_reused=True))['minute_vs_close_cumulative']=='UNAVAILABLE'
+    for bad in (None,0,-1,'bad',2000.5):
+        assert volume_comparison(2000,dict(integrity,minute_coverage=dict(reason='VERIFIED',closing_cumulative_volume=bad)))['native_vs_close_cumulative']=='UNAVAILABLE'
+    assert volume_comparison(1900,integrity)['minute_vs_native']=='MATCH'
+    assert volume_comparison(1800,integrity)['minute_vs_native']=='HIGHER'
