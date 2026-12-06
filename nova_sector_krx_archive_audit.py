@@ -24,6 +24,18 @@ def digest(b):return hashlib.sha256(b).hexdigest()
 
 def canonical(p):return json.dumps(p,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()
 
+def close_value(row):
+    raw=row.get('CLSPRC_IDX')
+    if raw is None:return None,'MISSING'
+    if isinstance(raw,bool) or not isinstance(raw,(str,int,float)):return None,'INVALID_TYPE'
+    if isinstance(raw,str) and raw.strip() in ('','-','--'):return None,'NOT_REPORTED'
+    try:value=Decimal(str(raw).replace(',',''))
+    except (InvalidOperation,ValueError):return None,'NOT_NUMERIC'
+    if not value.is_finite():return None,'NOT_FINITE'
+    if value<=0:return None,'NONPOSITIVE'
+    if value>10**12:return None,'OUT_OF_RANGE'
+    return value,None
+
 def audit(row):
     day,packed,h,n,summary=row
     require(day in DAYS and 0<len(packed)<=LIMIT and type(n) is int and n>0,'scope')
@@ -37,34 +49,50 @@ def audit(row):
     for market,service in SERVICES.items():
         rows=p[service].get('OutBlock_1')
         require(isinstance(rows,list) and 0<len(rows)<=1000,'index rows')
-        indexes={}
+        indexes={};quarantine={};seen=set();broad_count=0
+        broad_names={'코스피','KOSPI'} if market=='KOSPI' else {'코스닥','KOSDAQ'}
         for r in rows:
             require(isinstance(r,dict) and r.get('BAS_DD')==day,'date')
             name=r.get('IDX_NM');group=r.get('IDX_CLSS','')
             require(isinstance(name,str) and 0<len(name.strip())<=120 and isinstance(group,str) and len(group)<=120,'index identity')
             identity=(group.strip(),name.strip())
-            require(identity not in indexes,'duplicate index')
-            try:close=Decimal(str(r['CLSPRC_IDX']).replace(',',''))
-            except (KeyError,InvalidOperation,ValueError):raise AuditRejected('close') from None
-            require(close.is_finite() and close>0 and close<=10**12,'close')
+            require(identity not in seen,'duplicate index')
+            seen.add(identity)
+            is_broad=identity[1] in broad_names
+            if is_broad:broad_count+=1
+            close,reason=close_value(r)
+            if reason:
+                # A non-broad unusable row cannot invalidate unrelated indices,
+                # but it is never converted to zero or a usable price.
+                require(not is_broad,'broad index mismatch')
+                quarantine[identity]=reason
+                continue
             indexes[identity]=close
-        broad=[v for (_,name),v in indexes.items() if name in ({'코스피','KOSPI'} if market=='KOSPI' else {'코스닥','KOSDAQ'})]
-        require(len(broad)==1 and broad[0]==Decimal(str(summary['index_close'][market])),'broad index mismatch')
-        result[market]=indexes
+        broad=[v for (_,name),v in indexes.items() if name in broad_names]
+        require(broad_count==1 and len(broad)==1 and broad[0]==Decimal(str(summary['index_close'][market])),'broad index mismatch')
+        result[market]={'valid':indexes,'quarantine':quarantine}
     return result
 
 def coverage(daily):
     require(set(daily)<=set(DAYS),'scope')
     out={}
     for market in SERVICES:
-        counts=Counter(k for d in daily.values() for k in d[market])
-        full={k for k,v in counts.items() if v==len(DAYS)}
+        counts=Counter(k for d in daily.values() for k in d[market]['valid'])
+        quarantined=Counter(reason for d in daily.values() for reason in d[market]['quarantine'].values())
+        invalid_ids={k for d in daily.values() for k in d[market]['quarantine']}
+        full={k for k,v in counts.items() if v==len(DAYS) and k not in invalid_ids}
         # Classification labels are provider metadata, not constituent verification.
         groups=Counter(k[0] or 'UNCLASSIFIED' for k in full)
         out[market]={'unique_index_identities':len(counts),'complete_six_session_identities':len(full),
                      'complete_identity_count_by_provider_class':dict(sorted(groups.items())),
-                     'partial_index_identities':len(counts)-len(full)}
-    return {'state':'AUDIT_COMPLETE' if len(daily)==len(DAYS) else 'PARTIAL',
+                     'partial_index_identities':len(counts)-len(full),
+                     'quarantined_rows':sum(quarantined.values()),
+                     'quarantined_unique_identities':len(invalid_ids),
+                     'quarantine_reasons':dict(sorted(quarantined.items()))}
+    state='PARTIAL'
+    if len(daily)==len(DAYS):
+        state='AUDIT_COMPLETE_WITH_QUARANTINE' if any(m['quarantined_rows'] for m in out.values()) else 'AUDIT_COMPLETE'
+    return {'state':state,
             'verified_sessions':sorted(daily),'missing_days':[d for d in DAYS if d not in daily],
             'markets':out,'index_identity_scope':'KRX_NAME_AND_CLASS_ONLY',
             'membership_verified':False,'program_data_verified':False,
@@ -94,10 +122,11 @@ def run(uri):
     return report
 
 def self_test():
-    def fixture(day):
+    def fixture(day,bad=None,broad_bad=False,duplicate=False):
         p={s:{'OutBlock_1':[]} for s in ALL}
         for m,s in SERVICES.items():
-            p[s]['OutBlock_1']=[dict(BAS_DD=day,IDX_CLSS='대표지수',IDX_NM=m,CLSPRC_IDX='100'),dict(BAS_DD=day,IDX_CLSS='업종',IDX_NM='test',CLSPRC_IDX='101')]
+            p[s]['OutBlock_1']=[dict(BAS_DD=day,IDX_CLSS='대표지수',IDX_NM=m,CLSPRC_IDX='-' if broad_bad else '100'),dict(BAS_DD=day,IDX_CLSS='업종',IDX_NM='test',CLSPRC_IDX='101' if bad is None else bad)]
+            if duplicate:p[s]['OutBlock_1'].append(dict(p[s]['OutBlock_1'][-1]))
         raw=canonical(p)
         return (day,gzip.compress(raw),digest(raw),2,dict(day=day,source='KRX_OFFICIAL',complete=True,index_close={m:100 for m in SERVICES},response_sha256={s:digest(canonical(v)) for s,v in p.items()}))
     daily={d:audit(fixture(d)) for d in DAYS}
@@ -113,6 +142,21 @@ def self_test():
     try:audit(a)
     except ValueError:pass
     else:raise AssertionError('broad mismatch accepted')
+    # A bad sector row stays unavailable and never completes the 6-day feature.
+    q={d:audit(fixture(d,bad='-' if d==DAYS[0] else None)) for d in DAYS}
+    x=coverage(q)
+    assert x['state']=='AUDIT_COMPLETE_WITH_QUARANTINE'
+    assert x['markets']['KOSPI']['complete_six_session_identities']==1
+    assert x['markets']['KOSPI']['quarantined_rows']==1
+    assert x['markets']['KOSPI']['quarantine_reasons']=={'NOT_REPORTED':1}
+    for raw,reason in [('0','NONPOSITIVE'),('NaN','NOT_FINITE'),('invalid','NOT_NUMERIC'),(True,'INVALID_TYPE'),('1000000000001','OUT_OF_RANGE')]:
+        assert close_value({'CLSPRC_IDX':raw})==(None,reason)
+    assert close_value({})==(None,'MISSING')
+    assert close_value({'CLSPRC_IDX':'1,234.50'})==(Decimal('1234.50'),None)
+    for bad in (fixture(DAYS[0],broad_bad=True),fixture(DAYS[0],bad='-',duplicate=True)):
+        try:audit(bad)
+        except AuditRejected:pass
+        else:raise AssertionError('invalid broad or duplicate accepted')
     assert safe_reason(AuditRejected('response hashes'))=='response hashes'
     assert safe_reason(ValueError('private provider detail'))=='UNCLASSIFIED_VALIDATION_FAILURE'
     assert safe_reason(AuditRejected('unrecognized'))=='UNCLASSIFIED_VALIDATION_FAILURE'
@@ -125,7 +169,7 @@ if __name__=='__main__':
         try:
             report=run(os.environ.pop('NOVA_MAX_READONLY_DSN'))
             print(json.dumps(report,ensure_ascii=False,allow_nan=False))
-            if report['state']!='AUDIT_COMPLETE':raise SystemExit(1)
+            if report['state'] not in ('AUDIT_COMPLETE','AUDIT_COMPLETE_WITH_QUARANTINE'):raise SystemExit(1)
         except Exception as e:
             print(json.dumps({'state':'AUDIT_FAILED','error_type':type(e).__name__,'reason':safe_reason(e),'provider_calls':0,'orders_enabled':False}))
             raise SystemExit(1) from None
