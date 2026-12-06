@@ -86,6 +86,8 @@ def assess(raw,idx,days,base,panel,source_sha):
     q=compare(f[f.day.isin(mature)],panel[panel.day.isin(mature)],r[r.day.isin(mature)])
     from research_energy_pro.regime_recovery import assess as recovery_assess
     recovery=recovery_assess(f,panel,r,days)
-    return dict(version='NOVA-REGIME-GATE-DIAGNOSTIC-V1',source_sha256=source_sha,recovery=recovery,
+    from research_energy_pro.recovery_confirmation import assess as confirm_assess
+    confirmation=confirm_assess(f,panel,r,idx,days,recovery)
+    return dict(version='NOVA-REGIME-GATE-DIAGNOSTIC-V1',source_sha256=source_sha,recovery=recovery,confirmation=confirmation,
         frozen_feature_parity=True,scope='two slots per market-day; not production global selector',
         regimes=q,retrospective_only=True,independent_future_verified=False,live_promotion_authorized=False,orders_enabled=False)
