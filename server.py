@@ -828,6 +828,18 @@ def chart_signal_date(request: Request, symbol: str, day: str):
     except Exception:raise HTTPException(503,'SIGNAL_DATE_DATA_UNAVAILABLE') from None
     return JSONResponse(result,headers={'Cache-Control':'private, no-store'})
 
+@app.get('/api/research/sector-program-dashboard')
+def sector_program_dashboard(request: Request):
+    _authorize(request)
+    _limit(request)
+    from nova_rolling_sector_dashboard import read_dashboard
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    try:
+        result=_cached(('rolling-sector-dashboard-v1',datetime.now(ZoneInfo('Asia/Seoul')).strftime('%Y%m%d%H%M')),60,lambda:read_dashboard(os.getenv('DATABASE_URL','').strip(),datetime.now(ZoneInfo('Asia/Seoul'))))
+    except Exception:raise HTTPException(503,'SECTOR_PROGRAM_DASHBOARD_UNAVAILABLE') from None
+    return JSONResponse(result,headers={'Cache-Control':'private, no-store'})
+
 @app.get('/api/research/aae-dashboard')
 def aae_dashboard(request: Request):
     _authorize(request)

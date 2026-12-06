@@ -36,9 +36,9 @@ def close_value(row):
     if value>10**12:return None,'OUT_OF_RANGE'
     return value,None
 
-def audit(row):
+def audit(row,allowed_days=DAYS):
     day,packed,h,n,summary=row
-    require(day in DAYS and 0<len(packed)<=LIMIT and type(n) is int and n>0,'scope')
+    require(day in allowed_days and 0<len(packed)<=LIMIT and type(n) is int and n>0,'scope')
     with gzip.GzipFile(fileobj=io.BytesIO(bytes(packed))) as f:raw=f.read(LIMIT+1)
     require(0<len(raw)<=LIMIT and digest(raw)==h,'bundle hash')
     p=json.loads(raw)

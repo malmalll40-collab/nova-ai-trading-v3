@@ -44,6 +44,7 @@ jobs:
           node --check static/energy_research.js
           node --test tests/test_energy_research.cjs
           node --check static/recommendations.js
+          node --check static/sector_program.js
           node --check static/sw.js
           node --check static/candles.js
           node --check static/app.js
@@ -60,9 +61,9 @@ jobs:
           import xml.etree.ElementTree as ET
           root = ET.parse('/tmp/nova-regression.xml').getroot()
           cases = list(root.iter('testcase'))
-          assert len(cases) == 1179, f'Expected 1179 cases, got {len(cases)}'
+          assert len(cases) == 1184, f'Expected 1184 cases, got {len(cases)}'
           assert not any(c.find(k) is not None for c in cases for k in ('failure','error','skipped'))
-          print('All 1179 regression cases passed without skips')
+          print('All 1184 regression cases passed without skips')
           PY
       - name: Verify Render archive overlay
         if: always()

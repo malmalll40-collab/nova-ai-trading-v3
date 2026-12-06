@@ -257,6 +257,11 @@
 <p class="note">Neon 연구 기록과 일봉 수집 상태를 직접 조회합니다. 조회는 수집·학습·매수 신호·복원을 실행하지 않습니다.</p>
 <button type="button" id="aaeDashboardRefresh" class="secondary-button wide">AAE 상태 조회</button>
 <p id="aaeDashboardStatus" role="status" aria-live="polite">조회 대기</p><div id="aaeDashboardResult" aria-live="polite"></div>
+</section><section class="panel" id="sectorProgramPanel" aria-labelledby="sectorProgramTitle">
+<div class="section-title-row"><div><span class="eyebrow">SECTOR · PROGRAM FLOW</span><h3 id="sectorProgramTitle">업종 상대강도 · 프로그램 매매 연구</h3></div><span class="tiny-tag">실전 미반영</span></div>
+<p class="note">기존 KRX 보관 지수를 읽어 1·5·20거래일 시장 대비 상대강도를 계산합니다. 산업별 업종·종목 소속은 아직 미검증이며 프로그램 매매 자료는 미수집 상태입니다. 신규 공급원 호출이나 자동매매를 실행하지 않습니다.</p>
+<button type="button" class="secondary-button wide" id="sectorProgramRefresh">저장 자료 상대강도 조회</button>
+<p id="sectorProgramStatus" role="status" aria-live="polite">수동 조회 대기</p><div id="sectorProgramResult" aria-live="polite"></div>
 </section><section class="panel" id="forwardShadowPanel" aria-labelledby="forwardShadowTitle">
   <div class="section-title-row"><div><span class="eyebrow">CLOUD SHADOW · KRX</span><h3 id="forwardShadowTitle">모의투자 성과 · 자동 수집</h3></div><span class="tiny-tag">실전 미반영</span></div>
   <p class="note">실제 KRX 일봉 기반 가상 체결 · 초기 1,000만원 · 5거래일 보유 · 왕복 비용 0.6% · 유동성 고정 전략. 기존 매수 판단과 별개이며 실제 주문은 없습니다.</p>
@@ -807,6 +812,7 @@
   <script src="/static/hybrid_preview.js?v=__NOVA_APP_VERSION__-hybrid2" defer></script>
   <script src="/static/aae_etf_info.js?v=__NOVA_APP_VERSION__-etf2" defer></script>
   <script src="/static/aae_dashboard.js?v=__NOVA_APP_VERSION__-aae2-ux2" defer></script>
+  <script src="/static/sector_program.js?v=__NOVA_APP_VERSION__-sector1" defer></script>
   <script src="/static/popular.js" defer></script>
   <script src="/static/recommendation_history.js" defer></script>
   <script src="/static/intraday_context.js" defer></script>
