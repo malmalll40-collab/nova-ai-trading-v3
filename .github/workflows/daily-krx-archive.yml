@@ -9,10 +9,11 @@ on:
       - '.github/workflows/daily-krx-archive.yml'
       - 'server.py'
   schedule:
-    # 16:30 and 19:30 KST, after the regular market is closed.
-    # Both use the existing published-late slot; no new retry allowance.
-    # The dedicated research collector retains its morning schedule.
-    - cron: '30 7 * * 1-5'
+    # 08:35 KST Mon-Fri (UTC Sun-Thu), after the existing 08:15
+    # request eligibility and outside the 08:05 prospective capture.
+    # Keep 19:30 KST fallback; server publication/admission/slot guards unchanged.
+    # No new scheduled run count; distinct existing early/late slots can retry gaps.
+    - cron: '35 23 * * 0-4'
     - cron: '30 10 * * 1-5'
   workflow_dispatch:
 permissions:
@@ -31,6 +32,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m pip install -r requirements.txt pytest
+      - run: python krx_publication.py
       - run: python -m pytest -q tests/test_daily_krx_archive.py
       - run: python -m py_compile server.py forward_shadow/daily_archive.py forward_shadow/daily_oidc.py
   collect:
