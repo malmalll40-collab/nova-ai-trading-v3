@@ -90,8 +90,8 @@ def program_features(payload,days):
             'currency_amount_used':False,'cross_session_volume_scope_verified':False}
 
 
-def collect(api, *, symbol, market, sector_code, asof, now, include_series=False):
-    """Exactly three quote GETs after identity/calendar validation. Never called by scans."""
+def request_plan(*, symbol, market, sector_code, asof, now):
+    """Exact three-request scope; no I/O to KIS."""
     now=local(now)
     if market not in MARKETS or not re.fullmatch(r'\d{6}\.(KS|KQ)',symbol) or not symbol.endswith('.KS' if market=='KOSPI' else '.KQ'):
         raise ValueError('SYMBOL_MARKET')
@@ -104,13 +104,19 @@ def collect(api, *, symbol, market, sector_code, asof, now, include_series=False
     days=[d for d in calendar if d<=asof][-21:]
     if len(days)!=21:raise ValueError('HISTORY_LENGTH')
     def index(code):
-        raw=api.get(INDEX_PATH,'FHKUP03500100',{'FID_COND_MRKT_DIV_CODE':'U','FID_INPUT_ISCD':code,
-              'FID_INPUT_DATE_1':days[0].strftime('%Y%m%d'),'FID_INPUT_DATE_2':asof.strftime('%Y%m%d'),'FID_PERIOD_DIV_CODE':'D'})
-        return index_series(raw,code,days)
-    name,sector=index(sector_code)
-    market_name,benchmark=index(MARKETS[market])
-    raw=api.get(PROGRAM_PATH,'FHPPG04650201',{'FID_COND_MRKT_DIV_CODE':'J','FID_INPUT_ISCD':symbol[:6],
-                'FID_INPUT_DATE_1':asof.strftime('%Y%m%d')})
+        return (INDEX_PATH,'FHKUP03500100',{'FID_COND_MRKT_DIV_CODE':'U','FID_INPUT_ISCD':code,
+                'FID_INPUT_DATE_1':days[0].strftime('%Y%m%d'),'FID_INPUT_DATE_2':asof.strftime('%Y%m%d'),'FID_PERIOD_DIV_CODE':'D'})
+    return days,(index(sector_code),index(MARKETS[market]),(PROGRAM_PATH,'FHPPG04650201',{'FID_COND_MRKT_DIV_CODE':'J','FID_INPUT_ISCD':symbol[:6],
+                'FID_INPUT_DATE_1':asof.strftime('%Y%m%d')}))
+
+
+def collect(api, *, symbol, market, sector_code, asof, now, include_series=False):
+    """Three logical quote requests; the injected transport must authorize physical I/O."""
+    now=local(now)
+    days,requests=request_plan(symbol=symbol,market=market,sector_code=sector_code,asof=asof,now=now)
+    name,sector=index_series(api.get(*requests[0]),sector_code,days)
+    market_name,benchmark=index_series(api.get(*requests[1]),MARKETS[market],days)
+    raw=api.get(*requests[2])
     flow=program_features(raw,days[-5:])
     result={'version':VERSION,'symbol':symbol,'market':market,'sector_code':sector_code,'sector_name':name,
             'market_index_name':market_name,'asof':asof.isoformat(),'observed_at':now.isoformat(),
@@ -126,8 +132,7 @@ def collect(api, *, symbol, market, sector_code, asof, now, include_series=False
 
 
 def main():
-    import argparse, os, json
-    from data_sources import KIS
+    import argparse
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--symbol',required=True)
     parser.add_argument('--market',choices=sorted(MARKETS),required=True)
@@ -137,18 +142,6 @@ def main():
     parser.add_argument('--output',help='New local observation file; refuses overwrite. No DB write.')
     a=parser.parse_args()
     if not a.execute:parser.error('Explicit --execute required')
-    key=os.getenv('KIS_APP_KEY','');secret=os.getenv('KIS_APP_SECRET','')
-    if not key or not secret:parser.error('Existing KIS environment credentials required')
-    from krx_publication import KST
-    try:
-        if a.output:
-            from nova_sector_program_observation import capture,save_new
-            result=capture(KIS(key,secret),symbol=a.symbol,market=a.market,sector_code=a.sector_code,asof=a.asof,clock=lambda:datetime.now(KST))
-            save_new(a.output,result)
-        else:
-            result=collect(KIS(key,secret),symbol=a.symbol,market=a.market,sector_code=a.sector_code,asof=a.asof,now=datetime.now(KST))
-    except Exception:
-        parser.exit(2,'Pilot failed validation or provider access; no research result accepted.\n')
-    print(json.dumps(result,ensure_ascii=False,allow_nan=False))
+    parser.exit(2,'Live pilot coordinator not installed. Direct shared-account CLI requests are disabled; no provider call attempted.\n')
 
 if __name__=='__main__':main()
