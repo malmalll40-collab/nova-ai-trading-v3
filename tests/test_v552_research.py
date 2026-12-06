@@ -142,3 +142,36 @@ def test_manual_minutes_api_isolated_from_default_live_fetch(monkeypatch):
         assert len(calls)==2 and calls[0]==() and calls[1][-1] is True
     finally:
         server.CACHE.clear();server.RATE.clear()
+
+
+def test_manual_minute_rate_isolation_and_bounded_retry(monkeypatch):
+    import server
+    from fastapi import HTTPException
+    from types import SimpleNamespace
+    monkeypatch.setattr(server,'RATE',{})
+    monkeypatch.setattr(server,'MANUAL_MINUTE_RATE',{})
+    request=SimpleNamespace(client=SimpleNamespace(host='fixture'))
+    for _ in range(24):server._limit(request)
+    with pytest.raises(HTTPException) as shared:server._limit(request)
+    assert shared.value.status_code==429
+    for _ in range(6):server._limit_manual_minute(request)
+    with pytest.raises(HTTPException) as manual:server._limit_manual_minute(request)
+    assert manual.value.status_code==429 and 1<=int(manual.value.headers['Retry-After'])<=60
+    assert len(server.RATE['fixture'])==24 and len(server.MANUAL_MINUTE_RATE['fixture'])==6
+
+
+def test_manual_minute_busy_preserves_retry_after(monkeypatch):
+    from fastapi.testclient import TestClient
+    import server
+    monkeypatch.setattr(server,'MANUAL_MINUTE_RATE',{})
+    monkeypatch.setenv('KIS_APP_KEY','test');monkeypatch.setenv('KIS_APP_SECRET','test');monkeypatch.delenv('NOVA_ACCESS_TOKEN',raising=False)
+    monkeypatch.setattr(live,'fetch',lambda *a:pytest.fail('busy chart must not call KIS'))
+    server.CACHE.clear();server.RATE.clear()
+    assert server.MANUAL_MINUTE_SLOTS.acquire(blocking=False)
+    assert server.MANUAL_MINUTE_SLOTS.acquire(blocking=False)
+    try:
+        r=TestClient(server.app).get('/api/chart/analysis-live?symbol=000660.KS&mode=5분&history=true')
+        assert r.status_code==429 and r.headers['Retry-After']=='5'
+    finally:
+        server.MANUAL_MINUTE_SLOTS.release();server.MANUAL_MINUTE_SLOTS.release()
+        server.CACHE.clear();server.RATE.clear()

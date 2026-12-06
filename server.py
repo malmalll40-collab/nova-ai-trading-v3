@@ -178,6 +178,8 @@ CACHE_KEY_LOCKS = {}
 CACHE = {}
 RATE = {}
 SCAN_STATUS_RATE = {}
+MANUAL_MINUTE_RATE = {}
+MANUAL_MINUTE_SLOTS = threading.BoundedSemaphore(2)
 CACHE_TTL = 52
 FIN_CACHE_TTL = 6 * 3600
 JOURNAL_CACHE_LOCK = threading.Lock()
@@ -308,6 +310,21 @@ def _limit(request: Request):
         RATE[ip] = ts
         if len(RATE)>500:
             RATE.clear()
+
+
+def _limit_manual_minute(request: Request):
+    """Bound authenticated manual chart requests independently of background UI reads."""
+    ip=request.client.host if request.client else 'unknown'
+    now=time.monotonic()
+    with CACHE_LOCK:
+        for key, stamps in list(MANUAL_MINUTE_RATE.items()):
+            if not stamps or now-stamps[-1]>=60:
+                MANUAL_MINUTE_RATE.pop(key,None)
+        ts=[x for x in MANUAL_MINUTE_RATE.get(ip,[]) if now-x<60]
+        if len(ts)>=6 or (ip not in MANUAL_MINUTE_RATE and len(MANUAL_MINUTE_RATE)>=500):
+            retry=max(1,math.ceil(60-(now-ts[0]))) if ts else 60
+            raise HTTPException(429,'수동 분봉 조회 제한입니다.',headers={'Retry-After':str(retry)})
+        MANUAL_MINUTE_RATE[ip]=ts+[now]
 
 
 def _limit_scan_status(request: Request):
@@ -1062,7 +1079,9 @@ def long_chart(request: Request, symbol: str = '005930.KS', source: str = 'kis',
 
 @app.get('/api/chart/analysis-live')
 def analysis_live_chart(request: Request, symbol: str='005930.KS', mode: str='스윙', history: bool=False):
-    _authorize(request);_limit(request)
+    _authorize(request)
+    if history and mode in ('1분','5분','15분'):_limit_manual_minute(request)
+    else:_limit(request)
     try:
         symbol=ticker_format(symbol)
         if not re.fullmatch(r'\d{6}\.(KS|KQ)',symbol) or mode not in ('스윙','1분','5분','15분'):raise ValueError('국내 종목 및 지원 분석주기만 조회 가능')
@@ -1072,11 +1091,17 @@ def analysis_live_chart(request: Request, symbol: str='005930.KS', mode: str='�
     try:
         moment=datetime.now(KST)
         if history and mode!='스윙':
-            data=_cached(('v552-manual-minute-history',symbol,mode,moment.date().isoformat()),lambda:fetch(symbol,mode,key,secret,moment,True),ttl=12)
+            def read_minutes():
+                if not MANUAL_MINUTE_SLOTS.acquire(blocking=False):
+                    raise HTTPException(429,'다른 분봉 조회 진행 중입니다.',headers={'Retry-After':'5'})
+                try:return fetch(symbol,mode,key,secret,moment,True)
+                finally:MANUAL_MINUTE_SLOTS.release()
+            data=_cached(('v552-manual-minute-history',symbol,mode,moment.date().isoformat()),read_minutes,ttl=12)
             logging.getLogger('uvicorn.error').info('NOVA_MINUTE_CHART status=%s session=%s rows=%s pages=%s',data.get('history_status'),data.get('session_day'),len(data.get('rows',[])),data.get('pages',0))
         else:
             data=_cached(('v552-analysis-display',symbol,mode,moment.date().isoformat()),lambda:fetch(symbol,mode,key,secret),ttl=12)
         return JSONResponse(data,headers={'Cache-Control':'no-store'})
+    except HTTPException:raise
     except Exception:raise HTTPException(502,'KIS 분석주기 차트 조회 실패 · 마지막 확인 봉 유지') from None
 
 
