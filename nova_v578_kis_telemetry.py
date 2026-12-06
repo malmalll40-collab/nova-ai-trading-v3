@@ -47,6 +47,9 @@ class LocalTelemetry:
                 raise RuntimeError('SHARED_GATE_INSTALL_UNSAFE')
             self._shared_gate=gate
 
+    def shared_gate_installed(self):
+        with self._lock:return self._shared_gate is not None
+
     def transport_options(self):
         # Redirects can create additional unreserved physical HTTP requests.
         return {'allow_redirects':False} if self._shared_gate is not None else {}
