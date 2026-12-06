@@ -125,3 +125,5 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Verify PostgreSQL history transactions
         run: python integration_checks/history_postgres.py
+      - name: Verify stock and ETF cross-process admission
+        run: python integration_checks/krx_etf_admission_postgres.py
