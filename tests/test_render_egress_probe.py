@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from unittest.mock import Mock
+from unittest.mock import MagicMock
 import pytest
 import nova_render_egress_probe as p
 def test_in_range():
@@ -16,7 +16,7 @@ def test_date_gate():
     assert not p.allowed({},now)
     assert not p.allowed({"NOVA_RENDER_EGRESS_PROBE_DATE":"2026-12-06"},now)
 def test_single_fixed_url_without_redirects():
-    s=Mock()
+    s=MagicMock()
     resp=s.get.return_value.__enter__.return_value
     resp.status_code=200
     resp.iter_content.return_value=[b"74.220.60.5"]
