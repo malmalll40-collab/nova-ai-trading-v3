@@ -6,6 +6,7 @@ No transport, DB writes, trading or production signal dependencies.
 """
 from datetime import date, datetime
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 import re
 
 def native_int(value, *, net=False):
@@ -36,7 +37,7 @@ def research_features(rows, reference, *, sessions, observed_at, decision_at):
         not isinstance(d, str) or not re.fullmatch(r"[0-9]{8}", d)
         or date.fromisoformat(d).weekday() >= 5 for d in days):
         raise ValueError("SESSIONS")
-    if date.fromisoformat(days[-1]) > observed_at.date():
+    if date.fromisoformat(days[-1]) >= observed_at.astimezone(ZoneInfo('Asia/Seoul')).date():
         raise ValueError("FUTURE_SESSION")
     if not isinstance(rows, list) or len(rows) != 5 or not isinstance(reference, dict):
         raise ValueError("COVERAGE")
@@ -44,6 +45,8 @@ def research_features(rows, reference, *, sessions, observed_at, decision_at):
         raise ValueError("REFERENCE_COVERAGE")
     by_day = {}
     for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError('ROW')
         d = row.get("dt")
         if d not in days or d in by_day or row.get("stex_tp") != "KRX":
             raise ValueError("DATE_OR_EXCHANGE")
@@ -52,6 +55,8 @@ def research_features(rows, reference, *, sessions, observed_at, decision_at):
     scale_checks = []
     for d in days:
         row, ref = by_day[d], reference[d]
+        if not isinstance(ref, dict):
+            raise ValueError('REFERENCE')
         b,s,n = (native_int(row.get("prm_"+k+"_qty"), net=k=="netprps")
                  for k in ("buy","sell","netprps"))
         ba,sa,na = (native_int(row.get("prm_"+k+"_amt"), net=k=="netprps")
