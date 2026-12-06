@@ -29,10 +29,10 @@ def test_controls_and_results_are_independently_accessible():
     assert not s.select_one('[data-v6-recommend-target="v6FullResults"]')
     assert s.select_one('[data-v6-recommend-target="signalSearchMenu"]')['aria-controls']=='signalSearchMenu v6SignalSearchResults'
     assert s.select_one('#signalSearchMenu #signalSearchRun') and s.select_one('#v6SignalSearchResults #signalSearchResults')
-    assert s.select_one('script[src*="/static/signal_search.js?"]')['src'].endswith('-pps3-dateclarity1')
+    assert s.select_one('script[src*="/static/signal_search.js?"]')['src'].endswith('-pps3-dateclarity1-latest2')
     assert {x['value'] for x in s.select('#signalSearchKinds input')}=={'atr','energy','pro','ai','pps_atr','pps_energy','pps_pro','pps_core'}
     assert "pps-research-v1-pps-search3" in Path('static/sw.js').read_text()
-    assert "path==='/static/signal_search.js'?'-pps3-dateclarity1'" in Path('static/sw.js').read_text()
+    assert "path==='/static/signal_search.js'?'-pps3-dateclarity1-latest2'" in Path('static/sw.js').read_text()
     assert "path==='/static/recommendations.js'?'-dateclarity1'" in Path('static/sw.js').read_text()
     assert "path==='/static/candles.js'?'-ppschart4'" in Path('static/sw.js').read_text()
     assert "['/static/app.js','/static/terminal.css'].includes(path)?'-date6'" in Path('static/sw.js').read_text()
