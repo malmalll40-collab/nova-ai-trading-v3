@@ -249,7 +249,15 @@ def scheduled(request:Request):
     except ValueError:raise HTTPException(401,'UNAUTHORIZED') from None
     if not LOCAL.acquire(blocking=False):raise HTTPException(409,'DAILY_ARCHIVE_BUSY')
     try:
-        report=run(os.getenv('DATABASE_URL','').strip(),os.getenv('KRX_API_KEY','').strip(),identity,datetime.now(KST),archive_admitted)
+        dsn=os.getenv('DATABASE_URL','').strip()
+        report=run(dsn,os.getenv('KRX_API_KEY','').strip(),identity,datetime.now(KST),archive_admitted)
+        # Optional bounded diagnostic only after the archive transaction commits.
+        if report.get('added_days'):
+            try:
+                from nova_hybrid_archive_reconcile import after_collection
+                report['hybrid_reconciliation']=after_collection(dsn,report,datetime.now(KST),archive_admitted)
+            except Exception:
+                report['hybrid_reconciliation']={'state':'RECONCILIATION_UNAVAILABLE','orders_enabled':False}
         return JSONResponse(report,headers={'Cache-Control':'no-store'})
     except Exception:raise HTTPException(503,'DAILY_ARCHIVE_UNAVAILABLE') from None
     finally:LOCAL.release()
