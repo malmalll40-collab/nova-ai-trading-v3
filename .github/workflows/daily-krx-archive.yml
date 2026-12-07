@@ -8,6 +8,7 @@ on:
       - 'krx_publication.py'
       - 'forward_shadow/collector.py'
       - 'tests/test_daily_krx_archive.py'
+      - 'tests/test_daily_archive_workflow_retry.py'
       - '.github/workflows/daily-krx-archive.yml'
       - 'server.py'
   schedule:
@@ -35,7 +36,7 @@ jobs:
           python-version: '3.11'
       - run: python -m pip install -r requirements.txt pytest
       - run: python krx_publication.py
-      - run: python -m pytest -q tests/test_daily_krx_archive.py tests/test_daily_hybrid_reconcile.py
+      - run: python -m pytest -q tests/test_daily_krx_archive.py tests/test_daily_hybrid_reconcile.py tests/test_daily_archive_workflow_retry.py
       - run: python -m py_compile server.py forward_shadow/daily_archive.py forward_shadow/daily_oidc.py
   collect:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -58,12 +59,24 @@ jobs:
             sleep 10
           done
           if [ "$ready" != true ]; then echo 'Versioned collector endpoint unavailable'; exit 1; fi
-          token="$(curl --fail --silent --show-error --max-time 20 \
-            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            --get --data-urlencode "audience=$endpoint" \
-            "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -er '.value')"
-          echo "::add-mask::$token"
-          curl --silent --show-error --fail-with-body --max-time 600 \
-            -X POST -H "Authorization: Bearer $token" "$endpoint" -o /tmp/nova-daily.json
-          jq '{state,latest_day,added_days,missing_days,not_yet_published_days,added_stock_rows,error,provider_failure,provider_calls_attempted,hybrid_reconciliation,orders_enabled}' /tmp/nova-daily.json
-          jq -e '.state == "COMPLETE" or .state == "PARTIAL" or .state == "ALREADY_ATTEMPTED" or .state == "OUTSIDE_WINDOW" or .state == "ADMISSION_DEFERRED"' /tmp/nova-daily.json >/dev/null
+          # Admission deferral occurs before a durable claim or provider call.
+          # Retry only that explicit state; ambiguous HTTP/transport failures stop.
+          for admission_attempt in 1 2 3; do
+            token="$(curl --fail --silent --show-error --max-time 20 \
+              -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              --get --data-urlencode "audience=$endpoint" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -er '.value')"
+            echo "::add-mask::$token"
+            curl --silent --show-error --fail-with-body --max-time 600 \
+              -X POST -H "Authorization: Bearer $token" "$endpoint" -o /tmp/nova-daily.json
+            jq '{state,latest_day,added_days,missing_days,not_yet_published_days,added_stock_rows,error,provider_failure,provider_calls_attempted,hybrid_reconciliation,orders_enabled}' /tmp/nova-daily.json
+            if ! jq -e '.state == "ADMISSION_DEFERRED" and (.provider_calls_attempted // 0) == 0 and .orders_enabled == false' /tmp/nova-daily.json >/dev/null; then
+              break
+            fi
+            if [ "$admission_attempt" -eq 3 ]; then
+              echo 'Daily archive admission still deferred; collection not confirmed'
+              exit 1
+            fi
+            sleep 60
+          done
+          jq -e '.state == "COMPLETE" or .state == "PARTIAL" or .state == "ALREADY_ATTEMPTED" or .state == "OUTSIDE_WINDOW"' /tmp/nova-daily.json >/dev/null
