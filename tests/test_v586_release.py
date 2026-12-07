@@ -20,7 +20,7 @@ def test_served_index_release_and_discovery():
     assert 'id="patternMenuBody">' in html
     assert 'id="patternMenuToggle"' not in html
     for asset in ('pattern_research.js','recommendations.js','candles.js','investor_flow.js','app.js','v5_dashboard.js'):
-        suffix={'candles.js':'-ppschart4-chartfix1-minute2-rate1-flowlink1','investor_flow.js':'-flowlink1','app.js':'-date6','recommendations.js':'-dateclarity1-ux1'}.get(asset,'')
+        suffix={'candles.js':'-ppschart4-chartfix1-minute2-rate1-flowlink1-flowgraph1','investor_flow.js':'-flowlink1-flowgraph1','app.js':'-date6','recommendations.js':'-dateclarity1-ux1'}.get(asset,'')
         assert '/static/'+asset+'?v='+APP_VERSION+suffix+'"' in html
     assert r.headers['cache-control']=='no-cache'
 
