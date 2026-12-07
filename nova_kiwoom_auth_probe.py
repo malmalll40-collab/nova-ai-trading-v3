@@ -3,7 +3,7 @@ No orders, balance queries, token persistence, raw response logs or auto retry.
 """
 from datetime import date,datetime
 import os
-from nova_kiwoom_program_pilot import issue_token,post,PROGRAM_PATH,API_ID
+from nova_kiwoom_program_pilot import issue_token,post,PROGRAM_PATH,API_ID,plan,native_summary
 from krx_publication import KST
 
 def claim(dsn,day):
@@ -42,6 +42,15 @@ def run(session,observed,env,now,claim_once=claim):
         if not isinstance(rows,list) or not rows or len(rows)>1000 or not all(isinstance(r,dict) and isinstance(r.get('dt'),str) for r in rows):
             return dict(base,state='AUTH_OK_QUERY_SHAPE_UNVERIFIED')
         if not any(r['dt']=='20261204' for r in rows):return dict(base,state='AUTH_OK_QUERY_DATE_UNVERIFIED')
-        return dict(base,state='AUTH_AND_QUERY_OK',query_verified=True,response_rows=len(rows),asof='20261204',
-                    unit_scope_verified=False,static_ip_verified=False)
+        report=dict(base,state='AUTH_AND_QUERY_OK',query_verified=True,response_rows=len(rows),asof='20261204',
+                    unit_scope_verified=False,static_ip_verified=False,native_quality_verified=False,
+                    program_data_verified=False,live_promotion_authorized=False)
+        try:
+            _,days=plan('005930.KS',date(2026,12,4),now)
+            summary=native_summary(obj,days)
+            report.update(native_quality_verified=summary['native_quantity_accounting_validated'] is True,
+                          validated_sessions=summary['sessions'])
+        except Exception:
+            report['native_quality_state']='UNVERIFIED'
+        return report
     except Exception:return dict(base,state='AUTH_OK_QUERY_FAILED')
