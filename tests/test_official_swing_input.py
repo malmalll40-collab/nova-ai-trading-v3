@@ -34,3 +34,21 @@ def test_unreviewed_missing_date_is_still_rejected():
     labels=[pd.Timestamp(d).date().isoformat() for d in days]
     r=[dict(symbol=SYMBOL,day=d,Open=100,High=110,Low=90,Close=100,Volume=1000,shares=1000,delta=0) for d in labels]
     with pytest.raises(ValueError,match='HISTORY_GAP'):validate(r[:20]+r[21:],labels,SYMBOL)
+
+def test_sensitivity_uses_fixed_history_and_never_authorizes_signals():
+    from nova_official_volume_sensitivity import evaluate
+    f=validate(rows(),DAYS,SYMBOL)
+    before=f.copy(deep=True)
+    q=evaluate(f)
+    assert q['evaluated_bars']==46 and q['mature_decision_bars']==41
+    assert set(q['variants'])=={'1.0','0.95','0.9','0.8'}
+    assert q['variants']['1.0']['raw_changes']==q['variants']['1.0']['strict_changes']==0
+    assert not q['signal_authorized'] and not q['actual_kis_comparison']
+    pd.testing.assert_frame_equal(f,before)
+
+def test_share_change_diagnostic_does_not_waive_gate():
+    from nova_official_volume_sensitivity import diagnostics
+    r=rows();r[-1]['shares']=2000
+    q=diagnostics(r)
+    assert q==[dict(day=DAYS[-1],prior_shares=1000,shares=2000,price_chain_matches=True)]
+    with pytest.raises(ValueError,match='SHARE_CHANGE'):validate(r,DAYS,SYMBOL)
