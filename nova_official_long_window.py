@@ -38,6 +38,25 @@ def panel(inventory):
     require(len(selected)==LIMIT and selected.issubset(inventory),'PANEL_SCOPE')
     return sorted(selected)
 
+def validation_rejection(stats):
+    """Diagnose the frozen training-selected role; never select on validation.
+    Preserve signal_stats as the sole selection/validation authority.
+    """
+    roles=stats['roles']
+    selected=stats.get('selected_id')
+    if selected is None:
+        return 'NO_POSITIVE_TRAIN_ROLE' if any(r['train_sufficient'] for r in roles) else 'TRAIN_SAMPLE_SHORT'
+    row=next((r for r in roles if r['id']==selected),None)
+    require(row is not None,'SELECTED_ROLE_MISSING')
+    if stats['selected_validation_positive']:
+        return 'VALIDATION_PASS_ACTIVE' if stats['selected_active_now'] else 'VALIDATION_PASS_INACTIVE'
+    val=row['validation']
+    if not row['validation_sufficient']:return 'SELECTED_VALIDATION_SAMPLE_SHORT'
+    if val['mean_net_pct'] is None or val['mean_net_pct']<=0:return 'VALIDATION_NET_NONPOSITIVE'
+    if val['hit_pct'] is None or val['hit_pct']<=50:return 'VALIDATION_HIT_NOT_ABOVE_50'
+    if (val['wilson_lower_pct'] or 0)<40:return 'VALIDATION_CONFIDENCE_LOW'
+    return 'VALIDATION_OTHER_HOLD'
+
 def audit(rows,days):
     h={d:r for d,r in rows.items()}
     reason,suffix,flags=classify(h,days)
@@ -48,7 +67,7 @@ def audit(rows,days):
     cfg=Config.for_mode('스윙')
     d=decide(f,cfg);q=quality_gate(f,cfg,raw_signal=d.signal)
     stats=signal_performance(f,cfg)
-    return dict(result,train_sufficient_roles=sum(r['train_sufficient'] for r in stats['roles']),
+    return dict(result,validation_reason=validation_rejection(stats),train_sufficient_roles=sum(r['train_sufficient'] for r in stats['roles']),
                 validation_sufficient_roles=sum(r['validation_sufficient'] for r in stats['roles']),
                 selected_validation_positive=stats['selected_validation_positive'],
                 selected_active_now=stats['selected_active_now'],raw_buy=d.signal=='BUY',
@@ -64,6 +83,7 @@ def window_reports(history,days,symbols):
             rr=[audit(history[s],window) for s in symbols if s.endswith(suffix)]
             states=Counter(r['state'] for r in rr);ready=[r for r in rr if r['state']=='READY']
             markets[market]=dict(panel=len(rr),states=dict(states),ready=len(ready),
+                validation_reasons=dict(sorted(Counter(r['validation_reason'] for r in ready).items())),
                 sufficient_train=sum(r['train_sufficient_roles']>0 for r in ready),
                 sufficient_validation=sum(r['validation_sufficient_roles']>0 for r in ready),
                 positive_selected=sum(r['selected_validation_positive'] for r in ready),
