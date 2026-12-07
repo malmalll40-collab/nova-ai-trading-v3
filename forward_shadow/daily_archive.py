@@ -185,9 +185,13 @@ def run(dsn,key,identity,now,admit):
         provider_used=cur.fetchone() is not None
         cur.execute(f'SELECT 1 FROM {NS}.run WHERE slot=%s',(stamp+'-resume-admission-retry',))
         stamp=resume_slot(stamp,previous,identity,retry_used=provider_used,admission_retry_used=cur.fetchone() is not None,legacy_zero=legacy_zero)
-        if stamp is None:return {'state':'ALREADY_ATTEMPTED','orders_enabled':False}
+        if stamp is None:
+            report,_=status(cur,days,deferred)
+            return dict(report,state='ALREADY_ATTEMPTED',provider_calls_attempted=0)
         cur.execute(f"INSERT INTO {NS}.run(slot,identity,status) VALUES (%s,%s,'RUNNING') ON CONFLICT DO NOTHING",(stamp,identity))
-        if cur.rowcount!=1:return {'state':'ALREADY_ATTEMPTED','orders_enabled':False}
+        if cur.rowcount!=1:
+            report,_=status(cur,days,deferred)
+            return dict(report,state='ALREADY_ATTEMPTED',provider_calls_attempted=0)
     added=[];error=None;provider_failure=None;active_day=None;active_service=None;provider_calls_attempted=0;deadline=time.monotonic()+RUN_BUDGET_SECONDS
     try:
         with tx(dsn) as cur:before,saved=status(cur,days,deferred)
