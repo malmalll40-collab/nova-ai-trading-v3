@@ -148,7 +148,9 @@ def run(dsn):
         if n>=LIMIT//2:missing[d]=n
     from nova_official_share_turnover import compare
     turnover=compare(history,days,symbols)
-    return dict(share_turnover_comparison=turnover,state='LONG_WINDOW_READBACK_COMPLETE',first_day=days[0],last_day=DAY,bounds=[bounds(n) for n in (110,*WINDOWS)],
+    from nova_official_volume_robustness import summarize
+    robustness=summarize(history,days,symbols)
+    return dict(volume_robustness=robustness,share_turnover_comparison=turnover,state='LONG_WINDOW_READBACK_COMPLETE',first_day=days[0],last_day=DAY,bounds=[bounds(n) for n in (110,*WINDOWS)],
         window_comparisons=out,markets=out['330']['markets'],common_gap_dates=dict(missing),monthly_reads=reads,verified_stage_rows=count,
         latest_inventory_sampling=True,financial_gate_applied=False,independent_holdout=False,
         research_only=True,signal_authorized=False,orders_enabled=False,provider_calls=0,db_write=False)
