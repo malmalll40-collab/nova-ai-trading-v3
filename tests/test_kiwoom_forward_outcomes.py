@@ -50,3 +50,24 @@ def test_missing_or_adjusted_price_path_rejected():
     q=m.audit([projection()],now=NOW,published={d.strftime('%Y%m%d') for d in DAYS},load=changed,planner=planner)
     assert q['matured']==0 and q['rows'][0]['state']=='OUTCOME_UNAVAILABLE'
     assert m.audit([],now=NOW,published=set(),load=load)['state']=='NO_EVIDENCE'
+
+
+def test_candidate_comparison_withholds_small_sample_rates():
+    a=dict(state='OUTCOME_MATURED',candidate=True,positive=True,clean=True,net_pct='4',mae_pct='-1')
+    b=dict(state='OUTCOME_MATURED',candidate=False,positive=False,clean=False,net_pct='-3',mae_pct='-6')
+    q=m.compare([a,b,dict(state='OVERLAP_EXCLUDED'),dict(state='OUTCOME_NOT_YET_PUBLISHED'),dict(state='OUTCOME_UNAVAILABLE')])
+    assert q['candidate']['n']==1 and q['candidate']['clean']==1
+    assert q['noncandidate']['n']==1 and q['noncandidate']['adverse']==1
+    assert q['all_eligible']['n']==2 and q['all_eligible']['mean_net_pct'] is None
+    assert q['candidate']['clean_rate_pct'] is None and q['noncandidate']['positive_rate_pct'] is None
+    assert q['counts']==dict(OUTCOME_MATURED=2,OUTCOME_NOT_YET_PUBLISHED=1,OUTCOME_UNAVAILABLE=1,OVERLAP_EXCLUDED=1)
+    assert not q['comparison_sample_sufficient'] and not q['uplift_verified']
+    assert q['pilot_cap_prevents_statistical_validation']
+
+def test_descriptive_rate_never_implies_independent_validation():
+    a=dict(state='OUTCOME_MATURED',candidate=True,positive=True,clean=False,net_pct='2',mae_pct='-1')
+    q=m.compare([a.copy() for _ in range(10)])
+    assert q['candidate']['positive_rate_pct']=='100.00'
+    assert q['candidate']['mean_net_pct']=='2.0000'
+    assert q['noncandidate']['n']==0 and q['noncandidate']['positive_rate_pct'] is None
+    assert not q['comparison_sample_sufficient'] and not q['performance_established']
