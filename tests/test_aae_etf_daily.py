@@ -45,7 +45,11 @@ def test_plan_and_auth():
         assert not oidc.identity(dict(scheduled,iat=int(at.timestamp())))
     assert oidc.identity(dict(scheduled,iat=scheduled['iat']+86400))
     assert oidc.identity(dict(scheduled,iat=scheduled['iat']+2*86400))
-    assert not oidc.identity(dict(scheduled,iat=scheduled['iat']+3*86400))
+    assert oidc.identity(dict(scheduled,iat=scheduled['iat']+3*86400))
+    assert not oidc.identity(dict(scheduled,iat=scheduled['iat']+5*86400))
+    for hour,minute,allowed in ((8,49,False),(8,50,True),(11,35,True),(20,10,True),(22,0,False)):
+        at=datetime(2026,12,10,hour,minute,tzinfo=ZoneInfo('Asia/Seoul'))
+        assert oidc.identity(dict(scheduled,iat=int(at.timestamp()))) is allowed
     assert not oidc.identity(dict(scheduled,iat=scheduled['iat']+7200))
     for changes in ({'event_name':'schedule'},{'ref':'refs/heads/other'},{'workflow_ref':'wrong'},{'aud':'wrong'}):
         assert not oidc.identity({**claims,**changes})
@@ -67,3 +71,37 @@ def test_fixed_catchup_dispatch_is_explicit_and_no_pilot_fallback(monkeypatch):
         q=e.catchup_dispatch(now,'test',dict(NOVA_ETF_FIXED_CATCHUP_ENABLED='1',DATABASE_URL='fixture',KRX_API_KEY='fixture'))
         assert q['state']=='FIXED_SCOPE_COMPLETE'
     assert len(seen)==2
+
+
+def test_continuous_disabled_by_default_no_db_or_provider(monkeypatch):
+    def forbidden(*a,**k):raise AssertionError('unexpected DB or provider call')
+    monkeypatch.setattr(e.stock,'tx',forbidden)
+    now=datetime(2026,12,10,8,50,tzinfo=ZoneInfo('Asia/Seoul'))
+    q=e.run('dsn','key','identity',now,forbidden,request=forbidden)
+    assert q['state']=='CONTINUOUS_DISABLED' and q['provider_calls_attempted']==0
+
+def test_continuous_prefix_guard_and_latest_archive_readback(monkeypatch):
+    from forward_shadow import etf_catchup as b
+    days=list(b.DAYS)+['20261204','20261207']
+    saved=dict.fromkeys(b.DAYS,1191)
+    class Cursor:
+        def __init__(self,failed=False,latest=None):self.calls=[];self.failed=failed;self.latest=latest
+        def execute(self,sql,args):self.calls.append(sql)
+        def fetchone(self):
+            sql=self.calls[-1]
+            if 'SELECT 1' in sql:return (1,) if self.failed else None
+            if 'state,target_day,error' in sql:return ('STORED',b.DAYS[0],None)
+            return self.latest
+        def fetchall(self):return ['fixture']
+    c=Cursor()
+    assert e.continuous_admission(c,days,{})=='CONTINUOUS_PREFIX_INCOMPLETE' and not c.calls
+    assert e.continuous_admission(c,days,{**saved,'20261207':1191})=='CONTINUOUS_PREFIX_INCOMPLETE'
+    assert e.continuous_admission(Cursor(failed=True),days,saved)=='CONTINUOUS_CATCHUP_FAILED'
+    monkeypatch.setattr(b,'verified_prefix',lambda *a:(list(b.DAYS),1191))
+    assert e.continuous_admission(Cursor(),days,saved) is None
+    newer={**saved,'20261204':1192}
+    assert e.continuous_admission(Cursor(),days,newer)=='CONTINUOUS_PREFIX_UNVERIFIED'
+    meta=dict(day='20261204',rows=1192)
+    monkeypatch.setattr(e,'verify',lambda *a:meta)
+    assert e.continuous_admission(Cursor(latest=(b'fixture','digest',1192,1191,meta)),days,newer) is None
+    assert e.continuous_admission(Cursor(latest=(b'fixture','digest',1192,1190,meta)),days,newer)=='CONTINUOUS_PREFIX_UNVERIFIED'

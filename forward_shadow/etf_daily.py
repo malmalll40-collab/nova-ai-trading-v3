@@ -89,7 +89,30 @@ def status(cur,days):
         require(q.get('day')==d and q.get('rows')==n and q.get('source')=='KRX_OFFICIAL','ETF_METADATA');saved[d]=n
     missing=plan(days,saved)
     return dict(base_through='20261125',latest_day=max(saved,default='20261125'),stored_sessions=len(saved),stored_rows=sum(saved.values()),missing_days=missing,inventory_verified=False,training_ready=False,orders_enabled=False),saved
-def run(dsn,key,identity,now,admit,request=fetch):
+CONTINUOUS_START='20261210'
+def continuous_admission(cur,days,saved):
+    """Read-only under the shared admission lock; never repair old gaps."""
+    from forward_shadow import etf_catchup as b
+    if list(saved)!=days[:len(saved)] or not set(b.DAYS)<=set(saved):
+        return 'CONTINUOUS_PREFIX_INCOMPLETE'
+    cur.execute(f"SELECT 1 FROM {NS}.attempt WHERE session_day=ANY(%s) AND state='FAILED' LIMIT 1",(list(b.CATCHUP_SESSIONS),))
+    if cur.fetchone():return 'CONTINUOUS_CATCHUP_FAILED'
+    cur.execute(f'SELECT state,target_day,error FROM {NS}.attempt WHERE session_day=%s',(b.PILOT_SESSION,))
+    pilot=cur.fetchone()
+    cur.execute(f'SELECT day,body,digest,rows,prior_count,summary FROM {NS}.daily WHERE day=ANY(%s) ORDER BY day',(list(b.DAYS),))
+    try:
+        prefix,_=b.verified_prefix(pilot,cur.fetchall())
+        require(prefix==list(b.DAYS),'CONTINUOUS_PREFIX')
+        latest=max(saved)
+        if latest not in b.DAYS:
+            cur.execute(f'SELECT body,digest,rows,prior_count,summary FROM {NS}.daily WHERE day=%s',(latest,))
+            row=cur.fetchone()
+            require(row is not None and row[2]==saved[latest] and row[3]==saved[days[days.index(latest)-1]],'CONTINUOUS_PRIOR')
+            require(verify(bytes(row[0]),row[1],latest,row[3])==row[4],'CONTINUOUS_READBACK')
+    except Exception:return 'CONTINUOUS_PREFIX_UNVERIFIED'
+    return None
+
+def run(dsn,key,identity,now,admit,request=fetch,*,continuous=False):
     sessions,days,deferred=stock.publication_scope(now)
     base=dict(orders_enabled=False,training_ready=False,provider_calls_attempted=0,not_yet_published_days=deferred)
     # Completed-day data only. Start after the 08:35 stock archive slot,
@@ -97,6 +120,7 @@ def run(dsn,key,identity,now,admit,request=fetch):
     stamp=stock.request_slot(now,sessions)
     local=now.astimezone(stock.KST)
     if not stamp or (local.hour,local.minute)<(8,45) or local.hour>=22:return dict(base,state='OUTSIDE_WINDOW')
+    if local.strftime('%Y%m%d')>=CONTINUOUS_START and not continuous:return dict(base,state='CONTINUOUS_DISABLED')
     if not dsn or not key:raise ValueError('ETF_CONFIGURATION')
     if not admit():return dict(base,state='ADMISSION_DEFERRED')
     session_day=now.astimezone(stock.KST).strftime('%Y%m%d')
@@ -105,6 +129,9 @@ def run(dsn,key,identity,now,admit,request=fetch):
         cur.execute('SELECT pg_try_advisory_xact_lock(%s)',(LOCK,))
         if cur.fetchone()!=(True,):return dict(base,state='BUSY')
         before,saved=status(cur,days)
+        if continuous:
+            reason=continuous_admission(cur,days,saved)
+            if reason:return dict({**base,**before},state=reason)
         if not before['missing_days']:return dict({**base,**before},state='COMPLETE')
         # No retry after a durable claim, and at most one ETF request per exchange day.
         cur.execute(f"SELECT 1 FROM {NS}.attempt WHERE session_day=%s OR state='CLAIMED' OR error IN ('AUTH_DENIED','RATE_LIMITED') LIMIT 1",(session_day,))
@@ -161,7 +188,7 @@ def pilot(request:Request):
     if report is not None:return JSONResponse(report,headers={'Cache-Control':'no-store'})
     if not LOCAL.acquire(blocking=False):raise HTTPException(409,'ETF_DAILY_BUSY')
     try:
-        report=run(os.getenv('DATABASE_URL','').strip(),os.getenv('KRX_API_KEY','').strip(),identity,datetime.now(stock.KST),stock.archive_admitted)
+        report=run(os.getenv('DATABASE_URL','').strip(),os.getenv('KRX_API_KEY','').strip(),identity,datetime.now(stock.KST),stock.archive_admitted,continuous=os.getenv('NOVA_ETF_CONTINUOUS_ENABLED')=='1')
         return JSONResponse(report,headers={'Cache-Control':'no-store'})
     except Exception:raise HTTPException(503,'ETF_DAILY_UNAVAILABLE') from None
     finally:LOCAL.release()
