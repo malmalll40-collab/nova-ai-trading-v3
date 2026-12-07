@@ -1,4 +1,4 @@
-"""Read-only fixed 330-session coverage and existing production stats audit.
+"""Read-only fixed multi-window coverage and existing production stats audit.
 Do not change live gates, use shortened history, or label KRX as KIS.
 """
 from collections import Counter
@@ -16,7 +16,8 @@ from nova_official_market_coverage import classify,values
 from research_v30.volume_daily_stage import verify
 from krx_calendar_verified import get_krx_calendar
 import research_krx_archive as archive
-LONG=330
+WINDOWS=(330,420,550,650)
+LONG=max(WINDOWS)
 LIMIT=60
 
 def bounds(n):
@@ -43,7 +44,7 @@ def audit(rows,days):
     result=dict(state=reason,clean_suffix=suffix,issues=sorted(flags))
     if reason!='READY':return result
     f=feature_frame(pd.DataFrame([h[d][:5] for d in days],columns=FIELDS,index=pd.to_datetime(days,format='%Y%m%d')),'스윙')
-    require(len(f)==LONG,'CLEANING')
+    require(len(days) in WINDOWS and len(f)==len(days),'CLEANING')
     cfg=Config.for_mode('스윙')
     d=decide(f,cfg);q=quality_gate(f,cfg,raw_signal=d.signal)
     stats=signal_performance(f,cfg)
@@ -52,6 +53,26 @@ def audit(rows,days):
                 selected_validation_positive=stats['selected_validation_positive'],
                 selected_active_now=stats['selected_active_now'],raw_buy=d.signal=='BUY',
                 strict_buy=q['strict_signal']=='BUY')
+
+def window_reports(history,days,symbols):
+    require(len(days)==LONG and days==sorted(set(days)),'WINDOW_SCOPE')
+    out={}
+    for n in WINDOWS:
+        window=days[-n:]
+        markets={}
+        for market,suffix in (('KOSPI','.KS'),('KOSDAQ','.KQ')):
+            rr=[audit(history[s],window) for s in symbols if s.endswith(suffix)]
+            states=Counter(r['state'] for r in rr);ready=[r for r in rr if r['state']=='READY']
+            markets[market]=dict(panel=len(rr),states=dict(states),ready=len(ready),
+                sufficient_train=sum(r['train_sufficient_roles']>0 for r in ready),
+                sufficient_validation=sum(r['validation_sufficient_roles']>0 for r in ready),
+                positive_selected=sum(r['selected_validation_positive'] for r in ready),
+                positive_and_active=sum(r['selected_validation_positive'] and r['selected_active_now'] for r in ready),
+                strict_buy=sum(r['strict_buy'] for r in ready),
+                joint_strict_and_validated=sum(r['strict_buy'] and r['selected_validation_positive'] and r['selected_active_now'] for r in ready),
+                suffix_ge_110=sum(r['clean_suffix']>=110 for r in rr))
+        out[str(n)]=dict(first_day=window[0],last_day=window[-1],markets=markets)
+    return out
 
 def run(dsn):
     import psycopg
@@ -87,7 +108,7 @@ def run(dsn):
         members=c.execute('SELECT name,rows,sha FROM nova_energy_pro_archive_read.verified_member').fetchall()
         require(len(members)==len(m['members']) and all(n in m['members'] and r==m['members'][n]['rows'] and h==m['members'][n]['sha256'] for n,r,h in members),'MEMBERS')
         chunks=[x for x in m['chunks'] if x['market'] in ('KOSPI','KOSDAQ') and x['month'] in months]
-        require(len(chunks)<=36 and {(x['market'],x['month']) for x in chunks}=={(market,month) for market in ('KOSPI','KOSDAQ') for month in months},'CHUNKS')
+        require(len(chunks)<=68 and {(x['market'],x['month']) for x in chunks}=={(market,month) for market in ('KOSPI','KOSDAQ') for month in months},'CHUNKS')
         for x in chunks:
             market=x['market'];suffix='.KS' if market=='KOSPI' else '.KQ'
             r=c.execute('SELECT body FROM nova_energy_pro_archive_read.chunk WHERE name=%s',(x['file'],)).fetchone()
@@ -101,21 +122,12 @@ def run(dsn):
                     v=tuple(row[k] for k in (*FIELDS,'shares','delta'))
                     o,h,l,p,vol,shares,delta=v
                     history[s][day]=v if all(type(x) is int for x in v) and 0<l<=min(o,p)<=max(o,p)<=h and vol>0 and shares>0 else None
-    out={};missing=Counter()
-    for market,suffix in (('KOSPI','.KS'),('KOSDAQ','.KQ')):
-        rr=[audit(history[s],days) for s in symbols if s.endswith(suffix)]
-        states=Counter(r['state'] for r in rr);ready=[r for r in rr if r['state']=='READY']
-        out[market]=dict(panel=len(rr),states=dict(states),ready=len(ready),
-            sufficient_train=sum(r['train_sufficient_roles']>0 for r in ready),
-            sufficient_validation=sum(r['validation_sufficient_roles']>0 for r in ready),
-            positive_selected=sum(r['selected_validation_positive'] for r in ready),
-            positive_and_active=sum(r['selected_validation_positive'] and r['selected_active_now'] for r in ready),
-            strict_buy=sum(r['strict_buy'] for r in ready),suffix_ge_110=sum(r['clean_suffix']>=110 for r in rr))
+    out=window_reports(history,days,symbols);missing=Counter()
     for d in days:
         n=sum(d not in h for h in history.values())
         if n>=LIMIT//2:missing[d]=n
-    return dict(state='LONG_WINDOW_READBACK_COMPLETE',first_day=days[0],last_day=DAY,bounds=[bounds(110),bounds(LONG)],
-        markets=out,common_gap_dates=dict(missing),monthly_reads=reads,verified_stage_rows=count,
+    return dict(state='LONG_WINDOW_READBACK_COMPLETE',first_day=days[0],last_day=DAY,bounds=[bounds(n) for n in (110,*WINDOWS)],
+        window_comparisons=out,markets=out['330']['markets'],common_gap_dates=dict(missing),monthly_reads=reads,verified_stage_rows=count,
         latest_inventory_sampling=True,financial_gate_applied=False,independent_holdout=False,
         research_only=True,signal_authorized=False,orders_enabled=False,provider_calls=0,db_write=False)
 
