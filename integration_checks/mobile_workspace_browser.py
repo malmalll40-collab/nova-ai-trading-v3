@@ -465,6 +465,12 @@ def connected_chart(page, url, sample):
                      {'date':'20261109','foreign':0,'institution':None},
                      {'date':'20261106','foreign':-100,'institution':80}]})
     page.route('**/api/market/flows?**',investor_chart)
+    # Isolate existing periodic REST quote from local server's shared limit.
+    # No brokerage keys or actual provider traffic in this browser fixture.
+    page.route('**/api/market/quote?**',lambda route:route.fulfill(json={
+        'symbol':parse_qs(urlparse(route.request.url).query)['symbol'][0],
+        'price':1114,'change':10,'change_pct':0.9,'trade_time_kst':'15:30:00',
+        'retrieved_at':'2026-11-10T15:31:00+09:00','realtime_stream':False}))
     page.goto(url,wait_until='domcontentloaded')
     expect(page.locator('#terminalTicker')).to_contain_text('005930 · KOSPI')
     expect(page.locator('#terminalName')).to_have_text('삼성전자')
