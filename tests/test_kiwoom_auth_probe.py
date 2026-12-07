@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date,datetime
 from krx_publication import KST
 import nova_kiwoom_auth_probe as m
 
@@ -23,3 +23,15 @@ def test_probe_single_auth_and_public_query_no_secrets_in_report(monkeypatch):
     q=m.run(None,dict(status='OBSERVED',ipv4='74.220.52.132',in_reported_ranges=True),env,now,lambda *a:True)
     assert calls==['token','public'] and q['authenticated'] and q['query_verified']
     assert not q['orders_enabled'] and not q['token_stored'] and 'fixture' not in str(q)
+    assert not q['native_quality_verified'] and not q['live_promotion_authorized']
+    days=[date(2026,11,30),date(2026,12,1),date(2026,12,2),date(2026,12,3),date(2026,12,4)]
+    monkeypatch.setattr(m,'plan',lambda *a:({},days))
+    rows=[dict(dt=d.strftime('%Y%m%d'),prm_buy_qty='10',prm_sell_qty='8',prm_netprps_qty='2',stex_tp='1') for d in days]
+    monkeypatch.setattr(m,'post',lambda *a:(b'{}',dict(stk_daly_prm_trde_trnsn=rows)))
+    q=m.run(None,dict(status='OBSERVED',ipv4='74.220.52.132',in_reported_ranges=True),env,now,lambda *a:True)
+    assert q['native_quality_verified'] and q['validated_sessions']==5 and not q['unit_scope_verified']
+    assert not q['program_data_verified'] and not q['live_promotion_authorized']
+    rows[-1]['prm_netprps_qty']='999'
+    q=m.run(None,dict(status='OBSERVED',ipv4='74.220.52.132',in_reported_ranges=True),env,now,lambda *a:True)
+    assert q['authenticated'] and q['query_verified'] and not q['native_quality_verified']
+    assert q['native_quality_state']=='UNVERIFIED' and '999' not in str(q)
