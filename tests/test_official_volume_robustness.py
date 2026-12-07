@@ -83,3 +83,38 @@ def test_missed_upside_counts_reconcile_and_reject_mismatch(monkeypatch):
     base['markets']['KOSPI']['opportunities']['baseline_clean']=2
     with pytest.raises(ValueError,match='ATTRIBUTION_RECONCILIATION'):
         m.summarize_missed(history,days,list(history),baseline_report=base)
+
+
+def test_recovery_candidates_keep_risk_veto_and_prior_high_boundary():
+    from types import SimpleNamespace
+    f=pd.DataFrame(dict(Close=[100.]*65,High=[102.]*59+[100.5]*5+[104.],
+                        Low=[98.]*59+[99.5]*5+[101.],atr=[3.]*65,
+                        ret5=[0.]*65,ret20=[0.]*65,rsi=[50.]*65,
+                        ema20=[100.]*65,macd=[0.]*64+[1.],macd_s=[0.]*65))
+    f.loc[64,'Close']=103.
+    d=SimpleNamespace(signal='HOLD',risk_veto=False)
+    assert m.recovery_candidate(f,d,'HOLD')=='quiet'
+    f.loc[64,'ret5']=-.04
+    assert m.recovery_candidate(f,d,'HOLD')=='rebound'
+    d.risk_veto=True
+    assert m.recovery_candidate(f,d,'HOLD') is None
+    d.risk_veto=False
+    assert m.recovery_candidate(f,d,'BUY') is None
+    f.loc[63,'High']=103.
+    assert m.recovery_candidate(f,d,'HOLD') is None
+
+def test_recovery_summary_reconciles_disjoint_opportunities(monkeypatch):
+    import pytest
+    days=['20261124','20261125'];row=(100,110,90,100,1000,1000,0)
+    history={'005930.KS':dict(zip(days,(row,row)))}
+    op=dict(evaluated=8,clean_winners=3,baseline_buy=2,baseline_clean=1,
+            quiet_buy=1,quiet_clean=1,rebound_buy=1,rebound_clean=0,combined_buy=4,combined_clean=2)
+    monkeypatch.setattr(m,'recovery_replay',lambda f:dict(opportunities=op,trades={k:m.empty() for k in m.RECOVERY_METHODS}))
+    b={'markets':{'KOSPI':dict(ready=1,opportunities=dict(evaluated=8,clean_winners=3,baseline_buy=2,baseline_clean=1)),
+                  'KOSDAQ':dict(ready=0,opportunities={})}}
+    q=m.summarize_recovery(history,days,list(history),baseline_report=b)
+    assert q['markets']['KOSPI']['opportunities']['combined_clean']==2
+    assert not q['signal_authorized'] and not q['independent_holdout']
+    op['combined_clean']=3
+    with pytest.raises(ValueError,match='RECOVERY_OVERLAP'):
+        m.summarize_recovery(history,days,list(history),baseline_report=b)
