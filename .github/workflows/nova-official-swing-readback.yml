@@ -44,7 +44,7 @@ jobs:
         env:
           NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
         run: python nova_official_swing_readback.py
-      - name: Fixed sixty-stock 330 to 650 session validation feasibility audit
+      - name: Fixed sixty-stock window audit with selected-role rejection diagnostics
         env:
           NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
         run: python nova_official_long_window.py
