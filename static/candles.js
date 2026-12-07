@@ -623,6 +623,7 @@
    const canvas=byId('candleCanvas');if(!canvas||bound)return;
    bound=true;
    byId('chartOpenInvestorFlow')?.addEventListener('click',()=>{const s=chartFlowSymbol();if(s)window.NOVAFlow?.openSymbol(s,{fromChart:true});});
+   byId('chartLoadStrength')?.addEventListener('click',()=>{const s=chartFlowSymbol();if(s==='005930.KS')void window.NOVAFlow?.loadStrength(s);});
    byId('chartLoadFlowGraph')?.addEventListener('click',()=>{const s=chartFlowSymbol();if(s)void window.NOVAFlow?.loadChartFlow(s);});
    byId('tvCompareOpen')?.addEventListener('click',()=>{
      const data=current;
