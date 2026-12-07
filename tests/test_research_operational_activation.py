@@ -143,3 +143,38 @@ def test_daytime_operational_history_gate_is_fail_closed():
     assert not historical_eligible({**s,'krx_regular_status':'UNKNOWN'})
     assert not historical_eligible({**s,'calendar_verified':False})
     assert not historical_eligible({**s,'kis_load':{**s['kis_load'],'foreground_active':1}})
+
+@pytest.mark.parametrize('counts',[(2,1,0),(0,0,1),(0,-1,0)])
+def test_startup_never_installs_busy_or_invalid_ledger(monkeypatch,counts):
+    import research_operational_activation as a
+    import ops_diagnostics
+    events=[]
+    db=Ledger()
+    db.initialize=lambda cap:None
+    db.status=lambda cap:dict(policy_cap=cap,unfinished_foreground=counts[0],unfinished_research=counts[1],completion_buffered=counts[2])
+    monkeypatch.setattr(a,'SharedQuotaLedger',lambda dsn:db)
+    monkeypatch.setattr(a,'KIS_LOAD',LocalTelemetry())
+    monkeypatch.setattr(a.threading,'Thread',lambda **kw:pytest.fail('worker must not start'))
+    monkeypatch.setattr(ops_diagnostics,'emit',lambda e,v:events.append(v))
+    for key in ('DATABASE_URL','KIS_APP_KEY','KIS_APP_SECRET'):monkeypatch.setenv(key,'fixture')
+    a.install_and_start(threading.Event(),state,None)
+    assert not a.KIS_LOAD.shared_gate_installed()
+    assert events[-1]['status']=='BLOCKED'
+    assert not db.claims and not db.finished
+
+def test_startup_clean_ledger_uses_tracked_foreground_gate(monkeypatch):
+    import research_operational_activation as a
+    import ops_diagnostics
+    db=Ledger()
+    db.initialize=lambda cap:None
+    t=LocalTelemetry()
+    events=[];started=[]
+    monkeypatch.setattr(a,'SharedQuotaLedger',lambda dsn:db)
+    monkeypatch.setattr(a,'KIS_LOAD',t)
+    monkeypatch.setattr(a.threading,'Thread',lambda **kw:SimpleNamespace(start=lambda:started.append(kw)))
+    monkeypatch.setattr(ops_diagnostics,'emit',lambda e,v:events.append(v))
+    for key in ('DATABASE_URL','KIS_APP_KEY','KIS_APP_SECRET'):monkeypatch.setenv(key,'fixture')
+    a.install_and_start(threading.Event(),state,None)
+    assert t.shared_gate_installed() and t._shared_gate._foreground_lifecycle is True
+    assert len(started)==1 and events[-1]['status']=='ACTIVE' and not events[-1]['account_quota_verified']
+    assert not db.claims
