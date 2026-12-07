@@ -1,0 +1,38 @@
+import pandas as pd
+import nova_official_volume_robustness as m
+
+def test_mask_checks_all_stress_cases_and_uses_completed_prefix(monkeypatch):
+    f=pd.DataFrame({'vol_ratio':[1.]*80,'Close':[100.]*80})
+    seen=[]
+    def decide(v,cfg):
+        seen.append((len(v),float(v.iloc[-1].vol_ratio)))
+        return type('D',(),{'signal':'BUY'})()
+    monkeypatch.setattr(m,'decide',decide)
+    monkeypatch.setattr(m,'quality_gate',lambda v,cfg,raw_signal:dict(strict_signal='BUY' if v.iloc[-1].vol_ratio>=1 else 'HOLD'))
+    assert m.candidate_masks(f,69,None)==(True,False)
+    assert [n for n,_ in seen]==[70]*3
+    assert [v for _,v in seen]==list(m.FACTORS)
+    assert f.vol_ratio.eq(1).all()
+
+def test_replay_counts_withheld_winners_and_no_overlapping_trades(monkeypatch):
+    f=pd.DataFrame({'Close':[100.]*110})
+    monkeypatch.setattr(m,'feature_frame',lambda f,mode:f)
+    monkeypatch.setattr(m,'candidate_masks',lambda f,i,cfg:(True,i%2==0))
+    monkeypatch.setattr(m,'outcome',lambda f,i,cfg:(4.,-1.) if i%2 else (-1.,-6.))
+    q=m.replay(f)
+    o=q['opportunities'];b=q['trades']['baseline'];r=q['trades']['robust']
+    assert o['withheld_clean']>0 and o['robust_clean']==0
+    assert o['robust_buy']<=o['baseline_buy']
+    assert b['entries']<o['baseline_buy'] and r['entries']<o['robust_buy']
+    assert r['clean_wins']==0 and r['adverse']==r['entries']
+
+def test_summary_keeps_strict_exclusions_and_no_promotion(monkeypatch):
+    days=['20261124','20261125']
+    row=(100,110,90,100,1000,1000,0)
+    history={'005930.KS':dict(zip(days,(row,row))),'000660.KS':{days[0]:row}}
+    monkeypatch.setattr(m,'replay',lambda f:dict(opportunities={'evaluated':1},trades={k:m.empty() for k in m.METHODS}))
+    q=m.summarize(history,days,list(history))
+    a=q['markets']['KOSPI']
+    assert a['ready']==1 and a['excluded']=={'HISTORY_GAP':1}
+    assert a['trades']['robust']['mean_net_pct'] is None
+    assert not q['signal_authorized'] and not q['orders_enabled']
