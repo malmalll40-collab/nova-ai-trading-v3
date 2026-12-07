@@ -54,6 +54,8 @@ class SharedQuotaLedger:
             # infer that a legacy reservation was not dispatched.
             cur.execute(f'ALTER TABLE {TABLE} ADD COLUMN IF NOT EXISTS research_claimed_at TIMESTAMPTZ NULL')
             cur.execute(f'ALTER TABLE {TABLE} ADD COLUMN IF NOT EXISTS research_dispatched_at TIMESTAMPTZ NULL')
+            cur.execute(f'ALTER TABLE {TABLE} ADD COLUMN IF NOT EXISTS foreground_claimed_at TIMESTAMPTZ NULL')
+            cur.execute(f'ALTER TABLE {TABLE} ADD COLUMN IF NOT EXISTS foreground_dispatched_at TIMESTAMPTZ NULL')
 
     @staticmethod
     def _check_policy(cur,limit):
@@ -61,7 +63,7 @@ class SharedQuotaLedger:
         if cur.fetchone()!=(limit,):
             raise ValueError('SHARED_QUOTA_POLICY_MISMATCH')
 
-    def claim(self,kind,limit):
+    def claim(self,kind,limit,*,track_foreground=False):
         """Atomic, non-waiting policy decision after short bounded DB lock.
 
         limit is an externally confirmed conservative cap, not a value this
@@ -83,9 +85,47 @@ class SharedQuotaLedger:
             lease=Claim(uuid4().hex,kind)
             if kind=='research':
                 cur.execute(f'INSERT INTO {TABLE}(lease_id,kind,research_claimed_at) VALUES (%s,%s,clock_timestamp())',(lease.lease_id,kind))
+            elif track_foreground is True:
+                cur.execute(f'INSERT INTO {TABLE}(lease_id,kind,foreground_claimed_at) VALUES (%s,%s,clock_timestamp())',(lease.lease_id,kind))
             else:
                 cur.execute(f'INSERT INTO {TABLE}(lease_id,kind) VALUES (%s,%s)',(lease.lease_id,kind))
             return lease
+
+    def mark_foreground_dispatched(self,lease):
+        """A tracked foreground reservation must pass this CAS before HTTP."""
+        if not isinstance(lease,Claim) or lease.kind!='foreground':
+            raise ValueError('INVALID_FOREGROUND_LEASE')
+        with self._tx() as cur:
+            cur.execute(f"""UPDATE {TABLE} SET foreground_dispatched_at=clock_timestamp()
+                WHERE lease_id=%s AND kind='foreground' AND finished_at IS NULL
+                AND foreground_claimed_at IS NOT NULL AND foreground_dispatched_at IS NULL""",(lease.lease_id,))
+            return cur.rowcount==1
+
+    def recover_undispatched_foreground(self,limit):
+        """Explicit recovery of tracked, never-dispatched claims only.
+        Never releases historical unknown claims or any dispatched request.
+        Requires all tracked callers to use the pre-dispatch CAS.
+        """
+        with self._tx() as cur:
+            self._check_policy(cur,limit)
+            cur.execute(f"""UPDATE {TABLE} SET finished_at=clock_timestamp()
+                WHERE kind='foreground' AND finished_at IS NULL
+                AND foreground_claimed_at IS NOT NULL AND foreground_dispatched_at IS NULL
+                AND foreground_claimed_at <= clock_timestamp() - (%s * interval '1 second')""",
+                (UNDISPATCHED_GRACE_SECONDS,))
+            return cur.rowcount
+
+    def foreground_lifecycle_status(self,limit):
+        with self._tx() as cur:
+            self._check_policy(cur,limit)
+            cur.execute(f"""SELECT
+                count(*) FILTER (WHERE foreground_claimed_at IS NULL),
+                count(*) FILTER (WHERE foreground_claimed_at IS NOT NULL AND foreground_dispatched_at IS NULL),
+                count(*) FILTER (WHERE foreground_claimed_at IS NOT NULL AND foreground_dispatched_at IS NOT NULL)
+                FROM {TABLE} WHERE kind='foreground' AND finished_at IS NULL""")
+            legacy,undispatched,dispatched=cur.fetchone()
+            return dict(legacy_unknown_foreground=legacy,undispatched_foreground=undispatched,
+                        dispatched_unconfirmed_foreground=dispatched)
 
     def mark_research_dispatched(self,lease):
         """Durable compare-and-set BEFORE physical I/O, never after.
