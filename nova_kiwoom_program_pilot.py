@@ -17,6 +17,8 @@ from krx_calendar_verified import get_krx_session_dates
 BASE_URL='https://api.kiwoom.com'
 TOKEN_PATH='/oauth2/token'
 PROGRAM_PATH='/api/dostk/mrkcond'
+DAILY_PATH='/api/dostk/chart'
+DAILY_API_ID='ka11081'
 API_ID='ka90013'
 MAX_BYTES=1024*1024
 
@@ -34,7 +36,9 @@ def plan(symbol,asof,now):
     return {'stk_cd':symbol[:6],'amt_qty_tp':'2','date':asof.strftime('%Y%m%d')},days
 
 def post(session,path,body,headers):
-    if path not in (TOKEN_PATH,PROGRAM_PATH):raise ValueError('PATH')
+    if path not in (TOKEN_PATH,PROGRAM_PATH,DAILY_PATH):raise ValueError('PATH')
+    if path==DAILY_PATH and (headers.get('api-id')!=DAILY_API_ID or body!={'stk_cd':'005930','base_dt':'20261204','upd_stkpc_tp':'0'} or headers.get('cont-yn')!='N' or headers.get('next-key')!=''):
+        raise ValueError('DAILY_REQUEST_SCOPE')
     deadline=time.monotonic()+15
     with session.post(BASE_URL+path,json=body,headers={'Content-Type':'application/json;charset=UTF-8',**headers},
                       timeout=(5,8),allow_redirects=False,stream=True) as response:
