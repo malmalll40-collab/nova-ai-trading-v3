@@ -81,3 +81,41 @@ def test_auto_stage_reuses_verified_archive_and_sanitizes_failure(monkeypatch):
     monkeypatch.setattr(b,'append',fail)
     q=b.after_collection('source',report,NOW,lambda:True,target_dsn=target)
     assert q['state']=='STAGE_SYNC_UNAVAILABLE' and 'secret' not in str(q)
+
+@pytest.mark.parametrize('missing',[False,True])
+def test_already_attempted_slot_recovers_only_complete_official_archive(monkeypatch,missing):
+    import psycopg
+    from contextlib import contextmanager
+    from research_energy_pro import archive_stage_bridge as b
+    eligible=b.publication_scope(NOW)[1]
+    assert eligible[-1]==DAY
+    calls=[]
+    class Result:
+        def __init__(self,v):self.v=v
+        def fetchone(self):return self.v
+        def fetchall(self):return self.v
+    class Source:
+        def execute(self,sql,args=()):
+            if 'current_database' in sql:return Result(('neondb',))
+            if 'SELECT day FROM' in sql:
+                assert args==(list(eligible),)
+                return Result([(d,) for d in (eligible[:-1] if missing else eligible)])
+            if 'SELECT body' in sql:
+                assert not missing and args==(DAY,)
+                return Result(fixture())
+            assert sql.startswith('SET ')
+    @contextmanager
+    def connect(*a,**kw):
+        assert a[0]=='source';yield Source()
+    def append(db,day,prepared,Jsonb):
+        calls.append(day)
+        assert day==DAY and len(prepared[0])==2
+        return dict(state='EXISTING_READBACK_OK',stock_rows=2,index_rows=2)
+    monkeypatch.setattr(psycopg,'connect',connect)
+    monkeypatch.setattr(b,'append',append)
+    monkeypatch.setenv('NOVA_ARCHIVE_STAGE_SYNC_ENABLED','1')
+    target='postgresql://nova_volume_collector@fixture.neon.tech/nova_research?sslmode=require'
+    q=b.after_collection('source',dict(state='ALREADY_ATTEMPTED'),NOW,lambda:True,target_dsn=target)
+    assert q['state']==('SKIPPED_INCOMPLETE_ARCHIVE' if missing else 'EXISTING_READBACK_OK')
+    assert calls==([] if missing else [DAY])
+    assert q['provider_calls']==0 and not q['orders_enabled']
