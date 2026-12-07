@@ -59,3 +59,20 @@ def test_sensitivity_panel_has_fixed_two_market_scope():
     assert sum(x.endswith('.KS') for x in PANEL)==5
     assert sum(x.endswith('.KQ') for x in PANEL)==5
     assert {'000660.KS','005930.KS'}.issubset(PANEL)
+
+def test_pattern_sensitivity_is_prefix_only_and_has_no_financial_authority(monkeypatch):
+    import nova_official_volume_sensitivity as m
+    from nova_v582_signal_pattern import pattern as actual
+    observed=[]
+    def checked(history,family):
+        observed.append(len(history))
+        assert all('next_open' not in row and 'exit_close_t5' not in row for row in history)
+        assert [r['date'] for r in history]==sorted({r['date'] for r in history})
+        return actual(history,family)
+    monkeypatch.setattr(m,'pattern',checked)
+    f=validate(rows(),DAYS,SYMBOL)
+    q=m.evaluate(f)
+    assert len(observed)==27*4 and min(observed)==20 and max(observed)==46
+    assert all(v['evaluated']==27 for v in q['pattern_variants'].values())
+    assert q['pattern_variants']['1.0']['status_changes']==q['pattern_variants']['1.0']['candidate_changes']==q['pattern_variants']['1.0']['score_changes']==0
+    assert not q['pattern_financial_gate_applied'] and not q['signal_authorized']
