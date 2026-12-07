@@ -38,6 +38,9 @@ def _run():
         with requests.Session() as session:
             session.trust_env=False
             result=observe(session)
+            if os.getenv("NOVA_KIWOOM_AUTH_PROBE_DATE")==datetime.now(ZoneInfo("Asia/Seoul")).date().isoformat():
+                from nova_kiwoom_auth_probe import run
+                emit("kiwoom_auth_probe_v1",run(session,result,os.environ,datetime.now(ZoneInfo("Asia/Seoul"))))
     except Exception:
         result=dict(status="UNAVAILABLE",kiwoom_route_verified=False,provider_calls=0,orders_enabled=False)
     emit("render_egress_probe_v1",result)
