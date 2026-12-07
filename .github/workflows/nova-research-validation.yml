@@ -132,3 +132,5 @@ jobs:
         run: python integration_checks/hybrid_archive_postgres.py
       - name: Verify archive-to-stage append and rollback
         run: python integration_checks/archive_stage_bridge_postgres.py
+      - name: Verify Kiwoom native evidence transactions
+        run: python integration_checks/kiwoom_native_evidence_postgres.py
