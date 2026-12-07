@@ -148,7 +148,21 @@ def install_and_start(stop,snapshot,calendar):
         emit('research_activation',{'status':'BLOCKED','reason':'CONFIGURATION_MISSING','orders_enabled':False});return
     ledger=SharedQuotaLedger(dsn)
     ledger.initialize(CAP)
-    gate=SharedRequestGate(ledger,CAP,operational_policy=True)
+    # Never attach a saturated legacy ledger to interactive price/chart traffic.
+    # This is a read-only startup gate; no legacy or uncertain reservation is
+    # cancelled here, and no claim or provider call is attempted.
+    try:
+        status=ledger.status(CAP)
+        if (status.get('policy_cap')!=CAP or any(type(status.get(k)) is not int or status[k]<0 for k in
+                ('unfinished_foreground','unfinished_research','completion_buffered'))):
+            raise ValueError('INVALID_SHARED_STATUS')
+    except Exception:
+        emit('research_activation',{'status':'BLOCKED','reason':'SHARED_QUOTA_STATUS_UNAVAILABLE','orders_enabled':False});return
+    if status['unfinished_foreground'] or status['unfinished_research'] or status['completion_buffered']:
+        emit('research_activation',{'status':'BLOCKED','reason':'UNFINISHED_OR_BUFFERED_RESERVATION',
+            'unfinished_foreground':status['unfinished_foreground'],'unfinished_research':status['unfinished_research'],
+            'completion_buffered':status['completion_buffered'],'orders_enabled':False});return
+    gate=SharedRequestGate(ledger,CAP,operational_policy=True,foreground_lifecycle=True)
     KIS_LOAD.install_shared_gate(gate)
     emit('research_activation',{'status':'ACTIVE','policy_cap':CAP,
         'policy_basis':'OWNER_EXCLUSIVE_APPKEY_CONSERVATIVE_LIVE_REST_CAP',
