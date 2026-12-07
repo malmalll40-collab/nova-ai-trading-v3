@@ -14,3 +14,23 @@ def test_official_input_rejects_basis_break(field,value):
     with pytest.raises(ValueError):validate(r,DAYS,SYMBOL)
 def test_official_input_rejects_gap():
     with pytest.raises(ValueError):validate(rows()[:-1],DAYS,SYMBOL)
+
+def test_reviewed_krx_closures_are_not_missing_trading_sessions():
+    from nova_official_swing_input import session_window
+    class Calendar:
+        def is_session(self,d):return True
+        def previous_session(self,d):return pd.Timestamp(d)-pd.offsets.BDay(1)
+    c=Calendar()
+    assert session_window(c,'20260720',3)==['20260715','20260716','20260720']
+    assert session_window(c,'20260604',3)==['20260601','20260602','20260604']
+    with pytest.raises(ValueError,match='TARGET_NOT_SESSION'):session_window(c,'20260717',3)
+
+def test_unreviewed_missing_date_is_still_rejected():
+    from nova_official_swing_input import session_window
+    class Calendar:
+        def is_session(self,d):return True
+        def previous_session(self,d):return pd.Timestamp(d)-pd.offsets.BDay(1)
+    days=session_window(Calendar(),'20261204')
+    labels=[pd.Timestamp(d).date().isoformat() for d in days]
+    r=[dict(symbol=SYMBOL,day=d,Open=100,High=110,Low=90,Close=100,Volume=1000,shares=1000,delta=0) for d in labels]
+    with pytest.raises(ValueError,match='HISTORY_GAP'):validate(r[:20]+r[21:],labels,SYMBOL)
