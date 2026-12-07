@@ -4,7 +4,8 @@ on:
     paths: ['nova_official_swing_input.py','nova_official_long_window.py','nova_official_volume_robustness.py','tests/test_official_volume_robustness.py','nova_official_share_turnover.py','tests/test_official_share_turnover.py','tests/test_official_long_window.py','nova_official_swing_readback.py','nova_official_volume_sensitivity.py','nova_official_market_coverage.py','nova_official_market_nonoverlap.py','tests/test_official_swing_input.py','tests/test_official_batch_input.py','.github/workflows/nova-official-swing-readback.yml']
   push:
     branches: [main]
-    paths: ['.github/workflows/nova-official-swing-readback.yml']
+    # Run restricted real-data readback on merged research source changes as well.
+    paths: ['nova_official_swing_input.py','nova_official_long_window.py','nova_official_volume_robustness.py','nova_official_share_turnover.py','nova_official_swing_readback.py','nova_official_volume_sensitivity.py','nova_official_market_coverage.py','nova_official_market_nonoverlap.py','.github/workflows/nova-official-swing-readback.yml']
   workflow_dispatch:
 permissions:
   contents: read
