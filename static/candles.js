@@ -527,10 +527,15 @@
    if(idx>=n-offset)offset=clamp(n-1-idx,0,Math.max(0,n-visible));
    hovered=idx;showResearch(day);render();
  }
+ function chartFlowSymbol(){
+   if(historical||datePending||!base||base.is_demo!==false||base.publicExample||!current||current.symbol!==base.symbol||!/^\d{6}\.K[SQ]$/.test(String(base.symbol||'')))return '';
+   return base.symbol;
+ }
+ function syncChartFlowLink(){const b=byId('chartOpenInvestorFlow');if(b)b.disabled=!chartFlowSymbol();}
  function blank(msg){
    showChartProExplanation();
    window.NOVAChartPreview?.close();
-   current=null;hovered=null;exampleMarker=null;exampleEvents=[];
+   current=null;hovered=null;exampleMarker=null;exampleEvents=[];syncChartFlowLink();
    const title=base?.is_demo?'가상 종목':base?.symbol?(window.NOVAConnect?.stockName?.(base.symbol)||base.symbol.slice(0,6)):'차트';
    window.NOVATerminal?.clear(msg,title);
    resetResearch();
@@ -617,6 +622,7 @@
  function install(){
    const canvas=byId('candleCanvas');if(!canvas||bound)return;
    bound=true;
+   byId('chartOpenInvestorFlow')?.addEventListener('click',()=>{const s=chartFlowSymbol();if(s)window.NOVAFlow?.openSymbol(s,{fromChart:true});});
    byId('tvCompareOpen')?.addEventListener('click',()=>{
      const data=current;
      const period=timeframe==='analysis'?(data?.mode==='스윙'?'1d':data?.mode):timeframe;
@@ -782,6 +788,7 @@
    if(d)void jumpDate(d.replace(/^(\d{4})(\d{2})(\d{2})$/,'$1-$2-$3'),n.symbol,false);
  }
  function render(){
+   syncChartFlowLink();
    showChartProExplanation();
    const canvas=byId('candleCanvas');if(!canvas||!current||!valid(current)||canvas.clientWidth<60)return;
    const device=Math.min(window.devicePixelRatio||1,2.5),width=canvas.clientWidth,height=canvas.clientHeight||315;
@@ -962,7 +969,7 @@
  }
  function setCurrent(data){
    window.NOVAChartPreview?.close();
-   current=valid(data)?data:null;hovered=null;offset=0;visible=byId('candleCanvas')?.clientWidth<600?38:65;
+   current=valid(data)?data:null;syncChartFlowLink();hovered=null;offset=0;visible=byId('candleCanvas')?.clientWidth<600?38:65;
    exampleEvents=current?.publicExample?window.NOVATerminal.volumeEvents(current.chart):[];
    exampleMarker=exampleEvents.find(i=>i>=current.chart.dates.length-Math.floor(visible*.65)) ?? exampleEvents.at(-1) ?? null;
    resetResearch();
