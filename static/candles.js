@@ -531,7 +531,7 @@
    if(historical||datePending||!base||base.is_demo!==false||base.publicExample||!current||current.symbol!==base.symbol||!/^\d{6}\.K[SQ]$/.test(String(base.symbol||'')))return '';
    return base.symbol;
  }
- function syncChartFlowLink(){const b=byId('chartOpenInvestorFlow');if(b)b.disabled=!chartFlowSymbol();}
+ function syncChartFlowLink(){const s=chartFlowSymbol();const b=byId('chartOpenInvestorFlow');if(b)b.disabled=!s;window.NOVAFlow?.chartSymbolChanged(s);}
  function blank(msg){
    showChartProExplanation();
    window.NOVAChartPreview?.close();
@@ -623,6 +623,7 @@
    const canvas=byId('candleCanvas');if(!canvas||bound)return;
    bound=true;
    byId('chartOpenInvestorFlow')?.addEventListener('click',()=>{const s=chartFlowSymbol();if(s)window.NOVAFlow?.openSymbol(s,{fromChart:true});});
+   byId('chartLoadFlowGraph')?.addEventListener('click',()=>{const s=chartFlowSymbol();if(s)void window.NOVAFlow?.loadChartFlow(s);});
    byId('tvCompareOpen')?.addEventListener('click',()=>{
      const data=current;
      const period=timeframe==='analysis'?(data?.mode==='스윙'?'1d':data?.mode):timeframe;
