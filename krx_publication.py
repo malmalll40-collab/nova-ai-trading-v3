@@ -4,8 +4,12 @@ from zoneinfo import ZoneInfo
 
 KST=ZoneInfo("Asia/Seoul")
 PUBLICATION=time(8,0)
-FIRST_REQUEST=PUBLICATION
-SECOND_REQUEST=time(8,20)
+## Existing isolated historical/interactive collector windows remain unchanged.
+FIRST_REQUEST=time(8,15)
+SECOND_REQUEST=time(11,15)
+# Earlier slots apply only to the official daily archive, not other collectors.
+ARCHIVE_FIRST_REQUEST=PUBLICATION
+ARCHIVE_SECOND_REQUEST=time(8,20)
 
 def local(now):
     if not isinstance(now,datetime) or now.tzinfo is None or now.utcoffset() is None:
@@ -27,8 +31,8 @@ def split_sessions(now,sessions):
 
 def request_slot(now,sessions):
     now=local(now)
-    if now.date() not in sessions or now.time()<FIRST_REQUEST:return None
-    return now.date().isoformat()+("-published-late" if now.time()>=SECOND_REQUEST else "-published-early")
+    if now.date() not in sessions or now.time()<ARCHIVE_FIRST_REQUEST:return None
+    return now.date().isoformat()+("-published-late" if now.time()>=ARCHIVE_SECOND_REQUEST else "-published-early")
 
 def latest_published(now,sessions):
     eligible,_=split_sessions(now,sessions)
