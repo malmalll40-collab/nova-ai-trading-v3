@@ -76,3 +76,25 @@ def test_pattern_sensitivity_is_prefix_only_and_has_no_financial_authority(monke
     assert all(v['evaluated']==27 for v in q['pattern_variants'].values())
     assert q['pattern_variants']['1.0']['status_changes']==q['pattern_variants']['1.0']['candidate_changes']==q['pattern_variants']['1.0']['score_changes']==0
     assert not q['pattern_financial_gate_applied'] and not q['signal_authorized']
+
+def test_market_coverage_counts_strict_and_clean_suffix_separately():
+    from nova_official_market_coverage import classify,summarize
+    days=[x.replace('-','') for x in DAYS]
+    bar=(100,110,90,100,1000,1000,0)
+    full=dict.fromkeys(days,bar)
+    changed=dict(full)
+    for d in days[20:]:changed[d]=(100,110,90,100,1000,2000,0)
+    assert classify(changed,days)==('SHARE_CHANGE',90,{'SHARE_CHANGE'})
+    missing=dict(full);del missing[days[80]]
+    assert classify(missing,days)==('HISTORY_GAP',29,{'HISTORY_GAP'})
+    q=summarize({('KOSPI','005930'):full,('KOSPI','000660'):changed,('KOSDAQ','123456'):missing},days)
+    assert q['KOSPI']['strict_ready']==1 and q['KOSPI']['recent_clean_suffix_at_least']['84']==2
+    assert q['KOSDAQ']['strict_ready']==0 and q['KOSDAQ']['recent_clean_suffix_at_least']['65']==0
+
+def test_market_coverage_never_accepts_duplicate_or_invalid_rows():
+    from collections import defaultdict
+    from nova_official_market_coverage import add,values,FIELDS
+    rows=defaultdict(dict)
+    add(rows,'KOSPI','005930','20261204',None)
+    with pytest.raises(ValueError,match='DUPLICATE_ROW'):add(rows,'KOSPI','005930','20261204',None)
+    assert values(dict(zip(FIELDS,[100,110,90,100,0,1000,0]))) is None
