@@ -8,6 +8,7 @@
   const qty=n=>n==null?'미확인':`${n>0?'+':''}${new Intl.NumberFormat('ko-KR').format(n)}`;
   const auth=()=>{try{const key=sessionStorage.getItem('nova3-token');return key?{Authorization:'Bearer '+key}:{};}catch{return {};}};
   let selected='', quoteTimer=null, bars=[], quote=null, loadId=0;
+  let chartContext='',chartFlowPending=null;
   let quotePending=null, intradayPending=null, flowPending=null, cooldownUntil=0, kisUnavailable=false;
   const flowsVisible=()=>window.NOVAConnect?.currentView()==='recommendations'&&(window.NOVAWorkspace?.flowVisible()??true)&&!document.hidden;
   const analyzeVisible=()=>window.NOVAConnect?.currentView()==='analyze'&&!document.hidden;
@@ -26,6 +27,83 @@
     return body;
   }
   function row(container,values){const tr=document.createElement('tr');for(const v of values){const td=document.createElement('td');td.textContent=String(v);tr.append(td);}container.append(tr);}
+  function clearChartFlow(){
+    if(chartFlowPending){chartFlowPending.controller.abort();chartFlowPending=null;}
+    if($('chartFlowPanel'))$('chartFlowPanel').hidden=true;
+    $('chartFlowGraph')?.replaceChildren();$('chartFlowRows')?.replaceChildren();
+    if($('chartFlowGraphStatus'))$('chartFlowGraphStatus').textContent='조회 대기';
+  }
+  function chartSymbolChanged(symbol){
+    const next=!preview&&/^\d{6}\.K[SQ]$/.test(String(symbol||''))?symbol:'';
+    if(next!==chartContext){clearChartFlow();chartContext=next;}
+    if($('chartLoadFlowGraph'))$('chartLoadFlowGraph').disabled=!next||!!chartFlowPending;
+  }
+  function chartFlowData(res,code){
+    if(!res||res.symbol!==code||!['kis','naver'].includes(res.provider)||res.unit!=='shares'||!Array.isArray(res.daily)||res.daily.length<1||res.daily.length>20)throw Error('수급 응답 종목·단위·범위 불일치');
+    const today=new Date(Date.now()+9*3600000).toISOString().slice(0,10).replaceAll('-','');
+    const seen=new Set(),rows=[];
+    for(const r of res.daily){
+      if(!r||typeof r.date!=='string'||!/^\d{8}$/.test(r.date)||r.date>=today||seen.has(r.date))throw Error('수급 날짜 불일치');
+      const iso=r.date.slice(0,4)+'-'+r.date.slice(4,6)+'-'+r.date.slice(6);
+      const t=new Date(iso+'T00:00:00Z');if(!Number.isFinite(+t)||t.toISOString().slice(0,10)!==iso)throw Error('수급 날짜 오류');
+      seen.add(r.date);
+      const item={date:r.date,iso};
+      for(const k of ['foreign','institution']){
+        const v=r[k];if(v!=null&&!Number.isSafeInteger(v))throw Error('수급 수량 오류');
+        item[k]=v==null?null:v;
+      }
+      rows.push(item);
+    }
+    rows.sort((a,b)=>a.date.localeCompare(b.date));
+    if(rows.at(-1).date!==res.as_of||!rows.some(r=>r.foreign!==null||r.institution!==null))throw Error('완료 수급 자료 부족');
+    return rows;
+  }
+  function renderChartFlow(res,code){
+    const rows=chartFlowData(res,code),svg=$('chartFlowGraph'),table=$('chartFlowRows');
+    if(!svg||!table)throw Error('수급 화면 없음');
+    svg.replaceChildren();table.replaceChildren();
+    const scale=Math.max(1,...rows.flatMap(r=>[r.foreign,r.institution]).filter(v=>v!==null).map(Math.abs));
+    const step=600/rows.length,y0=90,maxHeight=64;
+    const add=(tag,attrs,content)=>{
+      const el=document.createElementNS('http://www.w3.org/2000/svg',tag);
+      for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));
+      if(content!==undefined)el.textContent=content;svg.append(el);return el;
+    };
+    add('line',{x1:20,y1:y0,x2:620,y2:y0,stroke:'#94a3b8','stroke-dasharray':'4 4'});
+    add('text',{x:20,y:16,fill:'#aebed4','font-size':13},'±'+new Intl.NumberFormat('ko-KR').format(scale)+'주');
+    add('text',{x:20,y:173,fill:'#aebed4','font-size':13},rows[0].iso);
+    add('text',{x:620,y:173,fill:'#aebed4','font-size':13,'text-anchor':'end'},rows.at(-1).iso);
+    rows.forEach((r,i)=>{
+      ['foreign','institution'].forEach((k,j)=>{
+        const v=r[k];if(v===null)return;
+        const h=Math.abs(v)/scale*maxHeight,w=Math.min(12,step*.35);
+        const rect=add('rect',{x:20+i*step+step/2+(j===0?-w-1:1),y:v>0?y0-h:y0,width:w,height:v===0?1:Math.max(.25,h),fill:j===0?'#2dd4bf':'#818cf8','data-day':r.date,'data-investor':k});
+        const title=document.createElementNS('http://www.w3.org/2000/svg','title');title.textContent=r.iso+' '+(j===0?'외국인 ':'기관 ')+qty(v)+'주';rect.append(title);
+      });
+      row(table,[r.iso,qty(r.foreign),qty(r.institution)]);
+    });
+    const provider=res.provider==='kis'?'KIS':'네이버 증권 공개자료(비공식)';
+    $('chartFlowGraphStatus').textContent=code+' · '+provider+' · 기준 '+rows.at(-1).iso+' · '+rows.length+'개 관측일 · 수량(주) · 교차검증 미실시';
+  }
+  async function loadChartFlow(symbol){
+    if(preview||!analyzeVisible()||symbol!==chartContext||chartFlowPending)return;
+    const code=codeOf(symbol);if(!code)return;
+    clearChartFlow();
+    const run={symbol,controller:new AbortController()};chartFlowPending=run;
+    $('chartFlowPanel').hidden=false;$('chartLoadFlowGraph').disabled=true;
+    $('chartFlowGraphStatus').textContent=code+' · 일별 수급 조회 중';
+    try{
+      const res=await request('/api/market/flows',code,run.controller.signal);
+      if(chartFlowPending!==run||chartContext!==symbol||!analyzeVisible())return;
+      renderChartFlow(res,code);
+    }catch(e){
+      if(chartFlowPending!==run||run.controller.signal.aborted)return;
+      $('chartFlowGraph')?.replaceChildren();$('chartFlowRows')?.replaceChildren();
+      $('chartFlowGraphStatus').textContent='수급 자료 미확인 · '+e.message;
+    }finally{
+      if(chartFlowPending===run){chartFlowPending=null;chartSymbolChanged(chartContext);}
+    }
+  }
   function renderFlows(res){
     const sums=$('v45Sums'),daily=$('v45Daily');
     if(!sums||!daily)return;
@@ -182,7 +260,7 @@
     window.NOVAWorkspace?.selectScan('popularPanel',{openPopular:false,refreshFlow:false});
     $('v45Symbol').value=code;loadFlows(code);$('v45Symbol').scrollIntoView({behavior:'smooth',block:'center'});
   }
-  function onViewChange(view){stopTimer();if(preview||document.hidden)return;
+  function onViewChange(view){stopTimer();if(view!=='analyze'||document.hidden)clearChartFlow();if(preview||document.hidden)return;
     if(view==='recommendations'&&flowsVisible()){
       if(selected){loadQuote(selected,'recommendations');loadIntraday(selected);beginTimer();}
     }else if(view==='analyze'){
@@ -194,7 +272,7 @@
   function init(){if(!$('v45Load'))return;
     $('v45Load').addEventListener('click',()=>{const code=codeOf($('v45Symbol').value);if(!code){setStatus('국내 주식 종목코드 6자리를 입력하세요.',true);return;}loadFlows(code);});
     $('v45Symbol').addEventListener('keydown',e=>{if(e.key==='Enter'){$('v45Load').click();}});
-    document.addEventListener('visibilitychange',()=>{if(document.hidden)stopTimer();else onViewChange(window.NOVAConnect?.currentView());});
+    document.addEventListener('visibilitychange',()=>{if(document.hidden){stopTimer();clearChartFlow();}else onViewChange(window.NOVAConnect?.currentView());});
     onViewChange(window.NOVAConnect?.currentView());
   }
   // After a new analysis has rendered, refresh the matching REST snapshot.
@@ -204,6 +282,6 @@
     const code=codeOf(symbol);
     if(code)void loadQuote(code,'analyze');
   }
-  window.NOVAFlow={openSymbol,onViewChange,onAnalysis};
+  window.NOVAFlow={openSymbol,onViewChange,onAnalysis,chartSymbolChanged,loadChartFlow};
   window.addEventListener('DOMContentLoaded',init);
 })();

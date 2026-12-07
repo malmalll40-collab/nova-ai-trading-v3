@@ -25,12 +25,17 @@ def run(session,observed,env,now,claim_once=claim):
         return dict(base,state='REGISTERED_IP_MISMATCH')
     key=env.get('KIWOOM_APP_KEY','').strip();secret=env.get('KIWOOM_APP_SECRET','').strip();dsn=env.get('DATABASE_URL','').strip()
     if not key or not secret or not dsn:return dict(base,state='CONFIG_MISSING')
-    if mode not in ('program','daily','strength'):return dict(base,state='INVALID_MODE')
+    if mode not in ('program','daily','strength','investor'):return dict(base,state='INVALID_MODE')
     if mode=='strength':
         try:
             from nova_kiwoom_strength_pilot import plan as strength_plan
             strength_plan('005930.KS',now)
         except Exception:return dict(base,state='STRENGTH_CALENDAR_NOT_READY')
+    if mode=='investor':
+        try:
+            from nova_kiwoom_investor_pilot import plan as investor_plan
+            investor_plan('005930.KS',now)
+        except Exception:return dict(base,state='INVESTOR_CALENDAR_NOT_READY')
     records={}
     if mode=='daily':
         try:
@@ -64,6 +69,12 @@ def run(session,observed,env,now,claim_once=claim):
             report=capture(session,token,symbol='005930.KS',now=now)
             # Summary only; no raw provider rows or credentials in operational logs.
             return dict(base,state='STRENGTH_RESEARCH_READBACK',query_verified=True,asof=report['asof'],
+                        validated_sessions=report['sessions'],scope_verified=False,unit_verified=False,
+                        historical_availability_verified=False,live_promotion_authorized=False)
+        if mode=='investor':
+            from nova_kiwoom_investor_pilot import capture
+            report=capture(session,token,symbol='005930.KS',now=now)
+            return dict(base,state='INVESTOR_RESEARCH_READBACK',query_verified=True,asof=report['asof'],
                         validated_sessions=report['sessions'],scope_verified=False,unit_verified=False,
                         historical_availability_verified=False,live_promotion_authorized=False)
         # Prior published fixed date; no account details, orders, or pagination.
