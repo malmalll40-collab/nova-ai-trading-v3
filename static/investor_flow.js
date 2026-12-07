@@ -173,7 +173,12 @@
       }else stopTimer();
     },20000);
   }
-  function openSymbol(symbol){const code=codeOf(symbol);if(!code)return;
+  function openSymbol(symbol,{fromChart=false}={}){const code=codeOf(symbol);if(!code||preview)return;
+    if(fromChart){
+      // Avoid an old-symbol refresh when entering the existing flow view.
+      selected='';stopTimer();
+      document.querySelector('[data-view="recommendations"]')?.click();
+    }
     window.NOVAWorkspace?.selectScan('popularPanel',{openPopular:false,refreshFlow:false});
     $('v45Symbol').value=code;loadFlows(code);$('v45Symbol').scrollIntoView({behavior:'smooth',block:'center'});
   }
