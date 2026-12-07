@@ -8,7 +8,7 @@
   const qty=n=>n==null?'미확인':`${n>0?'+':''}${new Intl.NumberFormat('ko-KR').format(n)}`;
   const auth=()=>{try{const key=sessionStorage.getItem('nova3-token');return key?{Authorization:'Bearer '+key}:{};}catch{return {};}};
   let selected='', quoteTimer=null, bars=[], quote=null, loadId=0;
-  let chartContext='',chartFlowPending=null;
+  let chartContext='',chartFlowPending=null,strengthPending=null;
   let quotePending=null, intradayPending=null, flowPending=null, cooldownUntil=0, kisUnavailable=false;
   const flowsVisible=()=>window.NOVAConnect?.currentView()==='recommendations'&&(window.NOVAWorkspace?.flowVisible()??true)&&!document.hidden;
   const analyzeVisible=()=>window.NOVAConnect?.currentView()==='analyze'&&!document.hidden;
@@ -35,8 +35,61 @@
   }
   function chartSymbolChanged(symbol){
     const next=!preview&&/^\d{6}\.K[SQ]$/.test(String(symbol||''))?symbol:'';
-    if(next!==chartContext){clearChartFlow();chartContext=next;}
+    if(next!==chartContext){clearChartFlow();clearStrength();chartContext=next;}
+    if($('chartLoadStrength'))$('chartLoadStrength').disabled=next!=='005930.KS'||!!strengthPending;
     if($('chartLoadFlowGraph'))$('chartLoadFlowGraph').disabled=!next||!!chartFlowPending;
+  }
+  function clearStrength(){
+    if(strengthPending){strengthPending.abort();strengthPending=null;}
+    if($('chartStrengthPanel'))$('chartStrengthPanel').hidden=true;
+    $('chartStrengthGraph')?.replaceChildren();
+    if($('chartStrengthStatus'))$('chartStrengthStatus').textContent='저장 증거 조회 대기';
+  }
+  function renderStrength(res){
+    const status=$('chartStrengthStatus'),svg=$('chartStrengthGraph');
+    if(res?.symbol!=='005930.KS'||res.provider!=='KIWOOM'||res.research_only!==true||res.signal_authorized!==false||res.orders_enabled!==false||res.provider_calls!==0)throw Error('연구 자료 검증 실패');
+    if(res.state==='NO_EVIDENCE'){status.textContent='실제 저장 증거 없음 · 키움 API 추가 호출 없음';return;}
+    if(res.state!=='STORED_RESEARCH_ONLY'||res.integrity_verified!==true||!Array.isArray(res.series)||res.series.length!==5)throw Error('저장 증거 미확인');
+    const today=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+    const rows=res.series.map(r=>{
+      if(typeof r.day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(r.day)||r.day>=today||typeof r.native_strength!=='string'||!/^\+?\d{1,9}(?:\.\d{1,6})?$/.test(r.native_strength))throw Error('일별 수치 불일치');
+      const v=Number(r.native_strength);if(!Number.isFinite(v)||v<=0)throw Error('일별 수치 오류');
+      return {day:r.day,v};
+    });
+    if(rows.some((r,i)=>i>0&&r.day<=rows[i-1].day)||rows.at(-1).day!==res.asof||!Number.isFinite(Date.parse(res.observed_at))||!Number.isFinite(Date.parse(res.stored_at))||Date.parse(res.observed_at)>Date.parse(res.stored_at)||Date.parse(res.stored_at)>Date.now()+5000)throw Error('조회 시각 또는 기준일 불일치');
+    svg.replaceChildren();
+    const max=Math.max(...rows.map(r=>r.v)),min=Math.min(...rows.map(r=>r.v)),span=Math.max(1,max-min);
+    const pts=rows.map((r,i)=>({x:55+i*132,y:130-(r.v-min)*100/span,...r}));
+    const add=(tag,attrs,content)=>{
+      const el=document.createElementNS('http://www.w3.org/2000/svg',tag);
+      for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));
+      if(content!==undefined)el.textContent=content;svg.append(el);return el;
+    };
+    add('polyline',{points:pts.map(r=>r.x+','+r.y).join(' '),fill:'none',stroke:'#2dd4bf','stroke-width':3});
+    for(const r of pts){
+      add('circle',{cx:r.x,cy:r.y,r:4,fill:'#2dd4bf','data-day':r.day});
+      add('text',{x:r.x,y:r.y-9,fill:'#aebed4','text-anchor':'middle','font-size':14},String(r.v));
+      add('text',{x:r.x,y:165,fill:'#aebed4','text-anchor':'middle','font-size':13},r.day.slice(5));
+    }
+    status.textContent='005930 · 키움 저장 증거 · 기준 '+res.asof+' · 관측 '+res.observed_at+' · 원천 단위 미검증';
+  }
+  async function loadStrength(symbol){
+    if(preview||!analyzeVisible()||symbol!=='005930.KS'||symbol!==chartContext||strengthPending)return;
+    clearStrength();
+    const controller=new AbortController();strengthPending=controller;
+    $('chartStrengthPanel').hidden=false;$('chartLoadStrength').disabled=true;
+    $('chartStrengthStatus').textContent='저장 증거 조회 중';
+    try{
+      const res=await request('/api/research/kiwoom-strength-chart','005930',controller.signal);
+      if(strengthPending!==controller||chartContext!==symbol||!analyzeVisible())return;
+      renderStrength(res);
+    }catch(e){
+      if(strengthPending!==controller||controller.signal.aborted)return;
+      $('chartStrengthGraph')?.replaceChildren();
+      $('chartStrengthStatus').textContent='저장 증거 미확인 · '+e.message;
+    }finally{
+      if(strengthPending===controller){strengthPending=null;chartSymbolChanged(chartContext);}
+    }
   }
   function chartFlowData(res,code){
     if(!res||res.symbol!==code||!['kis','naver'].includes(res.provider)||res.unit!=='shares'||!Array.isArray(res.daily)||res.daily.length<1||res.daily.length>20)throw Error('수급 응답 종목·단위·범위 불일치');
@@ -260,7 +313,7 @@
     window.NOVAWorkspace?.selectScan('popularPanel',{openPopular:false,refreshFlow:false});
     $('v45Symbol').value=code;loadFlows(code);$('v45Symbol').scrollIntoView({behavior:'smooth',block:'center'});
   }
-  function onViewChange(view){stopTimer();if(view!=='analyze'||document.hidden)clearChartFlow();if(preview||document.hidden)return;
+  function onViewChange(view){stopTimer();if(view!=='analyze'||document.hidden){clearChartFlow();clearStrength();}if(preview||document.hidden)return;
     if(view==='recommendations'&&flowsVisible()){
       if(selected){loadQuote(selected,'recommendations');loadIntraday(selected);beginTimer();}
     }else if(view==='analyze'){
@@ -272,7 +325,7 @@
   function init(){if(!$('v45Load'))return;
     $('v45Load').addEventListener('click',()=>{const code=codeOf($('v45Symbol').value);if(!code){setStatus('국내 주식 종목코드 6자리를 입력하세요.',true);return;}loadFlows(code);});
     $('v45Symbol').addEventListener('keydown',e=>{if(e.key==='Enter'){$('v45Load').click();}});
-    document.addEventListener('visibilitychange',()=>{if(document.hidden){stopTimer();clearChartFlow();}else onViewChange(window.NOVAConnect?.currentView());});
+    document.addEventListener('visibilitychange',()=>{if(document.hidden){stopTimer();clearChartFlow();clearStrength();}else onViewChange(window.NOVAConnect?.currentView());});
     onViewChange(window.NOVAConnect?.currentView());
   }
   // After a new analysis has rendered, refresh the matching REST snapshot.
@@ -282,6 +335,6 @@
     const code=codeOf(symbol);
     if(code)void loadQuote(code,'analyze');
   }
-  window.NOVAFlow={openSymbol,onViewChange,onAnalysis,chartSymbolChanged,loadChartFlow};
+  window.NOVAFlow={openSymbol,onViewChange,onAnalysis,chartSymbolChanged,loadChartFlow,loadStrength};
   window.addEventListener('DOMContentLoaded',init);
 })();
