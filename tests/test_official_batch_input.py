@@ -34,3 +34,20 @@ def test_official_batch_reads_each_daily_archive_once_and_keeps_blocked_symbol(m
 def test_official_batch_rejects_invalid_or_oversized_scope_before_database():
     for symbols in ([],['005930.KS','005930.KS'],['invalid'],[f'{i:06}.KS' for i in range(61)]):
         with pytest.raises(ValueError,match='SYMBOL_SCOPE'):m.load_many('fixture',symbols,None)
+
+def test_batch_monthly_parser_matches_single_symbol_and_preserves_invalid_row():
+    import csv,io
+    from research_krx_archive import HEADER
+    fields=HEADER.split(',')
+    buffer=io.StringIO(newline='')
+    writer=csv.DictWriter(buffer,fieldnames=fields);writer.writeheader()
+    for code,volume in [('005930','1,000'),('000660','2,000'),('000001','bad')]:
+        writer.writerow(dict(market='KOSPI',BAS_DD='20261125',ISU_CD=code,ISU_NM='fixture',MKT_NM='KOSPI',SECT_TP_NM='fixture',
+            TDD_CLSPRC='100',CMPPREVDD_PRC='0',FLUC_RT='0',TDD_OPNPRC='100',TDD_HGPRC='110',TDD_LWPRC='90',
+            ACC_TRDVOL=volume,ACC_TRDVAL='100000',MKTCAP='100000',LIST_SHRS='1000'))
+    body=buffer.getvalue().encode()
+    symbols={'005930.KS','000660.KS','000001.KS'}
+    batch=m.collect_old_rows(body,'KOSPI',symbols,{'20261125'})
+    for s in ('005930.KS','000660.KS'):
+        assert batch[s]==m.old_rows(body,'KOSPI',s,{'20261125'})
+    assert len(batch['000001.KS'])==1 and batch['000001.KS'][0]['Volume'] is None
