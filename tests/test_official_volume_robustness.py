@@ -55,3 +55,31 @@ def test_observed_gap_scenarios_preserve_baseline_and_disclaim_correction(monkey
     assert not q['sample_representative'] and not q['scope_cause_verified']
     assert not q['automatic_volume_correction'] and not q['signal_authorized']
     assert q['uniform_scale_cancels_in_ratio']
+
+
+def test_attribution_exclusive_primary_reasons():
+    from types import SimpleNamespace
+    import pytest
+    for raw,veto,strict,expected in [
+        ('BUY',False,'BUY','CAPTURED'),('HOLD',True,'HOLD','RISK_VETO'),
+        ('SELL',False,'SELL','RAW_SELL'),('HOLD',False,'HOLD','RAW_HOLD'),
+        ('BUY',False,'HOLD','STRICT_GATE_REJECTED')]:
+        assert m.attribution_bucket(SimpleNamespace(signal=raw,risk_veto=veto),dict(strict_signal=strict))==expected
+    with pytest.raises(ValueError,match='INCONSISTENT_BUY'):
+        m.attribution_bucket(SimpleNamespace(signal='HOLD',risk_veto=False),dict(strict_signal='BUY'))
+
+def test_missed_upside_counts_reconcile_and_reject_mismatch(monkeypatch):
+    import pytest
+    days=['20261124','20261125']
+    row=(100,110,90,100,1000,1000,0)
+    history={'005930.KS':dict(zip(days,(row,row)))}
+    monkeypatch.setattr(m,'missed_upside',lambda f:dict(counts=dict(evaluated=5,strict_buy=2,clean_winners=3),
+        primary_reasons=dict(CAPTURED=1,RAW_HOLD=2),failed_gate_flags={},price_context={'QUIET_clean':3,'QUIET_captured':1}))
+    base={'markets':{'KOSPI':dict(ready=1,opportunities=dict(evaluated=5,baseline_buy=2,clean_winners=3,baseline_clean=1)),
+                     'KOSDAQ':dict(ready=0,opportunities={})}}
+    q=m.summarize_missed(history,days,list(history),baseline_report=base)
+    assert q['same_baseline_reconciled'] and not q['signal_authorized']
+    assert q['markets']['KOSPI']['primary_reasons']['RAW_HOLD']==2
+    base['markets']['KOSPI']['opportunities']['baseline_clean']=2
+    with pytest.raises(ValueError,match='ATTRIBUTION_RECONCILIATION'):
+        m.summarize_missed(history,days,list(history),baseline_report=base)

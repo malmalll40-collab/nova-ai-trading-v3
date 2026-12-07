@@ -97,3 +97,73 @@ def observed_envelope(history,days,symbols):
                 sample_representative=False,scope_cause_verified=False,
                 uniform_scale_cancels_in_ratio=True,
                 mixed_basis_stress_only=True,automatic_volume_correction=False)
+
+
+def attribution_bucket(decision,quality):
+    """Exclusive primary reason; failed gate flags may overlap."""
+    if quality['strict_signal']=='BUY':
+        if decision.signal!='BUY' or decision.risk_veto:raise ValueError('INCONSISTENT_BUY')
+        return 'CAPTURED'
+    if decision.risk_veto:return 'RISK_VETO'
+    if decision.signal=='SELL':return 'RAW_SELL'
+    if decision.signal=='HOLD':return 'RAW_HOLD'
+    if decision.signal=='BUY':return 'STRICT_GATE_REJECTED'
+    raise ValueError('SIGNAL')
+
+def missed_upside(frame):
+    """Describe historical clean outcomes, not a rule for choosing new buys.
+    Price context is a stock-level descriptive bucket, not a market regime.
+    Outcomes overlap across dates; never treat these counts as independent trades.
+    """
+    cfg=Config.for_mode('스윙')
+    f=feature_frame(frame,'스윙')
+    if len(f)!=len(frame) or not f.index.is_unique or not f.index.is_monotonic_increasing:raise ValueError('FRAME')
+    counts=Counter();reasons=Counter();failed=Counter();contexts=Counter()
+    for i in range(max(WARMUP-1,int(len(f)*.7)),len(f)-HORIZON):
+        v=f.iloc[:i+1]
+        d=decide(v,cfg)
+        q=quality_gate(v,cfg,raw_signal=d.signal)
+        bucket=attribution_bucket(d,q)
+        net,mae=outcome(f,i,cfg)
+        counts['evaluated']+=1
+        if bucket=='CAPTURED':counts['strict_buy']+=1
+        if not (net>=3 and mae>-5):continue
+        counts['clean_winners']+=1
+        reasons[bucket]+=1
+        if bucket=='STRICT_GATE_REJECTED':
+            for check in q['checks']:
+                if not check['passed']:failed[check['key']]+=1
+        # Predeclared price-context bins use only current and earlier closes.
+        ret=float(v.iloc[-1]['ret5'])
+        if not isfinite(ret):raise ValueError('RETURN_CONTEXT')
+        context='QUIET' if -.03<=ret<=.03 else 'ALREADY_RISING' if ret>.03 else 'RECENT_DECLINE'
+        contexts[context+'_clean']+=1
+        if bucket=='CAPTURED':contexts[context+'_captured']+=1
+    return dict(counts=dict(counts),primary_reasons=dict(reasons),
+                failed_gate_flags=dict(failed),price_context=dict(contexts))
+
+def summarize_missed(history,days,symbols,*,baseline_report):
+    result={}
+    for market,suffix in (('KOSPI','.KS'),('KOSDAQ','.KQ')):
+        totals={k:Counter() for k in ('counts','primary_reasons','failed_gate_flags','price_context')}
+        ready=0
+        for s in symbols:
+            if not s.endswith(suffix):continue
+            rows=history[s]
+            if classify(rows,days)[0]!='READY':continue
+            frame=pd.DataFrame([rows[d][:5] for d in days],columns=FIELDS,index=pd.to_datetime(days,format='%Y%m%d'))
+            q=missed_upside(frame);ready+=1
+            for k,t in totals.items():t.update(q[k])
+        baseline=baseline_report['markets'][market]
+        counts=totals['counts'];reasons=totals['primary_reasons'];op=baseline['opportunities']
+        if (ready!=baseline['ready'] or counts['evaluated']!=op.get('evaluated',0)
+                or counts['strict_buy']!=op.get('baseline_buy',0)
+                or counts['clean_winners']!=op.get('clean_winners',0)
+                or reasons['CAPTURED']!=op.get('baseline_clean',0)
+                or sum(reasons.values())!=counts['clean_winners']):
+            raise ValueError('ATTRIBUTION_RECONCILIATION')
+        result[market]=dict(ready=ready,**{k:dict(t) for k,t in totals.items()})
+    return dict(state='MISSED_UPSIDE_ATTRIBUTION_ONLY',markets=result,
+                same_baseline_reconciled=True,opportunity_overlap=True,
+                price_context_is_market_regime=False,failed_gate_flags_overlap=True,
+                independent_holdout=False,research_only=True,signal_authorized=False,orders_enabled=False)
