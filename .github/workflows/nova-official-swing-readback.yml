@@ -1,7 +1,7 @@
 name: NOVA official daily input readback
 on:
   pull_request:
-    paths: ['nova_official_swing_input.py','nova_official_long_window.py','tests/test_official_long_window.py','nova_official_swing_readback.py','nova_official_volume_sensitivity.py','nova_official_market_coverage.py','nova_official_market_nonoverlap.py','tests/test_official_swing_input.py','tests/test_official_batch_input.py','.github/workflows/nova-official-swing-readback.yml']
+    paths: ['nova_official_swing_input.py','nova_official_long_window.py','nova_official_share_turnover.py','tests/test_official_share_turnover.py','tests/test_official_long_window.py','nova_official_swing_readback.py','nova_official_volume_sensitivity.py','nova_official_market_coverage.py','nova_official_market_nonoverlap.py','tests/test_official_swing_input.py','tests/test_official_batch_input.py','.github/workflows/nova-official-swing-readback.yml']
   push:
     branches: [main]
     paths: ['.github/workflows/nova-official-swing-readback.yml']
@@ -24,7 +24,7 @@ jobs:
           python-version: '3.11'
       - run: python -m pip install -r requirements.txt pytest
       - run: python -m py_compile nova_official_swing_readback.py nova_official_market_coverage.py
-      - run: python -m pytest -q tests/test_official_swing_input.py tests/test_official_batch_input.py tests/test_official_long_window.py
+      - run: python -m pytest -q tests/test_official_swing_input.py tests/test_official_batch_input.py tests/test_official_long_window.py tests/test_official_share_turnover.py
   readback:
     needs: test
     if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -44,7 +44,7 @@ jobs:
         env:
           NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
         run: python nova_official_swing_readback.py
-      - name: Fixed sixty-stock window audit with selected-role rejection diagnostics
+      - name: Fixed sixty-stock window audit with share turnover sensitivity
         env:
           NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
         run: python nova_official_long_window.py
