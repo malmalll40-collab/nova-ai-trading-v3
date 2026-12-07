@@ -117,3 +117,40 @@ def test_history_api_exposes_unverified_bar_without_releasing_analysis_guard(mon
         assert j['daily_integrity']['signal_hold'] is True and j['kis_chart_preview']['state']=='BLOCKED'
     finally:
         server.CACHE.clear();server.RATE.clear()
+
+def test_independent_daily_chart_restores_both_days_without_minute_queries():
+    prior,raw=frames()
+    result,report,meta,last,flags=display.independent_daily_chart(raw,moment(),'005930.KS',schedule=SCHEDULE,reference=lambda *_:dict(prior.iloc[-1]))
+    assert list(result.index)==list(raw.index) and flags[-2:]==[True,True]
+    assert report['official_ohlc_comparison']=='MATCH' and report['minute_queries']==0
+    assert report['signal_hold'] and not report['verified']
+    assert meta['status']=='PROVISIONAL' and meta['analysis_excluded']
+
+def test_independent_daily_chart_conflict_quarantines_prior_but_displays_today():
+    prior,raw=frames()
+    out,report,meta,last,flags=display.independent_daily_chart(raw,moment(),'005930.KS',schedule=SCHEDULE,reference=lambda *_:dict(prior.iloc[-1],Close=1))
+    assert prior.index[-1] not in out.index and out.index[-1]==raw.index[-1]
+    assert report['official_ohlc_comparison']=='CONFLICT' and flags[-1]
+
+def test_independent_history_route_never_invokes_minute_guard(monkeypatch):
+    prior,raw=frames()
+    class Clock(datetime):
+        @classmethod
+        def now(cls,tz=None):return moment()
+    monkeypatch.setattr(server,'datetime',Clock)
+    monkeypatch.setattr(server,'krx_session',lambda *_:SCHEDULE)
+    monkeypatch.setattr(server,'fetch_kis_native_period',lambda *_:raw)
+    monkeypatch.setattr(guard,'verify_latest_kis_daily',lambda *a,**k:pytest.fail('minute guard invoked'))
+    monkeypatch.setattr('nova_official_chart_reference.reference',lambda *_:dict(prior.iloc[-1]))
+    monkeypatch.setenv('NOVA_DAILY_CHART_NO_MINUTES','1')
+    monkeypatch.setenv('KIS_APP_KEY','test');monkeypatch.setenv('KIS_APP_SECRET','test')
+    monkeypatch.delenv('NOVA_ACCESS_TOKEN',raising=False)
+    server.CACHE.clear();server.RATE.clear()
+    try:
+        r=TestClient(server.app).get('/api/chart/history?symbol=005930.KS&timeframe=1d')
+        assert r.status_code==200,r.text
+        j=r.json()
+        assert j['chart']['dates'][-2:]==['2026-11-24','2026-11-25']
+        assert j['chart']['display_only'][-2:]==[True,True] and j['daily_integrity']['signal_hold']
+        assert j['daily_integrity']['minute_queries']==0
+    finally:server.CACHE.clear();server.RATE.clear()
