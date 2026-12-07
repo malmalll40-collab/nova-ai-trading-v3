@@ -43,7 +43,27 @@ def test_plan_and_auth():
     for day,hour,minute in ((6,8,50),(7,7,59),(7,10,30),(8,8,50)):
         at=datetime(2026,12,day,hour,minute,tzinfo=ZoneInfo('Asia/Seoul'))
         assert not oidc.identity(dict(scheduled,iat=int(at.timestamp())))
-    assert not oidc.identity(dict(scheduled,iat=scheduled['iat']+86400))
+    assert oidc.identity(dict(scheduled,iat=scheduled['iat']+86400))
+    assert oidc.identity(dict(scheduled,iat=scheduled['iat']+2*86400))
+    assert not oidc.identity(dict(scheduled,iat=scheduled['iat']+3*86400))
     assert not oidc.identity(dict(scheduled,iat=scheduled['iat']+7200))
     for changes in ({'event_name':'schedule'},{'ref':'refs/heads/other'},{'workflow_ref':'wrong'},{'aud':'wrong'}):
         assert not oidc.identity({**claims,**changes})
+
+def test_fixed_catchup_dispatch_is_explicit_and_no_pilot_fallback(monkeypatch):
+    from forward_shadow import etf_catchup
+    seen=[]
+    def run(dsn,key,identity,admit):
+        seen.append((dsn,key,identity,admit))
+        return dict(state='FIXED_SCOPE_COMPLETE',provider_calls_attempted=0)
+    monkeypatch.setattr(etf_catchup,'run',run)
+    z=ZoneInfo('Asia/Seoul')
+    for day in (7,10):
+        assert e.catchup_dispatch(datetime(2026,12,day,20,tzinfo=z),'test',{}) is None
+    for day in (8,9):
+        now=datetime(2026,12,day,20,tzinfo=z)
+        q=e.catchup_dispatch(now,'test',{})
+        assert q['reason']=='CATCHUP_DISABLED' and q['provider_calls_attempted']==0
+        q=e.catchup_dispatch(now,'test',dict(NOVA_ETF_FIXED_CATCHUP_ENABLED='1',DATABASE_URL='fixture',KRX_API_KEY='fixture'))
+        assert q['state']=='FIXED_SCOPE_COMPLETE'
+    assert len(seen)==2
