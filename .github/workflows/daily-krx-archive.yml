@@ -86,4 +86,16 @@ jobs:
             fi
             sleep 60
           done
-          jq -e '.state == "COMPLETE" or .state == "PARTIAL" or .state == "ALREADY_ATTEMPTED" or .state == "OUTSIDE_WINDOW"' /tmp/nova-daily.json >/dev/null
+          # A completed Actions run is not itself proof that today's archive
+          # has been collected. Distinguish a permitted no-op from a complete
+          # archive, and fail visibly on an unconfirmed eligible gap.
+          if jq -e '.state == "OUTSIDE_WINDOW" and .orders_enabled == false' /tmp/nova-daily.json >/dev/null; then
+            echo '::notice::Outside publication window; no collection confirmed'
+            exit 0
+          fi
+          if jq -e '(.state == "COMPLETE" or .state == "ALREADY_ATTEMPTED") and .orders_enabled == false and (.missing_days | type == "array") and (.missing_days | length == 0) and (.unexpected_days | type == "array") and (.unexpected_days | length == 0) and (.latest_day | type == "string")' /tmp/nova-daily.json >/dev/null; then
+            echo 'DAILY_ARCHIVE_COVERAGE_CONFIRMED'
+          else
+            echo '::error::Eligible archive completeness not confirmed; inspect readback before retrying'
+            exit 1
+          fi

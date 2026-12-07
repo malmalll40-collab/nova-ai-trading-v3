@@ -13,6 +13,10 @@ import pytest
     (["ADMISSION_DEFERRED"]*3,3,False),
     (["DEFERRED_AFTER_CALL","COMPLETE"],1,False),
     (["HTTP_FAILURE","COMPLETE"],1,False),
+    (["PARTIAL"],1,False),
+    (["ALREADY_ATTEMPTED"],1,False),
+    (["ALREADY_COMPLETE"],1,True),
+    (["OUTSIDE_WINDOW"],1,True),
 ])
 def test_daily_archive_workflow_admission_retry(tmp_path,states,expected_calls,success):
     root=Path(__file__).resolve().parents[1]
@@ -36,6 +40,10 @@ def test_daily_archive_workflow_admission_retry(tmp_path,states,expected_calls,s
             if state=='HTTP_FAILURE':
                 sys.exit(22)
             body={'state':state,'orders_enabled':False}
+            if state in ('COMPLETE','ALREADY_COMPLETE'):
+                body.update(state='COMPLETE' if state=='COMPLETE' else 'ALREADY_ATTEMPTED',missing_days=[],unexpected_days=[],latest_day='20261207')
+            if state=='PARTIAL':
+                body.update(missing_days=['20261207'],unexpected_days=[],latest_day='20261204')
             if state=='DEFERRED_AFTER_CALL':
                 body.update(state='ADMISSION_DEFERRED',provider_calls_attempted=1)
             Path(args[args.index('-o')+1]).write_text(json.dumps(body))
