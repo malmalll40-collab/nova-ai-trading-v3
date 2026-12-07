@@ -8,6 +8,7 @@ on:
       - 'krx_publication.py'
       - 'forward_shadow/collector.py'
       - 'tests/test_daily_krx_archive.py'
+      - 'tests/test_daily_archive_workflow_retry.py'
       - '.github/workflows/daily-krx-archive.yml'
       - 'server.py'
   schedule:
@@ -35,7 +36,7 @@ jobs:
           python-version: '3.11'
       - run: python -m pip install -r requirements.txt pytest
       - run: python krx_publication.py
-      - run: python -m pytest -q tests/test_daily_krx_archive.py tests/test_daily_hybrid_reconcile.py
+      - run: python -m pytest -q tests/test_daily_krx_archive.py tests/test_daily_hybrid_reconcile.py tests/test_daily_archive_workflow_retry.py
       - run: python -m py_compile server.py forward_shadow/daily_archive.py forward_shadow/daily_oidc.py
   collect:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
