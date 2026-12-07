@@ -29,7 +29,7 @@ def native_investor(payload,days,today):
         day=row.get('dt')
         if not isinstance(day,str) or not re.fullmatch(r'\d{8}',day):raise ValueError('DATE')
         stamp=date.fromisoformat(day)
-        if stamp>today or day in seen:raise ValueError('FUTURE_OR_DUPLICATE')
+        if stamp>days[-1] or day in seen:raise ValueError('FUTURE_OR_DUPLICATE')
         seen.add(day)
         if day not in wanted:
             if min(wanted)<=day<=max(wanted):raise ValueError('NONSESSION')
