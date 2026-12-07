@@ -39,6 +39,8 @@ def post(session,path,body,headers):
     if path not in (TOKEN_PATH,PROGRAM_PATH,DAILY_PATH):raise ValueError('PATH')
     if path==DAILY_PATH and (headers.get('api-id')!=DAILY_API_ID or body!={'stk_cd':'005930','base_dt':'20261204','upd_stkpc_tp':'0'} or headers.get('cont-yn')!='N' or headers.get('next-key')!=''):
         raise ValueError('DAILY_REQUEST_SCOPE')
+    if headers.get('api-id')=='ka10047' and (path!=PROGRAM_PATH or body not in ({'stk_cd':'005930'},{'stk_cd':'000660'},{'stk_cd':'247540'}) or headers.get('cont-yn')!='N' or headers.get('next-key')!=''):
+        raise ValueError('STRENGTH_REQUEST_SCOPE')
     deadline=time.monotonic()+15
     with session.post(BASE_URL+path,json=body,headers={'Content-Type':'application/json;charset=UTF-8',**headers},
                       timeout=(5,8),allow_redirects=False,stream=True) as response:
