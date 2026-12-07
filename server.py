@@ -743,6 +743,19 @@ def market_session(request: Request):
     return JSONResponse(krx_session(), headers={'Cache-Control': 'no-store'})
 
 
+@app.get('/api/research/kiwoom-strength-chart')
+def kiwoom_strength_chart(request: Request, symbol: str = '005930'):
+    _authorize(request)
+    _limit(request)
+    from nova_kiwoom_strength_chart import read,empty
+    if symbol not in ('005930','005930.KS'):
+        raise HTTPException(422,'STRENGTH_PILOT_SYMBOL')
+    try:
+        result=read(os.getenv('DATABASE_URL','').strip(),symbol='005930.KS',now=datetime.now(KST))
+    except Exception:
+        raise HTTPException(503,'STRENGTH_EVIDENCE_UNAVAILABLE') from None
+    return JSONResponse(result,headers={'Cache-Control':'no-store'})
+
 @app.get('/api/market/flows')
 def market_flows(request: Request, symbol: str = '005930'):
     _authorize(request)
