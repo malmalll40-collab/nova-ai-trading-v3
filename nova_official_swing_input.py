@@ -1,5 +1,5 @@
 """Official-only swing input pilot; no KIS or minute requests, no signal promotion.
-Bounded single-symbol replay on verified archive chunks and daily records.
+Bounded multi-symbol replay on verified archive chunks and daily records.
 Reject gaps, inactive bars, price discontinuities and share changes.
 """
 from datetime import date
@@ -13,6 +13,8 @@ from forward_shadow.daily_archive import publication_scope
 
 BASE='20261125'
 WINDOW=110
+SUPPORTED_WINDOWS=(110,330,420,550,650)
+MAX_DAILY_PAYLOADS=110
 FIELDS=('Open','High','Low','Close','Volume')
 def require(ok,code):
     if not ok:raise ValueError(code)
@@ -35,8 +37,8 @@ def session_window(cal,target,count=WINDOW):
     require(len(days)==count,'CALENDAR_WINDOW')
     return days
 
-def validate(rows,days,symbol):
-    require(len(days)==WINDOW and days==sorted(set(days)),'CALENDAR_WINDOW')
+def validate(rows,days,symbol,*,window=WINDOW):
+    require(window in SUPPORTED_WINDOWS and len(days)==window and days==sorted(set(days)),'CALENDAR_WINDOW')
     require(len(rows)==len(days) and [r['day'] for r in rows]==days,'HISTORY_GAP')
     require(all(r['symbol']==symbol for r in rows),'SYMBOL_SCOPE')
     for i,r in enumerate(rows):
@@ -76,22 +78,35 @@ def collect_old_rows(body,market,wanted_symbols,wanted_days):
         out[symbol].append(dict(symbol=symbol,day=date.fromisoformat(r['BAS_DD']).isoformat(),**vals))
     return out
 
-def load_many(dsn,symbols,now):
+def research_target(now,*,allow_previous_published=False):
+    t=targets(now)
+    require(t['calendar_verified'] and t['completed'],'CALENDAR')
+    completed=t['completed']
+    eligible=publication_scope(now)[1]
+    if completed in eligible:return completed,completed
+    require(allow_previous_published is True,'LATEST_OFFICIAL_NOT_YET_PUBLISHED')
+    require(bool(eligible) and eligible==sorted(set(eligible)) and eligible[-1]<completed,'PUBLICATION_SCOPE')
+    return eligible[-1],completed
+
+def load_many(dsn,symbols,now,*,window=WINDOW,allow_previous_published=False):
     """Research only: one bounded read-only batch, never live scan authorization.
-    Exact latest completed/published date; missing archive date stops batch.
-    No retained process cache, no provider calls or DB writes.
+    By default exact latest completed/published date; explicit historical
+    reference mode can use the latest eligible prior day, never relabel it.
+    Missing archive dates stop batch. No provider requests or writes.
     """
     require(isinstance(symbols,(list,tuple)) and 0<len(symbols)<=MAX_BATCH
             and all(isinstance(s,str) and re.fullmatch(r'[0-9]{6}[.]K[SQ]',s) for s in symbols)
             and len(set(symbols))==len(symbols),'SYMBOL_SCOPE')
-    t=targets(now)
-    require(t['calendar_verified'] and t['completed'],'CALENDAR')
-    target=t['completed']
-    require(target>BASE and target in publication_scope(now)[1],'LATEST_OFFICIAL_NOT_YET_PUBLISHED')
-    days=session_window(get_krx_calendar(date.fromisoformat(target)),target)
+    require(type(window) is int and window in SUPPORTED_WINDOWS,'WINDOW_SCOPE')
+    target,completed=research_target(now,allow_previous_published=allow_previous_published)
+    require(target>BASE,'ARCHIVE_BASE')
+    cal=get_krx_calendar(date.fromisoformat(target))
+    days=session_window(cal,target) if window==WINDOW else session_window(cal,target,window)
     old={d for d in days if d<=BASE}
     new=[d for d in days if d>BASE]
-    require(len(old)+len(new)==WINDOW and len(new)<=WINDOW,'INCREMENT_LIMIT')
+    # A rolling archive compaction will be needed beyond this bounded raw
+    # daily payload budget; do not silently read hundreds of full markets.
+    require(len(old)+len(new)==window and len(new)<=MAX_DAILY_PAYLOADS,'INCREMENT_LIMIT')
     rows={s:[] for s in symbols}
     reads=0
     with archive.tx(dsn) as cur:
@@ -103,7 +118,7 @@ def load_many(dsn,symbols,now):
                 wanted={s for s in symbols if s.endswith(suffix)}
                 if not wanted:continue
                 chunks=[x for x in m['chunks'] if x['market']==market and x['month'] in months]
-                require(len(chunks)<=8 and {x['month'] for x in chunks}==months,'CHUNK_COVERAGE')
+                require(len(chunks)<=(8 if window==WINDOW else 34) and {x['month'] for x in chunks}==months,'CHUNK_COVERAGE')
                 for x in chunks:
                     cur.execute('SELECT body FROM nova_krx_archive_v1.chunk WHERE id=%s AND name=%s',(archive.MANIFEST_SHA,x['file']))
                     r=cur.fetchone();reads+=1
@@ -118,11 +133,11 @@ def load_many(dsn,symbols,now):
     frames={};blocked={}
     labels=[date.fromisoformat(d).isoformat() for d in days]
     for s,rr in rows.items():
-        try:frames[s]=validate(sorted(rr,key=lambda r:r['day']),labels,s)
+        try:frames[s]=validate(sorted(rr,key=lambda r:r['day']),labels,s,window=window)
         except ValueError as e:
             blocked[s]=str(e) if str(e) in ('HISTORY_GAP','PRICE_CHAIN_BREAK','SHARE_CHANGE','INVALID_BAR','SYMBOL_SCOPE') else 'VALIDATION_FAILED'
     return frames,dict(state='OFFICIAL_RESEARCH_BATCH_READY',basis='KRX_OFFICIAL_RAW_DAILY_ONLY',day=labels[-1],
-        sessions=WINDOW,requested=len(symbols),ready=len(frames),blocked=blocked,archive_payload_reads=reads,
+        sessions=window,latest_completed_day=date.fromisoformat(completed).isoformat(),historical_reference_only=target!=completed,requested=len(symbols),ready=len(frames),blocked=blocked,archive_payload_reads=reads,
         provider_calls=0,minute_calls=0,research_only=True,signal_authorized=False,
         adjusted_history_equivalence_verified=False,orders_enabled=False)
 

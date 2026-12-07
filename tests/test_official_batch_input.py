@@ -51,3 +51,20 @@ def test_batch_monthly_parser_matches_single_symbol_and_preserves_invalid_row():
     for s in ('005930.KS','000660.KS'):
         assert batch[s]==m.old_rows(body,'KOSPI',s,{'20261125'})
     assert len(batch['000001.KS'])==1 and batch['000001.KS'][0]['Volume'] is None
+
+def test_official_previous_published_reference_never_implicit(monkeypatch):
+    monkeypatch.setattr(m,'targets',lambda now:dict(calendar_verified=True,completed='20261207'))
+    monkeypatch.setattr(m,'publication_scope',lambda now:([],['20261203','20261204'],[]))
+    with pytest.raises(ValueError,match='LATEST_OFFICIAL_NOT_YET_PUBLISHED'):
+        m.research_target(None)
+    assert m.research_target(None,allow_previous_published=True)==('20261204','20261207')
+    monkeypatch.setattr(m,'publication_scope',lambda now:([],['20261204','20261207'],[]))
+    assert m.research_target(None)==('20261207','20261207')
+
+def test_long_official_validation_preserves_strict_share_guard():
+    days=[d.date().isoformat() for d in pd.bdate_range(end='2026-12-04',periods=650)]
+    rows=[dict(day=d,symbol='005930.KS',Open=100,High=110,Low=90,Close=100,Volume=1000,shares=1000,delta=0) for d in days]
+    assert len(m.validate(rows,days,'005930.KS',window=650))==650
+    with pytest.raises(ValueError,match='CALENDAR_WINDOW'):m.validate(rows,days,'005930.KS')
+    rows[-1]['shares']=2000
+    with pytest.raises(ValueError,match='SHARE_CHANGE'):m.validate(rows,days,'005930.KS',window=650)
