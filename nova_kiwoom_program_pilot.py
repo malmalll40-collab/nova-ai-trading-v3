@@ -18,6 +18,8 @@ BASE_URL='https://api.kiwoom.com'
 TOKEN_PATH='/oauth2/token'
 PROGRAM_PATH='/api/dostk/mrkcond'
 DAILY_PATH='/api/dostk/chart'
+INVESTOR_PATH='/api/dostk/stkinfo'
+INVESTOR_API_ID='ka10059'
 DAILY_API_ID='ka11081'
 API_ID='ka90013'
 MAX_BYTES=1024*1024
@@ -36,11 +38,20 @@ def plan(symbol,asof,now):
     return {'stk_cd':symbol[:6],'amt_qty_tp':'2','date':asof.strftime('%Y%m%d')},days
 
 def post(session,path,body,headers):
-    if path not in (TOKEN_PATH,PROGRAM_PATH,DAILY_PATH):raise ValueError('PATH')
+    if path not in (TOKEN_PATH,PROGRAM_PATH,DAILY_PATH,INVESTOR_PATH):raise ValueError('PATH')
     if path==DAILY_PATH and (headers.get('api-id')!=DAILY_API_ID or body!={'stk_cd':'005930','base_dt':'20261204','upd_stkpc_tp':'0'} or headers.get('cont-yn')!='N' or headers.get('next-key')!=''):
         raise ValueError('DAILY_REQUEST_SCOPE')
     if headers.get('api-id')=='ka10047' and (path!=PROGRAM_PATH or body not in ({'stk_cd':'005930'},{'stk_cd':'000660'},{'stk_cd':'247540'}) or headers.get('cont-yn')!='N' or headers.get('next-key')!=''):
         raise ValueError('STRENGTH_REQUEST_SCOPE')
+    if path==INVESTOR_PATH or headers.get('api-id')==INVESTOR_API_ID:
+        if (path!=INVESTOR_PATH or headers.get('api-id')!=INVESTOR_API_ID
+            or set(body)!={'stk_cd','dt','amt_qty_tp','trde_tp','unit_tp'}
+            or body.get('stk_cd') not in ('005930','000660','247540')
+            or body.get('amt_qty_tp')!='2' or body.get('trde_tp')!='0' or body.get('unit_tp')!='1'
+            or not isinstance(body.get('dt'),str) or not re.fullmatch(r'\d{8}',body['dt'])
+            or headers.get('cont-yn')!='N' or headers.get('next-key')!=''):
+            raise ValueError('INVESTOR_REQUEST_SCOPE')
+        date.fromisoformat(body['dt'])
     deadline=time.monotonic()+15
     with session.post(BASE_URL+path,json=body,headers={'Content-Type':'application/json;charset=UTF-8',**headers},
                       timeout=(5,8),allow_redirects=False,stream=True) as response:
