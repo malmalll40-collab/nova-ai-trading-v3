@@ -412,7 +412,8 @@ def connected_chart(page, url, sample):
     symbol = '005930.KS'
     sample.update(symbol=symbol, source='kis', requested_source='kis', is_demo=False, is_stale=False)
     base_chart = sample['chart']
-    period_requests, decisions, pps_requests = [], [], []
+    period_requests, decisions, pps_requests, flow_requests = [], [], [], []
+    bad_flow={'value':False}
     fail_history={'value':False}
     def analysis(route):
         decisions.append(route.request.url)
@@ -456,6 +457,14 @@ def connected_chart(page, url, sample):
     page.route('**/api/chart/history?**', history)
     page.route('**/api/research/pps-daily-chart?**', pps_history)
     page.route('**/api/chart/analysis-live?**', minutes)
+    def investor_chart(route):
+        code=parse_qs(urlparse(route.request.url).query)['symbol'][0]
+        flow_requests.append(code)
+        route.fulfill(json={'symbol':'000660' if bad_flow['value'] else code,'provider':'kis','unit':'shares','as_of':'20261110',
+            'daily':[{'date':'20261110','foreign':150,'institution':-50},
+                     {'date':'20261109','foreign':0,'institution':None},
+                     {'date':'20261106','foreign':-100,'institution':80}]})
+    page.route('**/api/market/flows?**',investor_chart)
     page.goto(url,wait_until='domcontentloaded')
     expect(page.locator('#terminalTicker')).to_contain_text('005930 · KOSPI')
     expect(page.locator('#terminalName')).to_have_text('삼성전자')
@@ -482,6 +491,22 @@ def connected_chart(page, url, sample):
     expect(page.locator('#legacySellOverlay')).not_to_be_checked()
     expect(page.locator('#fiveCoreOverlay')).to_be_checked()
     assert pps_requests, 'Ordinary daily chart must request verified PPS history'
+    assert not flow_requests, 'New investor graph must be manual only'
+    prior_prices=list(period_requests)
+    page.locator('#chartLoadFlowGraph').click()
+    expect(page.locator('#chartFlowGraphStatus')).to_contain_text('005930 · KIS · 기준 2026-11-10')
+    expect(page.locator('#chartFlowGraph rect')).to_have_count(5)
+    expect(page.locator('#chartFlowRows tr')).to_have_count(3)
+    expect(page.locator('#chartFlowGraph rect[data-day="20261109"][data-investor="foreign"]')).to_have_count(1)
+    expect(page.locator('#chartFlowGraph rect[data-day="20261109"][data-investor="institution"]')).to_have_count(0)
+    assert flow_requests==['005930'] and period_requests==prior_prices and len(decisions)==1
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    bad_flow['value']=True
+    page.locator('#chartLoadFlowGraph').click()
+    expect(page.locator('#chartFlowGraphStatus')).to_contain_text('수급 자료 미확인')
+    expect(page.locator('#chartFlowGraph rect')).to_have_count(0)
+    expect(page.locator('#chartFlowRows tr')).to_have_count(0)
+    assert flow_requests==['005930','005930']
     page.locator('#ppsChartOverlay').uncheck(force=True)
     expect(page.locator('#ppsChartStatus')).to_have_text('PPS 표시 꺼짐')
     page.locator('#ppsChartOverlay').check(force=True)
