@@ -17,6 +17,24 @@ FIELDS=('Open','High','Low','Close','Volume')
 def require(ok,code):
     if not ok:raise ValueError(code)
 
+# KRX announced these two exceptional closures on 2026-05-20.
+# https://www.yna.co.kr/amp/view/AKR20260520064251008
+# https://strn.krx.co.kr/corebbs5/BHPSTRN0401/list
+# Scoped to official swing research; never infer holidays from missing rows.
+REVIEWED_CLOSURES=frozenset(('20260603','20260717'))
+
+def session_window(cal,target,count=WINDOW):
+    require(target not in REVIEWED_CLOSURES and cal.is_session(date.fromisoformat(target).isoformat()),'TARGET_NOT_SESSION')
+    days=[target];cursor=target
+    for _ in range(count+len(REVIEWED_CLOSURES)):
+        if len(days)==count:break
+        previous=cal.previous_session(cursor).strftime('%Y%m%d')
+        require(previous<cursor,'CALENDAR_ORDER')
+        cursor=previous
+        if cursor not in REVIEWED_CLOSURES:days.insert(0,cursor)
+    require(len(days)==count,'CALENDAR_WINDOW')
+    return days
+
 def validate(rows,days,symbol):
     require(len(days)==WINDOW and days==sorted(set(days)),'CALENDAR_WINDOW')
     require(len(rows)==len(days) and [r['day'] for r in rows]==days,'HISTORY_GAP')
@@ -46,8 +64,7 @@ def load(dsn,symbol,now):
     target=t['completed']
     require(target>BASE and target in publication_scope(now)[1],'LATEST_OFFICIAL_NOT_YET_PUBLISHED')
     cal=get_krx_calendar(date.fromisoformat(target))
-    days=[target]
-    for _ in range(WINDOW-1):days.insert(0,cal.previous_session(days[0]).strftime('%Y%m%d'))
+    days=session_window(cal,target)
     market='KOSPI' if symbol.endswith('.KS') else 'KOSDAQ'
     old={d for d in days if d<=BASE}
     new=[d for d in days if d>BASE]
