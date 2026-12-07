@@ -10,7 +10,9 @@ import research_krx_archive as archive
 from research_v30.volume_daily_stage import verify
 from nova_official_volume_sensitivity import evaluate,diagnostics
 DAY='20261204'
-PANEL=('000660.KS','005930.KS')
+# Fixed existing program-research panel, not selected on sensitivity results.
+PANEL=('000660.KS','005930.KS','373220.KS','005380.KS','011200.KS',
+       '086520.KQ','247540.KQ','196170.KQ','028300.KQ','058470.KQ')
 DAYS=('20261126','20261127','20261130','20261201','20261202','20261203','20261204')
 FINAL_DIGEST='65744c200159f91ec070e5983fed9f270177708cefa4be0bc24188bc9d3c5699'
 ROLE='nova_volume_collector'
@@ -40,13 +42,15 @@ def run(dsn):
         require(archive.sha(bytes(manifests[0][1]))==m['coverage_sha256'],'COVERAGE')
         members=c.execute('SELECT name,rows,sha FROM nova_energy_pro_archive_read.verified_member').fetchall()
         require(len(members)==len(m['members']) and all(name in m['members'] and count==m['members'][name]['rows'] and sha==m['members'][name]['sha256'] for name,count,sha in members),'MEMBERS')
-        chunks=[x for x in m['chunks'] if x['market']=='KOSPI' and x['month'] in months]
-        require(len(chunks)<=8 and {x['month'] for x in chunks}==months,'MONTHS')
-        for x in chunks:
-            r=c.execute('SELECT body FROM nova_energy_pro_archive_read.chunk WHERE name=%s',(x['file'],)).fetchone()
-            require(r is not None,'CHUNK_MISSING')
-            body=archive.chunk(bytes(r[0]),x)
-            for s in PANEL:rows[s].extend(old_rows(body,'KOSPI',s,old))
+        for market,suffix in (('KOSPI','.KS'),('KOSDAQ','.KQ')):
+            chunks=[x for x in m['chunks'] if x['market']==market and x['month'] in months]
+            require(len(chunks)<=8 and {x['month'] for x in chunks}==months,'MONTHS')
+            for x in chunks:
+                r=c.execute('SELECT body FROM nova_energy_pro_archive_read.chunk WHERE name=%s',(x['file'],)).fetchone()
+                require(r is not None,'CHUNK_MISSING')
+                body=archive.chunk(bytes(r[0]),x)
+                for s in PANEL:
+                    if s.endswith(suffix):rows[s].extend(old_rows(body,market,s,old))
     count=0
     with psycopg.connect(dsn,connect_timeout=10) as c:
         scope(c,'nova_research')
@@ -55,8 +59,9 @@ def run(dsn):
             q=verify(c,iso,FINAL_DIGEST if d==DAY else None)
             count+=q['stock_rows']
             for s in PANEL:
-                r=c.execute('SELECT payload FROM nova_volume_stage.stock WHERE day=%s AND code=%s AND market=%s',(iso,s[:6],'KOSPI')).fetchone()
-                require(r is not None,'STAGE_SYMBOL')
+                market='KOSPI' if s.endswith('.KS') else 'KOSDAQ'
+                r=c.execute('SELECT payload FROM nova_volume_stage.stock WHERE day=%s AND code=%s AND market=%s',(iso,s[:6],market)).fetchone()
+                if r is None:continue  # Per-symbol validation will reject the gap.
                 p=r[0];fields=dict(Open='TDD_OPNPRC',High='TDD_HGPRC',Low='TDD_LWPRC',Close='TDD_CLSPRC',Volume='ACC_TRDVOL',shares='LIST_SHRS',delta='CMPPREVDD_PRC')
                 rows[s].append(dict(symbol=s,day=iso,**{k:p[v] for k,v in fields.items()}))
     require(count==19401,'STAGE_TOTAL')
@@ -71,7 +76,12 @@ def run(dsn):
             actual=[x['day'] for x in r]
             result.append(dict(symbol=s,state='BLOCKED',reason=reason if reason in ('HISTORY_GAP','PRICE_CHAIN_BREAK','SHARE_CHANGE','INVALID_BAR','SYMBOL_SCOPE') else 'VALIDATION_FAILED',
                 observed_sessions=len(set(actual)),missing_days=sorted(expected-set(actual))[:10],duplicate_rows=len(actual)-len(set(actual)),share_changes=diagnostics(r)))
-    return dict(state='READBACK_COMPLETE',day=DAY,window_start=days[0],expected_sessions=len(days),symbols=result,verified_stage_days=len(DAYS),verified_stage_rows=count,provider_calls=0,minute_calls=0,db_write=False,research_only=True,signal_authorized=False,orders_enabled=False,independent_inventory_verified=False)
+    ready=[r for r in result if r['state']=='OFFICIAL_RESEARCH_INPUT_READY']
+    aggregates={}
+    for ratio in ('1.0','0.95','0.9','0.8'):
+        counts=('raw_changes','strict_changes','participation_changes','buy_count','mature_buys','positive_5d')
+        aggregates[ratio]={k:sum(r['sensitivity']['variants'][ratio][k] for r in ready) for k in counts}
+    return dict(panel_size=len(PANEL),ready_symbols=len(ready),blocked_symbols=len(PANEL)-len(ready),aggregate_sensitivity=aggregates,state='READBACK_COMPLETE',day=DAY,window_start=days[0],expected_sessions=len(days),symbols=result,verified_stage_days=len(DAYS),verified_stage_rows=count,provider_calls=0,minute_calls=0,db_write=False,research_only=True,signal_authorized=False,orders_enabled=False,independent_inventory_verified=False)
 if __name__=='__main__':
     try:print(json.dumps(run(os.environ['NOVA_VOLUME_RESEARCH_DSN']),allow_nan=False))
     except Exception as e:
