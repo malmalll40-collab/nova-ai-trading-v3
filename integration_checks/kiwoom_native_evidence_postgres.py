@@ -10,6 +10,7 @@ from krx_publication import KST
 import nova_kiwoom_auth_probe as probe
 import nova_kiwoom_evidence_bundle as evidence
 import nova_kiwoom_native_evidence_store as store
+import nova_kiwoom_strength_chart as chart
 
 ADMIN='postgresql://nova_ci:local_ci_only@127.0.0.1:5432/nova_ci'
 DB='postgresql://nova_ci:local_ci_only@127.0.0.1:5432/neondb'
@@ -41,6 +42,7 @@ def main():
         rejects(lambda:save(bundle()),'CLAIM_OR_CLOCK')
         with psycopg.connect(DB) as c:
             assert c.execute('SELECT to_regclass(%s)',(store.TABLE,)).fetchone()==(None,)
+        assert chart.read(DB,symbol=chart.SYMBOL,now=datetime.now(KST))['state']=='NO_EVIDENCE'
         assert probe.claim(DB,today)
         assert not probe.claim(DB,today)
         b=bundle()
@@ -53,6 +55,9 @@ def main():
         q=save(b)
         assert q['state']=='EVIDENCE_READBACK_OK' and q['evidence_stored'] is True
         assert q['signal_authorized'] is False and q['historical_availability_verified'] is False
+        projection=chart.read(DB,symbol=chart.SYMBOL,now=datetime.now(KST))
+        assert projection['state']=='STORED_RESEARCH_ONLY' and projection['latest_native_strength']=='104'
+        assert projection['provider_calls']==0 and 'response_b64' not in projection
         rejects(lambda:save(b),'IMMUTABLE_DAY_EXISTS')
         with patch.object(store,'MAX_ROWS',1):
             rejects(lambda:save(b),'PILOT_CAP')
