@@ -3,7 +3,7 @@ No orders, balance queries, token persistence, raw response logs or auto retry.
 """
 from datetime import date,datetime
 import os
-from nova_kiwoom_program_pilot import issue_token,post,PROGRAM_PATH,API_ID,plan,native_summary
+from nova_kiwoom_program_pilot import issue_token,post,PROGRAM_PATH,API_ID,plan,native_summary,DAILY_PATH,DAILY_API_ID
 from krx_publication import KST
 
 def claim(dsn,day):
@@ -17,6 +17,7 @@ def claim(dsn,day):
     return row is not None
 
 def run(session,observed,env,now,claim_once=claim):
+    mode=env.get('NOVA_KIWOOM_AUTH_PROBE_MODE','program')
     base=dict(authenticated=False,query_verified=False,token_calls=0,quote_calls=0,orders_enabled=False,token_stored=False)
     day=now.astimezone(KST).date()
     if env.get('NOVA_KIWOOM_AUTH_PROBE_DATE')!=day.isoformat():return dict(base,state='DISABLED')
@@ -24,6 +25,15 @@ def run(session,observed,env,now,claim_once=claim):
         return dict(base,state='REGISTERED_IP_MISMATCH')
     key=env.get('KIWOOM_APP_KEY','').strip();secret=env.get('KIWOOM_APP_SECRET','').strip();dsn=env.get('DATABASE_URL','').strip()
     if not key or not secret or not dsn:return dict(base,state='CONFIG_MISSING')
+    if mode not in ('program','daily'):return dict(base,state='INVALID_MODE')
+    records={}
+    if mode=='daily':
+        try:
+            from nova_kiwoom_crosscheck_archive_input import run as read_pair
+            records,pair=read_pair(dsn,symbol='005930.KS',session_date=date(2026,12,4),now=now)
+            if pair.get('state')!='PAIR_RESEARCH_ONLY' or set(records)!={'KRX','KIS'}:
+                return dict(base,state='DAILY_ARCHIVE_NOT_READY')
+        except Exception:return dict(base,state='DAILY_ARCHIVE_NOT_READY')
     try:
         if not claim_once(dsn,day):return dict(base,state='ALREADY_CLAIMED')
     except Exception:return dict(base,state='CLAIM_UNAVAILABLE')
@@ -35,6 +45,15 @@ def run(session,observed,env,now,claim_once=claim):
     base['authenticated']=True
     base['quote_calls']=1
     try:
+        if mode=='daily':
+            from nova_kiwoom_regular_crosscheck import parse_kiwoom,FIELDS
+            _,obj=post(session,DAILY_PATH,{'stk_cd':'005930','base_dt':'20261204','upd_stkpc_tp':'0'},
+                       {'authorization':'Bearer '+token,'api-id':DAILY_API_ID,'cont-yn':'N','next-key':''})
+            bar=parse_kiwoom(obj,symbol='005930',session_date=date(2026,12,4))
+            mismatches={src:[k for k in FIELDS if records[src][k]!=bar[k]] for src in ('KRX','KIS')}
+            return dict(base,state='DAILY_RESEARCH_READBACK',query_verified=True,asof='20261204',
+                        mismatch_fields=mismatches,krx_kis_mismatch_fields=pair['mismatch_fields'],
+                        all_scopes_verified=False,live_promotion_authorized=False,static_ip_verified=False)
         # Prior published fixed date; no account details, orders, or pagination.
         _,obj=post(session,PROGRAM_PATH,{'stk_cd':'005930','amt_qty_tp':'2','date':'20261204'},
                    {'authorization':'Bearer '+token,'api-id':API_ID,'cont-yn':'N','next-key':''})
