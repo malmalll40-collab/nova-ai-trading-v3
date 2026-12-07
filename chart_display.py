@@ -77,3 +77,49 @@ def unverified_latest_daily(raw, completed, now, integrity):
             'orders_enabled':False,'regular_volume_verified':False}
     except Exception:
         return None
+
+def independent_daily_chart(raw, now, symbol, *, schedule=None, reference=None):
+    """Chart-only native daily history. Never requests a minute or releases a signal.
+    A stored official same-date OHLC reference is diagnostic, not a proof of
+    adjusted history or regular-session volume equivalence.
+    """
+    now=now.astimezone(KST)
+    prior,session=completed_swing_bars(raw,now=now)
+    target=session.get('expected_completed_session')
+    report=dict(state='UNVERIFIED',verified=False,signal_hold=True,latest_date=target,
+                rejected_date=target,regular_volume_verified=False,
+                verification_basis='CHART_ONLY_NATIVE_DAILY',
+                reason='일봉 차트와 분봉 검증 분리 · 차트 전용 시세 · 분석 검증 별도',
+                minute_queries=0,external_exchange_verified=False,errors=[])
+    def valid(r):
+        try:
+            o,h,l,c,v=(float(r[k]) for k in ('Open','High','Low','Close','Volume'))
+            return all(math.isfinite(x) for x in (o,h,l,c,v)) and 0<l<=min(o,c)<=max(o,c)<=h and v>=0 and v.is_integer()
+        except (KeyError,TypeError,ValueError,OverflowError):return False
+    if prior.empty or not raw.index.is_unique or not raw.index.is_monotonic_increasing:
+        return raw.iloc[:0].copy(),report,{'status':'NOT_AVAILABLE','date':None},None,[]
+    if session.get('calendar_verified') is not True or session.get('stale') is not False:
+        return prior.iloc[:-1].copy(),report,{'status':'NOT_AVAILABLE','date':None},None,[]
+    # Do not silently retain a malformed latest row, nor invent an absent date.
+    last=prior.iloc[-1]
+    safe=prior.iloc[:-1].copy()
+    compare='UNAVAILABLE'
+    if reference is not None:
+        try:
+            r=reference(symbol,target)
+            if r:
+                compare='MATCH' if all(float(last[k])==float(r[k]) for k in ('Open','High','Low','Close')) else 'CONFLICT'
+                report['official_volume_match']=float(last['Volume'])==float(r['Volume'])
+        except Exception:compare='UNAVAILABLE'
+    report['official_ohlc_comparison']=compare
+    shown=safe.copy()
+    flags=[False]*len(shown)
+    if valid(last) and compare!='CONFLICT' and not (target==now.date().isoformat() and now.time()<SETTLEMENT_AFTER):
+        shown=pd.concat([shown,prior.iloc[-1:].copy()])
+        flags.append(True)
+    meta={'status':'UNVERIFIED_COMPLETED','date':target,'analysis_excluded':True,'calendar_verified':True} if flags and flags[-1] else {'status':'NOT_AVAILABLE','date':None}
+    # Today's provisional bar must not depend on yesterday's minute coverage.
+    shown2,provisional=display_daily(raw,shown,now,schedule=schedule)
+    if len(shown2)>len(shown):
+        flags.append(True);shown=shown2;meta=provisional
+    return shown,report,meta,(str(safe.index[-1].date()) if not safe.empty else None),flags
