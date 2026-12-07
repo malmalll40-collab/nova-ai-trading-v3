@@ -36,3 +36,48 @@ def test_bad_or_unpublished_archive_rejected(case):
     if case=='response_hash':summary['response_sha256']['stk_bydd_trd']='0'*64
     if case=='early':now=NOW.replace(hour=7,minute=59)
     with pytest.raises(ValueError):prepare((packed,digest,n,summary),DAY,now)
+
+def test_auto_stage_disabled_and_busy_never_connect(monkeypatch):
+    from research_energy_pro.archive_stage_bridge import after_collection
+    import psycopg
+    monkeypatch.setattr(psycopg,'connect',lambda *a,**k:pytest.fail('unexpected database connection'))
+    report=dict(state='COMPLETE',latest_day=DAY,missing_days=[])
+    monkeypatch.delenv('NOVA_ARCHIVE_STAGE_SYNC_ENABLED',raising=False)
+    assert after_collection('fake',report,NOW,lambda:True)['state']=='DISABLED'
+    monkeypatch.setenv('NOVA_ARCHIVE_STAGE_SYNC_ENABLED','1')
+    assert after_collection('fake',report,NOW,lambda:False)['state']=='SKIPPED_BUSY'
+    assert after_collection('fake',dict(report,state='PARTIAL'),NOW,lambda:True)['state']=='SKIPPED_INCOMPLETE_ARCHIVE'
+    assert after_collection('fake',report,NOW,lambda:True,target_dsn='postgresql://owner@fixture.neon.tech/nova_research?sslmode=require')['state']=='TARGET_CONFIGURATION_BLOCKED'
+
+def test_auto_stage_reuses_verified_archive_and_sanitizes_failure(monkeypatch):
+    import psycopg
+    from research_energy_pro import archive_stage_bridge as b
+    from contextlib import contextmanager
+    class Result:
+        def __init__(self,value):self.value=value
+        def fetchone(self):return self.value
+    class Source:
+        def execute(self,sql,args=()):
+            if 'current_database' in sql:return Result(('neondb',))
+            if 'SELECT body' in sql:
+                assert args==(DAY,) and 'nova_krx_daily_v1.daily' in sql
+                return Result(fixture())
+            assert sql.startswith('SET ')
+    calls=[]
+    @contextmanager
+    def connect(*a,**k):
+        calls.append(a[0]);yield Source()
+    monkeypatch.setattr(psycopg,'connect',connect)
+    monkeypatch.setenv('NOVA_ARCHIVE_STAGE_SYNC_ENABLED','1')
+    report=dict(state='COMPLETE',latest_day=DAY,missing_days=[])
+    target='postgresql://nova_volume_collector@fixture.neon.tech/nova_research?sslmode=require'
+    def append(db,day,prepared,Jsonb):
+        assert day==DAY and len(prepared[0])==2
+        return dict(state='EXISTING_READBACK_OK',stock_rows=2,index_rows=2)
+    monkeypatch.setattr(b,'append',append)
+    q=b.after_collection('source',report,NOW,lambda:True,target_dsn=target)
+    assert q['state']=='EXISTING_READBACK_OK' and q['provider_calls']==0 and not q['prospective_receipt'] and calls==['source']
+    def fail(*a):raise RuntimeError('private secret')
+    monkeypatch.setattr(b,'append',fail)
+    q=b.after_collection('source',report,NOW,lambda:True,target_dsn=target)
+    assert q['state']=='STAGE_SYNC_UNAVAILABLE' and 'secret' not in str(q)
