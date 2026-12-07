@@ -1,7 +1,7 @@
 name: NOVA official daily input readback
 on:
   pull_request:
-    paths: ['nova_official_swing_input.py','nova_official_swing_readback.py','nova_official_volume_sensitivity.py','tests/test_official_swing_input.py','.github/workflows/nova-official-swing-readback.yml']
+    paths: ['nova_official_swing_input.py','nova_official_swing_readback.py','nova_official_volume_sensitivity.py','nova_official_market_coverage.py','tests/test_official_swing_input.py','.github/workflows/nova-official-swing-readback.yml']
   push:
     branches: [main]
     paths: ['.github/workflows/nova-official-swing-readback.yml']
@@ -23,7 +23,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m pip install -r requirements.txt pytest
-      - run: python -m py_compile nova_official_swing_readback.py
+      - run: python -m py_compile nova_official_swing_readback.py nova_official_market_coverage.py
       - run: python -m pytest -q tests/test_official_swing_input.py
   readback:
     needs: test
@@ -44,3 +44,7 @@ jobs:
         env:
           NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
         run: python nova_official_swing_readback.py
+      - name: Whole-market official history coverage only
+        env:
+          NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
+        run: python nova_official_market_coverage.py
