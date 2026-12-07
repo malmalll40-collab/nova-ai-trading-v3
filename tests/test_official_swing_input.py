@@ -52,3 +52,10 @@ def test_share_change_diagnostic_does_not_waive_gate():
     q=diagnostics(r)
     assert q==[dict(day=DAYS[-1],prior_shares=1000,shares=2000,price_chain_matches=True)]
     with pytest.raises(ValueError,match='SHARE_CHANGE'):validate(r,DAYS,SYMBOL)
+
+def test_sensitivity_panel_has_fixed_two_market_scope():
+    from nova_official_swing_readback import PANEL
+    assert len(PANEL)==len(set(PANEL))==10
+    assert sum(x.endswith('.KS') for x in PANEL)==5
+    assert sum(x.endswith('.KQ') for x in PANEL)==5
+    assert {'000660.KS','005930.KS'}.issubset(PANEL)
