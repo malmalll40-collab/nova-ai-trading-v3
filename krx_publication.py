@@ -4,8 +4,8 @@ from zoneinfo import ZoneInfo
 
 KST=ZoneInfo("Asia/Seoul")
 PUBLICATION=time(8,0)
-FIRST_REQUEST=time(8,15)
-SECOND_REQUEST=time(11,15)
+FIRST_REQUEST=PUBLICATION
+SECOND_REQUEST=time(8,20)
 
 def local(now):
     if not isinstance(now,datetime) or now.tzinfo is None or now.utcoffset() is None:
@@ -44,9 +44,12 @@ def self_test():
     assert latest_published(at(7,7,59),ds)==date(2026,12,3)
     assert latest_published(at(7,8),ds)==date(2026,12,4)
     assert split_sessions(at(4,7,59),ds)[1]==[date(2026,12,3)]
-    assert request_slot(at(4,8,14),ds) is None
-    assert request_slot(at(4,8,15),ds)=="2026-12-04-published-early"
-    assert request_slot(at(4,11,15),ds)=="2026-12-04-published-late"
+    assert request_slot(at(4,7,59),ds) is None
+    assert request_slot(at(4,8),ds)=="2026-12-04-published-early"
+    assert request_slot(at(4,8,19),ds)=="2026-12-04-published-early"
+    assert request_slot(at(4,8,20),ds)=="2026-12-04-published-late"
+    assert request_slot(at(4,19,30),ds)=="2026-12-04-published-late"
+    assert request_slot(at(7,8,2),ds)=="2026-12-07-published-early"
     assert request_slot(at(5,12),ds) is None
     # Holiday gap: Friday release deferred until next reviewed session.
     assert latest_published(at(7,12),[date(2026,12,3),date(2026,12,4),date(2026,12,8)])==date(2026,12,3)
