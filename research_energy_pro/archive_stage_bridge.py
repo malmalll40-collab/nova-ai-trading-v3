@@ -90,7 +90,11 @@ def after_collection(source_dsn,report,now,admit,*,target_dsn=None):
         if os.getenv('NOVA_ARCHIVE_STAGE_SYNC_ENABLED')!='1':
             return dict(base,state='DISABLED')
         _,eligible,_=publication_scope(now)
-        if not eligible or report.get('state')!='COMPLETE' or report.get('latest_day')!=eligible[-1] or report.get('missing_days')!=[]:
+        # A completed collector slot must not prevent repairing a missed stage
+        # handoff. Re-read official archive coverage before any target write.
+        already_attempted=report.get('state')=='ALREADY_ATTEMPTED'
+        complete=bool(eligible and report.get('state')=='COMPLETE' and report.get('latest_day')==eligible[-1] and report.get('missing_days')==[])
+        if not eligible or not (complete or already_attempted):
             return dict(base,state='SKIPPED_INCOMPLETE_ARCHIVE')
         day=eligible[-1]
         if not admit():return dict(base,state='SKIPPED_BUSY')
@@ -106,6 +110,12 @@ def after_collection(source_dsn,report,now,admit,*,target_dsn=None):
             c.execute("SET LOCAL statement_timeout='10s'")
             if c.execute('SELECT current_database()').fetchone()!=('neondb',):
                 raise ValueError('SOURCE_IDENTITY')
+            if already_attempted:
+                # Exact eligible-day coverage from the same read-only snapshot.
+                # Never reopen a provider claim or infer completeness from a slot.
+                rows=c.execute('SELECT day FROM nova_krx_daily_v1.daily WHERE day=ANY(%s) ORDER BY day',(list(eligible),)).fetchall()
+                if [r[0] for r in rows]!=list(eligible):
+                    return dict(base,state='SKIPPED_INCOMPLETE_ARCHIVE',day=day)
             row=c.execute('SELECT body,digest,stock_rows,summary FROM nova_krx_daily_v1.daily WHERE day=%s AND octet_length(body)<=2000000',(day,)).fetchone()
             if row is None:raise ValueError('SOURCE_UNAVAILABLE')
             prepared=prepare(row,day,now)
