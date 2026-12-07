@@ -79,6 +79,27 @@ def main():
     assert status['unfinished_research']==2 and status['legacy_unknown_research']==1 and status['dispatched_unconfirmed_research']==1
     assert ledger.claim('research',4) is None
     print('Research lease lifecycle PASS: durable dispatch, CAS cancellation, legacy and dispatched reservations retained')
+
+    # Only the disposable CI DB: classify and safely recover new foreground
+    # reservations. Historical foreground records never acquire invented evidence.
+    time.sleep(BUFFER_SECONDS+0.2)
+    tracked=ledger.claim('foreground',4,track_foreground=True)
+    assert tracked and ledger.mark_foreground_dispatched(tracked)
+    assert not peer.mark_foreground_dispatched(tracked)
+    with psycopg.connect(dsn) as fixture:
+        with fixture.cursor() as cur:
+            cur.execute(f"UPDATE {QUOTA_TABLE} SET foreground_claimed_at=clock_timestamp()-interval '1 hour' WHERE lease_id=%s",(tracked.lease_id,))
+            cur.execute(f"INSERT INTO {QUOTA_TABLE}(lease_id,kind) VALUES ('ci-foreground-legacy','foreground')")
+            cur.execute(f"INSERT INTO {QUOTA_TABLE}(lease_id,kind,foreground_claimed_at) VALUES ('ci-foreground-undispatched','foreground',clock_timestamp()-(%s*interval '1 second'))",(UNDISPATCHED_GRACE_SECONDS+1,))
+    assert ledger.foreground_lifecycle_status(4)==dict(legacy_unknown_foreground=1,undispatched_foreground=1,dispatched_unconfirmed_foreground=1)
+    assert peer.recover_undispatched_foreground(4)==1
+    assert not ledger.mark_foreground_dispatched(Claim('ci-foreground-undispatched','foreground'))
+    assert not ledger.mark_foreground_dispatched(Claim('ci-foreground-legacy','foreground'))
+    assert peer.recover_undispatched_foreground(4)==0
+    assert ledger.foreground_lifecycle_status(4)==dict(legacy_unknown_foreground=1,undispatched_foreground=0,dispatched_unconfirmed_foreground=1)
+    assert ledger.status(4)['unfinished_research']==2
+    print('Foreground lease lifecycle PASS: tracked-only recovery and legacy/dispatched retention')
+
     tx=transaction_factory(dsn)
     days=tuple(date(2026,11,23)+timedelta(days=i) for i in range(3))
     symbol=SYMBOLS[0]

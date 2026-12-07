@@ -90,3 +90,37 @@ def test_ambiguous_research_transport_keeps_marked_lease():
     with pytest.raises(TimeoutError):
         with t.research_attempt(proof()):raise TimeoutError('ambiguous')
     assert db.marked==[1] and not db.finished
+
+@pytest.mark.parametrize('marker_ok',[True,False])
+def test_opt_in_foreground_marker_before_physical_dispatch(marker_ok):
+    class TrackedLedger(Ledger):
+        def claim(self,kind,limit,*,track_foreground=False):
+            assert track_foreground is True and kind=='foreground'
+            return super().claim(kind,limit)
+        def mark_foreground_dispatched(self,lease):
+            self.marked.append(lease)
+            return marker_ok
+    db=TrackedLedger()
+    t=LocalTelemetry(shared_gate=SharedRequestGate(db,4,foreground_lifecycle=True))
+    if marker_ok:
+        with t.physical():
+            assert db.marked==[1] and not db.finished
+        assert db.finished==[1]
+    else:
+        with pytest.raises(ResearchBlocked,match='SHARED_QUOTA_DISPATCH_UNVERIFIED'):
+            with t.physical():pytest.fail('unverified foreground dispatch')
+        assert db.marked==[1] and not db.finished
+
+def test_opt_in_foreground_ambiguous_dispatch_remains_held():
+    class TrackedLedger(Ledger):
+        def claim(self,kind,limit,*,track_foreground=False):
+            assert track_foreground is True
+            return super().claim(kind,limit)
+        def mark_foreground_dispatched(self,lease):
+            self.marked.append(lease)
+            return True
+    db=TrackedLedger()
+    t=LocalTelemetry(shared_gate=SharedRequestGate(db,4,foreground_lifecycle=True))
+    with pytest.raises(TimeoutError):
+        with t.physical():raise TimeoutError('ambiguous')
+    assert db.marked==[1] and not db.finished
