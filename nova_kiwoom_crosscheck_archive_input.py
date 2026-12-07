@@ -1,6 +1,7 @@
 """Read-only, bounded KRX/KIS inputs for offline three-source research.
 Reuse existing digest/identity/conflict checks. Legacy KIS archives do not
-retain independent cross-endpoint scope proof; never promote them as verified.
+retain independent cross-endpoint scope proof. KRX archive integrity likewise
+cannot establish regular-only session coverage. Never promote either.
 """
 from datetime import date
 import math
@@ -35,8 +36,8 @@ def read_pair(cur,*,symbol,session_date,now):
     rows=history_rows(row,day,{symbol})
     if symbol not in rows:return {},dict(report,state='KRX_SYMBOL_MISSING')
     krx=_normalized(rows[symbol])
-    base=dict(symbol=symbol[:6],session_date=label,scope=SCOPE,completed=True)
-    records={'KRX':dict(base,source='KRX',scope_verified=True,**krx)}
+    base=dict(symbol=symbol[:6],session_date=label,completed=True)
+    records={'KRX':dict(base,source='KRX',scope='KRX_PUBLISHED_DAILY_RAW',scope_verified=False,archive_integrity_verified=True,**krx)}
     cur.execute("""SELECT id,lookup_key,payload FROM public.nova_kis_regular_v542
         WHERE payload::jsonb->>'day'=%s AND payload::jsonb->>'symbol'=%s
         ORDER BY id LIMIT %s""",(label,symbol,RAW_LIMIT+1))
@@ -45,11 +46,11 @@ def read_pair(cur,*,symbol,session_date,now):
     if symbol in conflicts:return records,dict(report,state='KIS_CONFLICT',kis_observations=len(raw))
     if symbol not in observations:return records,dict(report,state='KIS_MISSING',kis_observations=len(raw))
     kis=_normalized(observations[symbol]['ohlcv'])
-    records['KIS']=dict(base,source='KIS',scope_verified=False,**kis)
+    records['KIS']=dict(base,source='KIS',scope=SCOPE,scope_verified=False,archive_integrity_verified=True,**kis)
     fields=[k for k in FIELDS if krx[k]!=kis[k]]
     return records,dict(report,state='PAIR_RESEARCH_ONLY',kis_observations=len(raw),
                         pair_values_match=not fields,mismatch_fields=fields,
-                        kis_independent_scope_verified=False)
+                        krx_regular_scope_verified=False,kis_independent_scope_verified=False)
 
 def run(dsn,*,symbol,session_date,now):
     import psycopg
