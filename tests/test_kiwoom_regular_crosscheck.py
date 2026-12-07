@@ -37,3 +37,20 @@ def test_scope_and_date_fail_closed():
     assert compare(records(),date(2026,12,3))['state']=='INVALID_REQUEST'
     r=records();r['KRX']['volume']=True
     assert compare(r)['state']=='INVALID_BAR'
+
+
+def test_numeric_broker_agreement_does_not_certify_session_or_cause():
+    r=records()
+    r['KRX']['volume']=26210588
+    r['KIS']['volume']=r['KIWOOM']['volume']=25308141
+    q=m.diagnose_values(r['KRX'],r['KIS'],r['KIWOOM'])
+    assert q['value_comparison_state']=='TWO_BROKERS_MATCH_KRX_VOLUME_DIFF'
+    assert q['mismatch_fields']=={'KRX':['volume'],'KIS':[]}
+    assert q['krx_minus_kiwoom_volume']==902447
+    assert not q['session_scope_verified'] and not q['volume_difference_cause_verified']
+    assert not q['live_promotion_authorized'] and not q['orders_enabled']
+    r['KRX']['volume']=r['KIS']['volume']
+    q=m.diagnose_values(r['KRX'],r['KIS'],r['KIWOOM'])
+    assert q['value_comparison_state']=='ALL_VALUES_MATCH' and not q['session_scope_verified']
+    r['KIS']['close']=104
+    assert m.diagnose_values(r['KRX'],r['KIS'],r['KIWOOM'])['value_comparison_state']=='VALUES_DIFFER'

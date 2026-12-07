@@ -69,3 +69,19 @@ def compare(records,*,symbol,session_date,latest_published):
     mismatch={src:[k for k in FIELDS if bars[src][k]!=bars['KRX'][k]] for src in ('KIS','KIWOOM')}
     return dict(report,state='EXACT_MATCH' if not any(mismatch.values()) else 'MISMATCH',
                 matched=not any(mismatch.values()),mismatch_fields=mismatch)
+
+
+def diagnose_values(krx,kis,kiwoom):
+    """Numerical comparison only. Matching brokers are not scope proof."""
+    a,b,c=map(_bar,(krx,kis,kiwoom))
+    differences={src:[k for k in FIELDS if row[k]!=c[k]]
+                 for src,row in (('KRX',a),('KIS',b))}
+    delta=a['volume']-c['volume']
+    state='ALL_VALUES_MATCH' if not any(differences.values()) else 'VALUES_DIFFER'
+    if not differences['KIS'] and differences['KRX']==['volume']:
+        state='TWO_BROKERS_MATCH_KRX_VOLUME_DIFF'
+    return dict(value_comparison_state=state,mismatch_fields=differences,
+                krx_minus_kiwoom_volume=delta,
+                krx_relative_volume_difference_pct=round(100*delta/a['volume'],6),
+                session_scope_verified=False,volume_difference_cause_verified=False,
+                research_only=True,live_promotion_authorized=False,orders_enabled=False)

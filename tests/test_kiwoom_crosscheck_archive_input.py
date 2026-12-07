@@ -24,7 +24,10 @@ def test_archive_pair_equal_but_legacy_scope_not_promoted(monkeypatch):
     setup(monkeypatch);c=Cursor()
     r,q=read(c)
     assert q['pair_values_match'] and q['state']=='PAIR_RESEARCH_ONLY'
-    assert r['KRX']['scope_verified'] and not r['KIS']['scope_verified']
+    assert not r['KRX']['scope_verified'] and not r['KIS']['scope_verified']
+    assert r['KRX']['archive_integrity_verified'] and r['KIS']['archive_integrity_verified']
+    assert r['KRX']['scope']=='KRX_PUBLISHED_DAILY_RAW'
+    assert not q['krx_regular_scope_verified']
     assert not q['live_promotion_authorized'] and len(c.calls)==2
     assert c.calls[1][1]==('2026-12-04',SYMBOL,m.RAW_LIMIT+1)
 

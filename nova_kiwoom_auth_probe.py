@@ -46,14 +46,14 @@ def run(session,observed,env,now,claim_once=claim):
     base['quote_calls']=1
     try:
         if mode=='daily':
-            from nova_kiwoom_regular_crosscheck import parse_kiwoom,FIELDS
+            from nova_kiwoom_regular_crosscheck import parse_kiwoom,diagnose_values
             _,obj=post(session,DAILY_PATH,{'stk_cd':'005930','base_dt':'20261204','upd_stkpc_tp':'0'},
                        {'authorization':'Bearer '+token,'api-id':DAILY_API_ID,'cont-yn':'N','next-key':''})
             bar=parse_kiwoom(obj,symbol='005930',session_date=date(2026,12,4))
-            mismatches={src:[k for k in FIELDS if records[src][k]!=bar[k]] for src in ('KRX','KIS')}
-            return dict(base,state='DAILY_RESEARCH_READBACK',query_verified=True,asof='20261204',
-                        mismatch_fields=mismatches,krx_kis_mismatch_fields=pair['mismatch_fields'],
-                        all_scopes_verified=False,live_promotion_authorized=False,static_ip_verified=False)
+            diagnostic=diagnose_values(records['KRX'],records['KIS'],bar)
+            return dict({**base,**diagnostic},state='DAILY_RESEARCH_READBACK',query_verified=True,asof='20261204',
+                        krx_kis_mismatch_fields=pair['mismatch_fields'],
+                        all_scopes_verified=False,static_ip_verified=False)
         # Prior published fixed date; no account details, orders, or pagination.
         _,obj=post(session,PROGRAM_PATH,{'stk_cd':'005930','amt_qty_tp':'2','date':'20261204'},
                    {'authorization':'Bearer '+token,'api-id':API_ID,'cont-yn':'N','next-key':''})
