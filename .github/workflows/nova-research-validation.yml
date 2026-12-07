@@ -128,3 +128,5 @@ jobs:
         run: python integration_checks/history_postgres.py
       - name: Verify stock and ETF cross-process admission
         run: python integration_checks/krx_etf_admission_postgres.py
+      - name: Verify hybrid archive SQL and revision conflicts
+        run: python integration_checks/hybrid_archive_postgres.py
