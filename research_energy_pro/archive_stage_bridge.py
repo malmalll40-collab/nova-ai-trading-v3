@@ -2,7 +2,6 @@
 The source is the existing MAX read-only checkpoint; destination is the existing
 append-only stage writer. No prospective receipts, orders, schema grants or retry.
 """
-import json,hashlib
 from datetime import datetime
 from forward_shadow.daily_archive import verify as verify_bundle, publication_scope
 from forward_shadow.collector import canonical as archive_canonical,convert
@@ -28,6 +27,14 @@ def prepare(record,day,now):
     if len(stocks)!=n:raise ValueError('STAGE_COUNT')
     return stocks,indices,stage_digest
 
+def writer_identity(c):
+    # The deployed collector login has membership in the NOLOGIN writer group.
+    identity=c.execute('SELECT current_database(),current_user,session_user').fetchone()
+    if identity==('nova_research','nova_volume_collector','nova_volume_collector'):
+        c.execute('SET LOCAL ROLE nova_volume_stage_writer')
+    if c.execute('SELECT current_database(),current_user').fetchone()!=('nova_research','nova_volume_stage_writer'):
+        raise ValueError('TARGET_IDENTITY')
+
 def append(db,day,prepared,Jsonb):
     """Single atomic transaction, same day lock as historical collector.
     Only unclaimed dates; any preexisting claim or conflicting snapshot stops.
@@ -36,8 +43,7 @@ def append(db,day,prepared,Jsonb):
     iso=datetime.strptime(day,'%Y%m%d').date().isoformat()
     stocks,indices,digest=prepared
     with db() as c:
-        if c.execute('SELECT current_database(),current_user').fetchone()!=('nova_research','nova_volume_stage_writer'):
-            raise ValueError('TARGET_IDENTITY')
+        writer_identity(c)
         c.execute("SET LOCAL statement_timeout='60s'")
         c.execute("SET LOCAL lock_timeout='3s'")
         c.execute("SELECT pg_advisory_xact_lock(hashtext(%s))",('nova-volume-window:'+iso,))
@@ -54,6 +60,8 @@ def append(db,day,prepared,Jsonb):
         result=verify(c,iso,digest)
     with db() as c:
         c.execute('SET TRANSACTION READ ONLY')
+        writer_identity(c)
+        c.execute("SET LOCAL statement_timeout='15s'")
         result=verify(c,iso,digest)
     return dict(state='ARCHIVE_STAGE_READBACK_OK',**result)
 
@@ -70,3 +78,39 @@ def sync(source_db,target_db,day,now,Jsonb,*,execute=False):
         prepared=prepare(r,day,now)
     result=append(target_db,day,prepared,Jsonb) if execute is True else dict(state='PREVIEW_ONLY',stock_rows=len(prepared[0]),index_rows=len(prepared[1]))
     return dict(result,day=day,source_sha256=r[1],provider_calls=0,historical_only=True,prospective_receipt=False,orders_enabled=False,inventory_verified=False)
+
+def after_collection(source_dsn,report,now,admit,*,target_dsn=None):
+    """One latest published day, reusing the authorized scheduled archive context.
+    The source connection is the collector's existing DSN, read-only here.
+    No new provider calls or schedules; failure cannot invalidate the archive.
+    """
+    import os
+    base=dict(provider_calls=0,historical_only=True,prospective_receipt=False,orders_enabled=False)
+    try:
+        if os.getenv('NOVA_ARCHIVE_STAGE_SYNC_ENABLED')!='1':
+            return dict(base,state='DISABLED')
+        _,eligible,_=publication_scope(now)
+        if not eligible or report.get('state')!='COMPLETE' or report.get('latest_day')!=eligible[-1] or report.get('missing_days')!=[]:
+            return dict(base,state='SKIPPED_INCOMPLETE_ARCHIVE')
+        day=eligible[-1]
+        if not admit():return dict(base,state='SKIPPED_BUSY')
+        from psycopg import connect
+        from psycopg.conninfo import conninfo_to_dict
+        from psycopg.types.json import Jsonb
+        target_dsn=os.getenv('NOVA_VOLUME_RESEARCH_DSN','') if target_dsn is None else target_dsn
+        p=conninfo_to_dict(target_dsn)
+        if p.get('dbname')!='nova_research' or p.get('user')!='nova_volume_collector' or not p.get('host','').endswith('.neon.tech') or ',' in p.get('host','') or p.get('hostaddr') or p.get('sslmode') not in ('require','verify-ca','verify-full') or p.get('options') or p.get('service'):
+            return dict(base,state='TARGET_CONFIGURATION_BLOCKED',day=day)
+        with connect(source_dsn,connect_timeout=5) as c:
+            c.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
+            c.execute("SET LOCAL statement_timeout='10s'")
+            if c.execute('SELECT current_database()').fetchone()!=('neondb',):
+                raise ValueError('SOURCE_IDENTITY')
+            row=c.execute('SELECT body,digest,stock_rows,summary FROM nova_krx_daily_v1.daily WHERE day=%s AND octet_length(body)<=2000000',(day,)).fetchone()
+            if row is None:raise ValueError('SOURCE_UNAVAILABLE')
+            prepared=prepare(row,day,now)
+        if not admit():return dict(base,state='SKIPPED_BUSY',day=day)
+        result=append(lambda:connect(target_dsn,connect_timeout=5),day,prepared,Jsonb)
+        return dict(base,day=day,**result)
+    except Exception:
+        return dict(base,state='STAGE_SYNC_UNAVAILABLE')
