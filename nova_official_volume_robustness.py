@@ -167,3 +167,72 @@ def summarize_missed(history,days,symbols,*,baseline_report):
                 same_baseline_reconciled=True,opportunity_overlap=True,
                 price_context_is_market_regime=False,failed_gate_flags_overlap=True,
                 independent_holdout=False,research_only=True,signal_authorized=False,orders_enabled=False)
+
+
+# Fixed exploratory price-only hypotheses after observing missed-upside counts.
+# Not independent holdout; never override the production HOLD/SELL or risk veto.
+RECOVERY_METHODS=('baseline','quiet','rebound','combined')
+def recovery_candidate(v,d,strict):
+    if strict=='BUY' or d.risk_veto or d.signal not in ('HOLD','SELL'):return None
+    if len(v)<25:return None
+    r=v.iloc[-1];p=float(r.Close);atr=float(r.atr)
+    ret5=float(r.ret5);ret20=float(r.ret20)
+    hist=float(r.macd-r.macd_s);prev=v.iloc[-2];prev_hist=float(prev.macd-prev.macd_s)
+    if not all(isfinite(x) for x in (p,atr,ret5,ret20,hist,prev_hist,float(r.rsi),float(r.ema20))) or p<=0:return None
+    if not (.003<=atr/p<=.06 and 40<=r.rsi<=65 and p<=r.ema20+2*atr and hist>prev_hist):return None
+    # Break above the last three COMPLETED prior highs, excluding current day.
+    if p<=float(v.High.iloc[-4:-1].max()):return None
+    if -.03<=ret5<=.03 and -.05<=ret20<=.15:
+        # Compression compares previous five ranges against earlier twenty.
+        ranges=(v.High-v.Low)/v.Close
+        if ranges.iloc[-6:-1].mean()<ranges.iloc[-26:-6].mean()*.8:return 'quiet'
+    if ret5<-.03 and ret20>=-.20:return 'rebound'
+    return None
+
+def recovery_replay(frame):
+    cfg=Config.for_mode('스윙');f=feature_frame(frame,'스윙')
+    if len(f)!=len(frame) or not f.index.is_unique or not f.index.is_monotonic_increasing:raise ValueError('FRAME')
+    stats={m:empty() for m in RECOVERY_METHODS};last={m:-1 for m in RECOVERY_METHODS};op=Counter()
+    for i in range(max(WARMUP-1,int(len(f)*.7)),len(f)-HORIZON):
+        v=f.iloc[:i+1];d=decide(v,cfg);q=quality_gate(v,cfg,raw_signal=d.signal)
+        b=q['strict_signal']=='BUY';c=recovery_candidate(v,d,q['strict_signal'])
+        net,mae=outcome(f,i,cfg);clean=net>=3 and mae>-5
+        op['evaluated']+=1;op['clean_winners']+=int(clean)
+        masks=dict(baseline=b,quiet=c=='quiet',rebound=c=='rebound',combined=b or c is not None)
+        if c is not None:
+            op['new_from_'+d.signal.lower()]+=1
+            op['new_clean_from_'+d.signal.lower()]+=int(clean)
+        for m,buy in masks.items():
+            op[m+'_buy']+=int(buy);op[m+'_clean']+=int(buy and clean)
+            if not buy or i<=last[m]:continue
+            st=stats[m];st['entries']+=1;st['wins']+=int(net>0)
+            st['clean_wins']+=int(clean);st['adverse']+=int(mae<=-5);st['net_sum']+=net
+            last[m]=i+HORIZON
+    return dict(opportunities=dict(op),trades=stats)
+
+def summarize_recovery(history,days,symbols,*,baseline_report):
+    result={}
+    for market,suffix in (('KOSPI','.KS'),('KOSDAQ','.KQ')):
+        totals={m:empty() for m in RECOVERY_METHODS};op=Counter();ready=0
+        for s in symbols:
+            if not s.endswith(suffix):continue
+            rows=history[s]
+            if classify(rows,days)[0]!='READY':continue
+            frame=pd.DataFrame([rows[d][:5] for d in days],columns=FIELDS,index=pd.to_datetime(days,format='%Y%m%d'))
+            q=recovery_replay(frame);ready+=1;op.update(q['opportunities'])
+            for m in RECOVERY_METHODS:
+                for k in totals[m]:totals[m][k]+=q['trades'][m][k]
+        b=baseline_report['markets'][market];ref=b['opportunities']
+        if ready!=b['ready'] or any(op[k]!=ref.get(k,0) for k in ('evaluated','clean_winners','baseline_buy','baseline_clean')):raise ValueError('RECOVERY_RECONCILIATION')
+        if op['combined_buy']!=op['baseline_buy']+op['quiet_buy']+op['rebound_buy'] or op['combined_clean']!=op['baseline_clean']+op['quiet_clean']+op['rebound_clean']:raise ValueError('RECOVERY_OVERLAP')
+        for st in totals.values():
+            n=st['entries'];net=st.pop('net_sum')
+            st['mean_net_pct']=round(net/n,4) if n>=MIN_EVENTS else None
+            st['hit_pct']=round(100*st['wins']/n,2) if n>=MIN_EVENTS else None
+            st['clean_precision_pct']=round(100*st['clean_wins']/n,2) if n>=MIN_EVENTS else None
+        result[market]=dict(ready=ready,opportunities=dict(op),trades=totals)
+    return dict(state='EARLY_RECOVERY_EXPLORATORY_ONLY',markets=result,
+                thresholds_chosen_after_review=True,independent_holdout=False,
+                opportunity_overlap=True,cross_symbol_dependence=True,
+                price_only_proxy=True,market_regime_applied=False,financial_gate_applied=False,
+                research_only=True,signal_authorized=False,orders_enabled=False)
