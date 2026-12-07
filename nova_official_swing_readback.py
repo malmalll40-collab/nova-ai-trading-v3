@@ -5,7 +5,7 @@ No provider calls, orders, prospective signal, model promotion or raw outputs.
 from datetime import date,datetime
 import json,os
 from krx_calendar_verified import get_krx_calendar
-from nova_official_swing_input import validate,old_rows,require,WINDOW,BASE
+from nova_official_swing_input import validate,old_rows,require,WINDOW,BASE,session_window
 import research_krx_archive as archive
 from research_v30.volume_daily_stage import verify
 DAY='20261204'
@@ -26,8 +26,7 @@ def run(dsn):
     import psycopg
     options(dsn)
     cal=get_krx_calendar(date.fromisoformat(DAY))
-    days=[DAY]
-    for _ in range(WINDOW-1):days.insert(0,cal.previous_session(days[0]).strftime('%Y%m%d'))
+    days=session_window(cal,DAY)
     require(tuple(d for d in days if d>BASE)==DAYS,'SESSION_SEQUENCE')
     old={d for d in days if d<=BASE};months={d[:6] for d in old}
     rows={s:[] for s in PANEL}
@@ -67,8 +66,11 @@ def run(dsn):
             result.append(dict(symbol=s,state='OFFICIAL_RESEARCH_INPUT_READY',sessions=len(frame)))
         except ValueError as e:
             reason=str(e)
-            result.append(dict(symbol=s,state='BLOCKED',reason=reason if reason in ('HISTORY_GAP','PRICE_CHAIN_BREAK','SHARE_CHANGE','INVALID_BAR','SYMBOL_SCOPE') else 'VALIDATION_FAILED'))
-    return dict(state='READBACK_COMPLETE',day=DAY,symbols=result,verified_stage_days=len(DAYS),verified_stage_rows=count,provider_calls=0,minute_calls=0,db_write=False,research_only=True,signal_authorized=False,orders_enabled=False,independent_inventory_verified=False)
+            expected={date.fromisoformat(d).isoformat() for d in days}
+            actual=[x['day'] for x in r]
+            result.append(dict(symbol=s,state='BLOCKED',reason=reason if reason in ('HISTORY_GAP','PRICE_CHAIN_BREAK','SHARE_CHANGE','INVALID_BAR','SYMBOL_SCOPE') else 'VALIDATION_FAILED',
+                observed_sessions=len(set(actual)),missing_days=sorted(expected-set(actual))[:10],duplicate_rows=len(actual)-len(set(actual))))
+    return dict(state='READBACK_COMPLETE',day=DAY,window_start=days[0],expected_sessions=len(days),symbols=result,verified_stage_days=len(DAYS),verified_stage_rows=count,provider_calls=0,minute_calls=0,db_write=False,research_only=True,signal_authorized=False,orders_enabled=False,independent_inventory_verified=False)
 if __name__=='__main__':
     try:print(json.dumps(run(os.environ['NOVA_VOLUME_RESEARCH_DSN']),allow_nan=False))
     except Exception as e:
