@@ -8,6 +8,7 @@ from krx_calendar_verified import get_krx_calendar
 from nova_official_swing_input import validate,old_rows,require,WINDOW,BASE,session_window
 import research_krx_archive as archive
 from research_v30.volume_daily_stage import verify
+from nova_official_volume_sensitivity import evaluate,diagnostics
 DAY='20261204'
 PANEL=('000660.KS','005930.KS')
 DAYS=('20261126','20261127','20261130','20261201','20261202','20261203','20261204')
@@ -63,13 +64,13 @@ def run(dsn):
     for s,r in rows.items():
         try:
             frame=validate(sorted(r,key=lambda x:x['day']),[date.fromisoformat(d).isoformat() for d in days],s)
-            result.append(dict(symbol=s,state='OFFICIAL_RESEARCH_INPUT_READY',sessions=len(frame)))
+            result.append(dict(symbol=s,state='OFFICIAL_RESEARCH_INPUT_READY',sessions=len(frame),sensitivity=evaluate(frame)))
         except ValueError as e:
             reason=str(e)
             expected={date.fromisoformat(d).isoformat() for d in days}
             actual=[x['day'] for x in r]
             result.append(dict(symbol=s,state='BLOCKED',reason=reason if reason in ('HISTORY_GAP','PRICE_CHAIN_BREAK','SHARE_CHANGE','INVALID_BAR','SYMBOL_SCOPE') else 'VALIDATION_FAILED',
-                observed_sessions=len(set(actual)),missing_days=sorted(expected-set(actual))[:10],duplicate_rows=len(actual)-len(set(actual))))
+                observed_sessions=len(set(actual)),missing_days=sorted(expected-set(actual))[:10],duplicate_rows=len(actual)-len(set(actual)),share_changes=diagnostics(r)))
     return dict(state='READBACK_COMPLETE',day=DAY,window_start=days[0],expected_sessions=len(days),symbols=result,verified_stage_days=len(DAYS),verified_stage_rows=count,provider_calls=0,minute_calls=0,db_write=False,research_only=True,signal_authorized=False,orders_enabled=False,independent_inventory_verified=False)
 if __name__=='__main__':
     try:print(json.dumps(run(os.environ['NOVA_VOLUME_RESEARCH_DSN']),allow_nan=False))
