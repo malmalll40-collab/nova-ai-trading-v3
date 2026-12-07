@@ -14,6 +14,8 @@ on:
     - cron: '50 23 6 12 *'
     - cron: '35 2 7 12 *'
     - cron: '10 11 7 12 *'
+    # Fixed backlog only; runtime opt-in and date guards still apply.
+    - cron: '10 11 8,9 12 *'
   workflow_dispatch:
 permissions:
   contents: read
@@ -48,7 +50,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$GITHUB_EVENT_NAME" = schedule ]; then
-            case "$(date -u +%Y%m%d%H)" in 2026120623|2026120700|2026120702|2026120703|2026120711|2026120712) ;; *) echo 'One-time pilot window expired'; exit 0 ;; esac
+            case "$(date -u +%Y%m%d%H)" in 2026120623|2026120700|2026120702|2026120703|2026120711|2026120712|2026120811|2026120812|2026120911|2026120912) ;; *) echo 'One-time pilot window expired'; exit 0 ;; esac
           fi
           endpoint='https://nova-ai-trading-v3-mobile.onrender.com/api/research/etf-daily/pilot-v1'
           ready=false
@@ -61,5 +63,9 @@ jobs:
           token="$(curl --fail --silent --show-error --max-time 20 -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" --get --data-urlencode "audience=$endpoint" "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -er '.value')"
           echo "::add-mask::$token"
           curl --silent --show-error --fail-with-body --max-time 180 -X POST -H "Authorization: Bearer $token" "$endpoint" -o /tmp/nova-etf-pilot.json
-          jq '{state,latest_day,stored_sessions,stored_rows,missing_days,error,provider_calls_attempted,orders_enabled}' /tmp/nova-etf-pilot.json
+          jq '{state,latest_day,stored_sessions,stored_rows,missing_days,error,reason,added_days,provider_calls_attempted,orders_enabled}' /tmp/nova-etf-pilot.json
+          if [[ "$(date -u +%Y%m%d)" =~ ^2026120[89]$ ]]; then
+            jq -e '.orders_enabled == false and .activation_authorized == false and .provider_calls_attempted <= 3 and (.state == "PARTIAL_OR_COMPLETE" or .state == "FIXED_SCOPE_COMPLETE" or (.state == "BLOCKED_RESEARCH_ONLY" and .provider_calls_attempted == 0 and (.reason == "CATCHUP_DISABLED" or .reason == "OUTSIDE_WINDOW" or .reason == "HELD_OR_ALREADY_ATTEMPTED" or .reason == "ADMISSION_DEFERRED" or .reason == "STOCK_COLLECTION_BUSY" or .reason == "BUSY")))' /tmp/nova-etf-pilot.json >/dev/null
+            exit 0
+          fi
           jq -e '.orders_enabled == false and .provider_calls_attempted <= 1 and (.state == "PARTIAL" or .state == "COMPLETE" or .state == "OUTSIDE_WINDOW" or .state == "HELD_OR_ALREADY_ATTEMPTED" or .state == "ADMISSION_DEFERRED" or .state == "STOCK_COLLECTION_BUSY" or .state == "BUSY")' /tmp/nova-etf-pilot.json >/dev/null
