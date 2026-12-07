@@ -105,7 +105,9 @@ def run(dsn):
     require(count==19401 and len(history)<=10000,'STAGE_TOTAL')
     out=summarize(history,days)
     require(sum(x['latest_inventory'] for x in out.values())==2772,'LATEST_COUNT')
-    return dict(state='MARKET_COVERAGE_READBACK_COMPLETE',day=DAY,first_day=days[0],sessions=WINDOW,
+    from nova_official_market_nonoverlap import audit
+    comparison=audit(history,days,classify)
+    return dict(comparison=comparison,state='MARKET_COVERAGE_READBACK_COMPLETE',day=DAY,first_day=days[0],sessions=WINDOW,
                 markets=out,verified_stage_rows=count,provider_calls=0,minute_calls=0,db_write=False,
                 independent_inventory_verified=False,research_only=True,signal_authorized=False,orders_enabled=False)
 
