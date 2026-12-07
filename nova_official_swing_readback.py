@@ -81,7 +81,11 @@ def run(dsn):
     for ratio in ('1.0','0.95','0.9','0.8'):
         counts=('raw_changes','strict_changes','participation_changes','buy_count','mature_buys','positive_5d')
         aggregates[ratio]={k:sum(r['sensitivity']['variants'][ratio][k] for r in ready) for k in counts}
-    return dict(panel_size=len(PANEL),ready_symbols=len(ready),blocked_symbols=len(PANEL)-len(ready),aggregate_sensitivity=aggregates,state='READBACK_COMPLETE',day=DAY,window_start=days[0],expected_sessions=len(days),symbols=result,verified_stage_days=len(DAYS),verified_stage_rows=count,provider_calls=0,minute_calls=0,db_write=False,research_only=True,signal_authorized=False,orders_enabled=False,independent_inventory_verified=False)
+    aggregate_patterns={}
+    for ratio in ('1.0','0.95','0.9','0.8'):
+        counts=('evaluated','status_changes','candidate_changes','score_changes','candidates','mature_candidates','positive_5d')
+        aggregate_patterns[ratio]={k:sum(r['sensitivity']['pattern_variants'][ratio][k] for r in ready) for k in counts}
+    return dict(aggregate_pattern_sensitivity=aggregate_patterns,panel_size=len(PANEL),ready_symbols=len(ready),blocked_symbols=len(PANEL)-len(ready),aggregate_sensitivity=aggregates,state='READBACK_COMPLETE',day=DAY,window_start=days[0],expected_sessions=len(days),symbols=result,verified_stage_days=len(DAYS),verified_stage_rows=count,provider_calls=0,minute_calls=0,db_write=False,research_only=True,signal_authorized=False,orders_enabled=False,independent_inventory_verified=False)
 if __name__=='__main__':
     try:print(json.dumps(run(os.environ['NOVA_VOLUME_RESEARCH_DSN']),allow_nan=False))
     except Exception as e:
