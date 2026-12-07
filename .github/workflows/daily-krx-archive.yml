@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'forward_shadow/daily_*.py'
+      - 'research_energy_pro/archive_stage_bridge.py'
+      - 'tests/test_archive_stage_bridge.py'
       - 'nova_hybrid_archive_reconcile.py'
       - 'tests/test_daily_hybrid_reconcile.py'
       - 'krx_publication.py'
@@ -40,7 +42,7 @@ jobs:
           python-version: '3.11'
       - run: python -m pip install -r requirements.txt pytest
       - run: python krx_publication.py
-      - run: python -m pytest -q tests/test_daily_krx_archive.py tests/test_daily_hybrid_reconcile.py tests/test_daily_archive_workflow_retry.py
+      - run: python -m pytest -q tests/test_daily_krx_archive.py tests/test_daily_hybrid_reconcile.py tests/test_daily_archive_workflow_retry.py tests/test_archive_stage_bridge.py
       - run: python -m py_compile server.py forward_shadow/daily_archive.py forward_shadow/daily_oidc.py
   collect:
     # Explicit owner-approved catch-up only; ordinary pushes do not collect.
@@ -74,7 +76,7 @@ jobs:
             echo "::add-mask::$token"
             curl --silent --show-error --fail-with-body --max-time 600 \
               -X POST -H "Authorization: Bearer $token" "$endpoint" -o /tmp/nova-daily.json
-            jq '{state,latest_day,added_days,missing_days,not_yet_published_days,added_stock_rows,error,provider_failure,provider_calls_attempted,hybrid_reconciliation,orders_enabled}' /tmp/nova-daily.json
+            jq '{state,latest_day,added_days,missing_days,not_yet_published_days,added_stock_rows,error,provider_failure,provider_calls_attempted,hybrid_reconciliation,stage_sync,orders_enabled}' /tmp/nova-daily.json
             if ! jq -e '.state == "ADMISSION_DEFERRED" and (.provider_calls_attempted // 0) == 0 and .orders_enabled == false' /tmp/nova-daily.json >/dev/null; then
               break
             fi
