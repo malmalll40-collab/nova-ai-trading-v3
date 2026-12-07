@@ -12,11 +12,12 @@ on:
       - '.github/workflows/daily-krx-archive.yml'
       - 'server.py'
   schedule:
-    # 08:35 KST Mon-Fri (UTC Sun-Thu), after the existing 08:15
-    # request eligibility and outside the 08:05 prospective capture.
-    # Keep 19:30 KST fallback; server publication/admission/slot guards unchanged.
-    # No new scheduled run count; distinct existing early/late slots can retry gaps.
-    - cron: '35 23 * * 0-4'
+    # KST weekdays: 08:02 first attempt after 08:00 publication eligibility,
+    # 08:22 distinct late slot if the archive was not yet available, and
+    # existing 19:30 fallback. No provider calls for already saved days.
+    # Existing admission, publication, concurrency and durable retry guards remain.
+    - cron: '2 23 * * 0-4'
+    - cron: '22 23 * * 0-4'
     - cron: '30 10 * * 1-5'
   push:
     branches: [main]
