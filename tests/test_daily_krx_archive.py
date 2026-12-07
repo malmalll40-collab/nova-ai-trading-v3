@@ -9,9 +9,13 @@ def test_gap_order_and_dedup():
 
 def test_kst_slots_and_before_close():
     z=ZoneInfo('Asia/Seoul')
-    assert a.slot(datetime(2026,12,4,8,14,tzinfo=z)) is None
-    assert a.slot(datetime(2026,12,4,8,15,tzinfo=z))=='2026-12-04-published-early'
-    assert a.slot(datetime(2026,12,4,11,15,tzinfo=z))=='2026-12-04-published-late'
+    assert a.slot(datetime(2026,12,4,7,59,tzinfo=z)) is None
+    assert a.slot(datetime(2026,12,4,8,0,tzinfo=z))=='2026-12-04-published-early'
+    assert a.slot(datetime(2026,12,4,8,19,tzinfo=z))=='2026-12-04-published-early'
+    assert a.slot(datetime(2026,12,4,8,20,tzinfo=z))=='2026-12-04-published-late'
+    assert a.slot(datetime(2026,12,4,19,30,tzinfo=z))=='2026-12-04-published-late'
+    assert a.slot(datetime(2026,12,7,8,2,tzinfo=z))=='2026-12-07-published-early'
+    assert a.slot(datetime(2026,12,7,8,22,tzinfo=z))=='2026-12-07-published-late'
     assert a.slot(datetime(2026,12,5,12,tzinfo=z)) is None
     _,eligible,deferred=a.publication_scope(datetime(2026,12,4,7,59,tzinfo=z))
     assert eligible[-1]=='20261202' and deferred==['20261203']
