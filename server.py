@@ -1005,7 +1005,14 @@ def long_chart(request: Request, symbol: str = '005930.KS', source: str = 'kis',
                 preview = None
                 provisional = None
                 completed_date = None
-                if timeframe == '1d':
+                display_flags=None
+                if timeframe == '1d' and os.getenv('NOVA_DAILY_CHART_NO_MINUTES')=='1':
+                    from chart_display import independent_daily_chart
+                    from nova_official_chart_reference import reference
+                    bars,integrity,provisional,completed_date,display_flags=independent_daily_chart(
+                        bars,moment,symbol,schedule=schedule,reference=reference)
+                    preview={'state':'BLOCKED','reason':'LATEST_KIS_INTEGRITY_HOLD'}
+                elif timeframe == '1d':
                     # Chart-only display must not label a disputed same-day KIS
                     # close as a completed historical candle. Cross-check using
                     # the same guard as the swing signal input.
@@ -1044,6 +1051,13 @@ def long_chart(request: Request, symbol: str = '005930.KS', source: str = 'kis',
                         result['partial_last']=True
                     if provisional['status']=='UNVERIFIED_COMPLETED':
                         result['chart']['display_only']=[False]*(len(result['chart']['dates'])-1)+[True]
+                if display_flags is not None:
+                    by_day={str(d.date()):flag for d,flag in zip(bars.index,display_flags)}
+                    flags=[bool(by_day.get(str(d)[:10],True)) for d in result['chart']['dates']]
+                    result['chart']['display_only']=flags
+                    if flags and flags[-1]:
+                        result['chart']['partial'][-1]=True
+                        result['partial_last']=True
                 if integrity is not None:
                     result['daily_integrity']=integrity
                 if preview is not None:
