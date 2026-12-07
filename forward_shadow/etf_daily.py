@@ -140,6 +140,14 @@ def run(dsn,key,identity,now,admit,request=fetch):
         with stock.tx(dsn) as cur:cur.execute(f"UPDATE {NS}.attempt SET state='FAILED',error=%s WHERE session_day=%s AND state='CLAIMED'",(error,session_day))
     with stock.tx(dsn) as cur:after,_=status(cur,days)
     return dict(after,state='FAILED' if error else ('PARTIAL' if after['missing_days'] else 'COMPLETE'),error=error,provider_calls_attempted=called,not_yet_published_days=deferred,added_day=day if not error else None)
+def catchup_dispatch(now,identity,env):
+    """Explicit fixed-date routing; never fall back to ordinary pilot on catch-up days."""
+    from forward_shadow import etf_catchup
+    if now.astimezone(stock.KST).strftime('%Y%m%d') not in etf_catchup.CATCHUP_SESSIONS:return None
+    if env.get('NOVA_ETF_FIXED_CATCHUP_ENABLED')!='1':
+        return dict(state='BLOCKED_RESEARCH_ONLY',reason='CATCHUP_DISABLED',provider_calls_attempted=0,added_days=[],orders_enabled=False,activation_authorized=False)
+    return etf_catchup.run(env.get('DATABASE_URL','').strip(),env.get('KRX_API_KEY','').strip(),identity,stock.archive_admitted)
+
 @router.post('/pilot-v1')
 def pilot(request:Request):
     from forward_shadow import etf_daily_oidc
@@ -148,6 +156,9 @@ def pilot(request:Request):
     if not auth.startswith('Bearer '):raise HTTPException(401,'UNAUTHORIZED')
     try:identity=etf_daily_oidc.authenticate(auth[7:])
     except ValueError:raise HTTPException(401,'UNAUTHORIZED') from None
+    try:report=catchup_dispatch(datetime.now(stock.KST),identity,os.environ)
+    except Exception:raise HTTPException(503,'ETF_CATCHUP_UNAVAILABLE') from None
+    if report is not None:return JSONResponse(report,headers={'Cache-Control':'no-store'})
     if not LOCAL.acquire(blocking=False):raise HTTPException(409,'ETF_DAILY_BUSY')
     try:
         report=run(os.getenv('DATABASE_URL','').strip(),os.getenv('KRX_API_KEY','').strip(),identity,datetime.now(stock.KST),stock.archive_admitted)
