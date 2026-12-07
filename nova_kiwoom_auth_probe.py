@@ -64,6 +64,19 @@ def run(session,observed,env,now,claim_once=claim):
             return dict({**base,**diagnostic},state='DAILY_RESEARCH_READBACK',query_verified=True,asof='20261204',
                         krx_kis_mismatch_fields=pair['mismatch_fields'],
                         all_scopes_verified=False,static_ip_verified=False)
+        if mode in ('strength','investor') and env.get('NOVA_KIWOOM_NATIVE_EVIDENCE_ENABLED')=='1':
+            from nova_kiwoom_evidence_bundle import capture as capture_evidence
+            from nova_kiwoom_native_evidence_store import persist
+            bundle=capture_evidence(session,token,kind=mode,symbol='005930.KS',clock=lambda:datetime.now(KST))
+            report=bundle['report']
+            summary=dict(base,query_verified=True,asof=report['asof'],validated_sessions=report['sessions'],
+                         scope_verified=False,unit_verified=False,historical_availability_verified=False,
+                         live_promotion_authorized=False,evidence_stored=False)
+            try:
+                saved=persist(dsn,bundle,now=datetime.now(KST),credentials=(key,secret,token))
+            except Exception:
+                return dict(summary,state='NATIVE_EVIDENCE_STORE_UNCONFIRMED')
+            return dict({**summary,**saved},state='NATIVE_EVIDENCE_RESEARCH_READBACK')
         if mode=='strength':
             from nova_kiwoom_strength_pilot import capture
             report=capture(session,token,symbol='005930.KS',now=now)
