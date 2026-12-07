@@ -4,6 +4,7 @@ or authorization. Scenarios are stress tests, not estimates of broker volume.
 """
 from collections import Counter
 import pandas as pd
+from math import isfinite
 from engine import Config,WARMUP,feature_frame,decide
 from signal_quality import quality_gate
 from nova_official_market_coverage import classify
@@ -13,11 +14,17 @@ from nova_official_market_nonoverlap import outcome,HORIZON
 # Predeclared symmetric stresses on current and previous mean volume.
 # Only vol_ratio affects the swing role and gate; both remain positive.
 FACTORS=(1.,.9/1.1,1.1/.9)
+# Frozen descriptive envelope from 56 matched stock/session pairs over
+# Nov26-Dec4, 2026. KIS volume lower in all pairs; median gap ~3.80%,
+# max ~21.19%. Round outward to 22%; not a statistical confidence bound.
+OBSERVED_RETENTION_FLOOR=.78
+OBSERVED_FACTORS=(1.,.78,.962,1/.962,1/.78)
 MIN_EVENTS=10
 METHODS=('baseline','robust')
-def candidate_masks(f,i,cfg):
+def candidate_masks(f,i,cfg,*,factors=FACTORS):
     states=[]
-    for factor in FACTORS:
+    if not factors or factors[0]!=1. or any(not isfinite(x) or x<=0 for x in factors):raise ValueError('STRESS_FACTORS')
+    for factor in factors:
         # The swing engine uses volume ratio and positive absolute volume only.
         # Preserve prices, positive volume, all other features and source frame.
         v=f.iloc[:i+1].copy()
@@ -28,7 +35,7 @@ def candidate_masks(f,i,cfg):
 
 def empty():
     return dict(entries=0,wins=0,clean_wins=0,adverse=0,net_sum=0.)
-def replay(frame):
+def replay(frame,*,factors=FACTORS):
     cfg=Config.for_mode('스윙')
     f=feature_frame(frame,'스윙')
     if len(f)!=len(frame) or not f.index.is_unique or not f.index.is_monotonic_increasing:raise ValueError('FRAME')
@@ -37,7 +44,7 @@ def replay(frame):
     # Fixed recent 30% descriptive segment; do not tune on these outcomes.
     # Daily opportunity counts may overlap; trade metrics do not within a symbol.
     for i in range(max(WARMUP-1,int(len(f)*.7)),len(f)-HORIZON):
-        baseline,robust=candidate_masks(f,i,cfg)
+        baseline,robust=(candidate_masks(f,i,cfg) if factors==FACTORS else candidate_masks(f,i,cfg,factors=factors))
         net,mae=outcome(f,i,cfg)
         clean=net>=3 and mae>-5
         opportunities['evaluated']+=1
@@ -55,7 +62,7 @@ def replay(frame):
             last[m]=i+HORIZON
     return dict(opportunities=dict(opportunities),trades=stats)
 
-def summarize(history,days,symbols):
+def summarize(history,days,symbols,*,factors=FACTORS):
     result={}
     for market,suffix in (('KOSPI','.KS'),('KOSDAQ','.KQ')):
         totals={m:empty() for m in METHODS};op=Counter();excluded=Counter();ready=0
@@ -64,7 +71,7 @@ def summarize(history,days,symbols):
             rows=history[s];reason,_,_=classify(rows,days)
             if reason!='READY':excluded[reason]+=1;continue
             frame=pd.DataFrame([rows[d][:5] for d in days],columns=FIELDS,index=pd.to_datetime(days,format='%Y%m%d'))
-            q=replay(frame);ready+=1;op.update(q['opportunities'])
+            q=(replay(frame) if factors==FACTORS else replay(frame,factors=factors));ready+=1;op.update(q['opportunities'])
             for m in METHODS:
                 for k in totals[m]:totals[m][k]+=q['trades'][m][k]
         for st in totals.values():
@@ -73,7 +80,20 @@ def summarize(history,days,symbols):
             st['hit_pct']=round(100*st['wins']/n,2) if n>=MIN_EVENTS else None
             st['clean_precision_pct']=round(100*st['clean_wins']/n,2) if n>=MIN_EVENTS else None
         result[market]=dict(ready=ready,excluded=dict(excluded),opportunities=dict(op),trades=totals)
-    return dict(state='HYPOTHETICAL_VOLUME_ROBUSTNESS_ONLY',sessions=len(days),factors=list(FACTORS),
+    return dict(state='HYPOTHETICAL_VOLUME_ROBUSTNESS_ONLY',sessions=len(days),factors=list(factors),
                 markets=result,opportunity_overlap=True,cross_symbol_dependence=True,
                 independent_holdout=False,actual_broker_replay=False,financial_gate_applied=False,
                 research_only=True,signal_authorized=False,orders_enabled=False)
+
+def observed_envelope(history,days,symbols):
+    """Sample-informed stress scenarios, not a calibrated bound or correction."""
+    q=summarize(history,days,symbols,factors=OBSERVED_FACTORS)
+    return dict(q,state='OBSERVED_GAP_STRESS_RESEARCH_ONLY',
+                evidence=dict(first_day='20261126',last_day='20261204',
+                              stock_session_pairs=56,unique_stocks=28,
+                              price_match_pairs=56,kis_volume_lower_pairs=56,
+                              median_gap_pct=3.80,max_gap_pct=21.19,
+                              excluded_unmatched=1,retention_floor=OBSERVED_RETENTION_FLOOR),
+                sample_representative=False,scope_cause_verified=False,
+                uniform_scale_cancels_in_ratio=True,
+                mixed_basis_stress_only=True,automatic_volume_correction=False)

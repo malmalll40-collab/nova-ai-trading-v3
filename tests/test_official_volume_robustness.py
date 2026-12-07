@@ -36,3 +36,22 @@ def test_summary_keeps_strict_exclusions_and_no_promotion(monkeypatch):
     assert a['ready']==1 and a['excluded']=={'HISTORY_GAP':1}
     assert a['trades']['robust']['mean_net_pct'] is None
     assert not q['signal_authorized'] and not q['orders_enabled']
+
+
+def test_observed_gap_scenarios_preserve_baseline_and_disclaim_correction(monkeypatch):
+    import pytest
+    assert m.OBSERVED_FACTORS[0]==1.
+    assert m.OBSERVED_FACTORS[1]==.78
+    assert m.OBSERVED_FACTORS[-1]==pytest.approx(1/.78)
+    assert .78<1-.2119
+    seen=[]
+    def summarize(history,days,symbols,*,factors):
+        seen.append(factors)
+        return dict(signal_authorized=False,orders_enabled=False,actual_broker_replay=False)
+    monkeypatch.setattr(m,'summarize',summarize)
+    q=m.observed_envelope({},[],[])
+    assert seen==[m.OBSERVED_FACTORS]
+    assert q['evidence']['stock_session_pairs']==56
+    assert not q['sample_representative'] and not q['scope_cause_verified']
+    assert not q['automatic_volume_correction'] and not q['signal_authorized']
+    assert q['uniform_scale_cancels_in_ratio']
