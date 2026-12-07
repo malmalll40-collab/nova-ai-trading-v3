@@ -414,6 +414,8 @@ def connected_chart(page, url, sample):
     base_chart = sample['chart']
     period_requests, decisions, pps_requests, flow_requests = [], [], [], []
     bad_flow={'value':False}
+    strength_requests=[]
+    strength_state={'value':'empty'}
     fail_history={'value':False}
     def analysis(route):
         decisions.append(route.request.url)
@@ -465,6 +467,17 @@ def connected_chart(page, url, sample):
                      {'date':'20261109','foreign':0,'institution':None},
                      {'date':'20261106','foreign':-100,'institution':80}]})
     page.route('**/api/market/flows?**',investor_chart)
+    def strength_chart(route):
+        strength_requests.append(parse_qs(urlparse(route.request.url).query)['symbol'][0])
+        q=dict(symbol='005930.KS',provider='KIWOOM',research_only=True,signal_authorized=False,orders_enabled=False,provider_calls=0)
+        if strength_state['value']=='empty':q.update(state='NO_EVIDENCE',series=[])
+        else:
+            q.update(state='STORED_RESEARCH_ONLY',integrity_verified=True,asof='2026-11-10',
+                     observed_at='2026-11-11T08:00:00+09:00',stored_at='2026-11-11T08:00:01+09:00',
+                     series=[dict(day=f'2026-11-{d:02}',native_strength=str(100+i)) for i,d in enumerate((4,5,6,9,10))])
+            if strength_state['value']=='bad':q['symbol']='000660.KS'
+        route.fulfill(json=q)
+    page.route('**/api/research/kiwoom-strength-chart?**',strength_chart)
     # Isolate existing periodic REST quote from local server's shared limit.
     # No brokerage keys or actual provider traffic in this browser fixture.
     page.route('**/api/market/quote?**',lambda route:route.fulfill(json={
@@ -513,6 +526,20 @@ def connected_chart(page, url, sample):
     expect(page.locator('#chartFlowGraph rect')).to_have_count(0)
     expect(page.locator('#chartFlowRows tr')).to_have_count(0)
     assert flow_requests==['005930','005930']
+    assert not strength_requests, 'Strength chart must be manual only'
+    page.locator('#chartLoadStrength').click()
+    expect(page.locator('#chartStrengthStatus')).to_contain_text('실제 저장 증거 없음')
+    expect(page.locator('#chartStrengthGraph circle')).to_have_count(0)
+    strength_state['value']='ready'
+    page.locator('#chartLoadStrength').click()
+    expect(page.locator('#chartStrengthStatus')).to_contain_text('기준 2026-11-10')
+    expect(page.locator('#chartStrengthGraph circle')).to_have_count(5)
+    strength_state['value']='bad'
+    page.locator('#chartLoadStrength').click()
+    expect(page.locator('#chartStrengthStatus')).to_contain_text('저장 증거 미확인')
+    expect(page.locator('#chartStrengthGraph circle')).to_have_count(0)
+    assert strength_requests==['005930']*3 and period_requests==prior_prices and len(decisions)==1
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     page.locator('#ppsChartOverlay').uncheck(force=True)
     expect(page.locator('#ppsChartStatus')).to_have_text('PPS 표시 꺼짐')
     page.locator('#ppsChartOverlay').check(force=True)
