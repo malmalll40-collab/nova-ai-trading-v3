@@ -35,3 +35,38 @@ def test_probe_single_auth_and_public_query_no_secrets_in_report(monkeypatch):
     q=m.run(None,dict(status='OBSERVED',ipv4='74.220.52.132',in_reported_ranges=True),env,now,lambda *a:True)
     assert q['authenticated'] and q['query_verified'] and not q['native_quality_verified']
     assert q['native_quality_state']=='UNVERIFIED' and '999' not in str(q)
+
+
+def test_daily_probe_requires_archive_pair_before_broker(monkeypatch):
+    import nova_kiwoom_crosscheck_archive_input as a
+    now=datetime(2026,12,8,22,tzinfo=KST)
+    env=dict(NOVA_KIWOOM_AUTH_PROBE_DATE='2026-12-08',NOVA_KIWOOM_AUTH_PROBE_MODE='daily',NOVA_KIWOOM_REGISTERED_IP='74.220.52.132',KIWOOM_APP_KEY='fixture',KIWOOM_APP_SECRET='fixture',DATABASE_URL='fixture')
+    observed=dict(status='OBSERVED',ipv4='74.220.52.132',in_reported_ranges=True)
+    monkeypatch.setattr(a,'run',lambda *a,**k:({},dict(state='KRX_MISSING')))
+    seen=[]
+    monkeypatch.setattr(m,'issue_token',lambda *a:seen.append('token'))
+    q=m.run(None,observed,env,now,lambda *a:seen.append('claim'))
+    assert q['state']=='DAILY_ARCHIVE_NOT_READY' and not seen
+
+def test_daily_probe_compares_once_without_scope_promotion(monkeypatch):
+    import nova_kiwoom_crosscheck_archive_input as a
+    now=datetime(2026,12,8,22,tzinfo=KST)
+    env=dict(NOVA_KIWOOM_AUTH_PROBE_DATE='2026-12-08',NOVA_KIWOOM_AUTH_PROBE_MODE='daily',NOVA_KIWOOM_REGISTERED_IP='74.220.52.132',KIWOOM_APP_KEY='fixture',KIWOOM_APP_SECRET='fixture',DATABASE_URL='fixture')
+    observed=dict(status='OBSERVED',ipv4='74.220.52.132',in_reported_ranges=True)
+    bar=dict(open=100,high=110,low=90,close=105,volume=1000)
+    monkeypatch.setattr(a,'run',lambda *a,**k:({'KRX':bar,'KIS':dict(bar,volume=990)},dict(state='PAIR_RESEARCH_ONLY',mismatch_fields=['volume'])))
+    calls=[]
+    def token(*a):calls.append('token');return 'fixturetoken'
+    def post(session,path,body,headers):
+        assert path==m.DAILY_PATH and body==dict(stk_cd='005930',base_dt='20261204',upd_stkpc_tp='0')
+        assert headers['api-id']=='ka11081' and headers['cont-yn']=='N'
+        calls.append('daily')
+        return b'{}',dict(return_code=0,stk_cd='005930',result_list=[dict(dt='20261204',open_pric='100',high_pric='110',low_pric='90',cur_prc='105',trde_qty='1000')])
+    monkeypatch.setattr(m,'issue_token',token);monkeypatch.setattr(m,'post',post)
+    q=m.run(None,observed,env,now,lambda *a:True)
+    assert calls==['token','daily'] and q['state']=='DAILY_RESEARCH_READBACK'
+    assert q['mismatch_fields']=={'KRX':[],'KIS':['volume']}
+    assert not q['all_scopes_verified'] and not q['live_promotion_authorized']
+    assert not q['orders_enabled'] and not q['token_stored']
+    q=m.run(None,observed,env,now,lambda *a:False)
+    assert q['state']=='ALREADY_CLAIMED' and calls==['token','daily']
