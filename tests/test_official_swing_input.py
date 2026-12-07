@@ -98,3 +98,12 @@ def test_market_coverage_never_accepts_duplicate_or_invalid_rows():
     add(rows,'KOSPI','005930','20261204',None)
     with pytest.raises(ValueError,match='DUPLICATE_ROW'):add(rows,'KOSPI','005930','20261204',None)
     assert values(dict(zip(FIELDS,[100,110,90,100,0,1000,0]))) is None
+
+def test_nonoverlap_comparison_uses_common_mature_dates_and_fixed_sample():
+    from nova_official_market_nonoverlap import replay,sample_keys
+    f=validate(rows(),DAYS,SYMBOL)
+    q=replay(f)
+    assert all(st['eligible_dates']==22 and st['entries']<=4 for m in q.values() for st in m.values())
+    h={('KOSPI','005930'):{DAYS[0]:None},('KOSPI','000660'):{DAYS[0]:None},('KOSPI','123456'):{DAYS[-1]:None}}
+    assert set(sample_keys(h,DAYS,'KOSPI'))=={('KOSPI','005930'),('KOSPI','000660')}
+    assert sample_keys(h,DAYS,'KOSPI')==sample_keys(dict(reversed(list(h.items()))),DAYS,'KOSPI')
