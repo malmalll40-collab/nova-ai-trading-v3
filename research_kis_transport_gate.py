@@ -10,11 +10,12 @@ class LocalPolicyPermit:
 from nova_v579_admission import ResearchBlocked
 
 class SharedRequestGate:
-    def __init__(self,ledger,limit,*,operational_policy=False,clock=time.monotonic,pause=time.sleep):
+    def __init__(self,ledger,limit,*,operational_policy=False,foreground_lifecycle=False,clock=time.monotonic,pause=time.sleep):
         if type(limit) is not int or not 1<=limit<=100:
             raise ValueError('INVALID_QUOTA_POLICY')
         self._ledger=ledger;self._limit=limit
         self._policy=operational_policy is True
+        self._foreground_lifecycle=foreground_lifecycle is True
         self._clock=clock;self._pause=pause
 
     def reserve(self):
@@ -49,7 +50,10 @@ class SharedRequestGate:
         # research never waits for the ledger. No provider call before a claim.
         deadline=self._clock()+4.0
         while True:
-            try:lease=self._ledger.claim(kind,self._limit)
+            try:
+                if kind=='foreground' and self._foreground_lifecycle:
+                    lease=self._ledger.claim(kind,self._limit,track_foreground=True)
+                else:lease=self._ledger.claim(kind,self._limit)
             except Exception:raise ResearchBlocked('SHARED_QUOTA_UNAVAILABLE') from None
             if lease is not None:break
             if not self._policy or kind!='foreground' or self._clock()>=deadline:
@@ -59,10 +63,11 @@ class SharedRequestGate:
         def start():
             nonlocal started,mark_attempted
             if started:raise ResearchBlocked('SHARED_QUOTA_DUPLICATE_DISPATCH')
-            if kind=='research':
+            if kind=='research' or (kind=='foreground' and self._foreground_lifecycle):
                 mark_attempted=True
                 try:
-                    marked=self._ledger.mark_research_dispatched(lease)
+                    marked=(self._ledger.mark_research_dispatched(lease) if kind=='research'
+                            else self._ledger.mark_foreground_dispatched(lease))
                 except Exception:
                     raise ResearchBlocked('SHARED_QUOTA_DISPATCH_UNVERIFIED') from None
                 if marked is not True:
