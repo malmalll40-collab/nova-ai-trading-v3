@@ -42,6 +42,7 @@
   function clearStrength(){
     if(strengthPending){strengthPending.abort();strengthPending=null;}
     if($('chartStrengthPanel'))$('chartStrengthPanel').hidden=true;
+    if($('chartLoadStrength'))$('chartLoadStrength').disabled=chartContext!=='005930.KS';
     $('chartStrengthGraph')?.replaceChildren();
     if($('chartStrengthStatus'))$('chartStrengthStatus').textContent='저장 증거 조회 대기';
   }
