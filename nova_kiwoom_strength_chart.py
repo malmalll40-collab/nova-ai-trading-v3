@@ -20,6 +20,7 @@ def empty(state):
 def project(row,*,now):
     if row is None:return empty('NO_EVIDENCE')
     day,kind,observed,digest,body,stored,claimed=row
+    if body is None:raise ValueError('ENVELOPE_LIMIT')
     body=bytes(body)
     if not 0<len(body)<=MAX_ENVELOPE_BYTES or hashlib.sha256(body).hexdigest()!=digest:
         raise ValueError('DIGEST')
@@ -51,8 +52,8 @@ def read(dsn,*,symbol,now):
         if c.execute('SELECT current_database()').fetchone()!=('neondb',):raise ValueError('DB_SCOPE')
         if c.execute('SELECT to_regclass(%s)',(TABLE,)).fetchone()==(None,):
             return empty('NO_EVIDENCE')
-        row=c.execute(f"""SELECT e.day,e.kind,e.observed_at,e.digest,e.body,e.stored_at,a.claimed_at
+        row=c.execute(f"""SELECT e.day,e.kind,e.observed_at,e.digest,CASE WHEN octet_length(e.body)<=%s THEN e.body ELSE NULL END,e.stored_at,a.claimed_at
            FROM {TABLE} e LEFT JOIN public.nova_kiwoom_auth_probe_v1 a ON a.day=e.day
-           WHERE e.kind='strength' AND octet_length(e.body)<=%s
+           WHERE e.kind='strength'
            ORDER BY e.day DESC LIMIT 1""",(MAX_ENVELOPE_BYTES,)).fetchone()
         return project(row,now=now)
