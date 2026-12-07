@@ -57,40 +57,79 @@ def old_rows(body,market,symbol,wanted):
         out.append(dict(symbol=symbol,day=date.fromisoformat(r['BAS_DD']).isoformat(),**vals))
     return out
 
-def load(dsn,symbol,now):
-    require(isinstance(symbol,str) and re.fullmatch(r'[0-9]{6}[.]K[SQ]',symbol),'SYMBOL')
+MAX_BATCH=60
+
+def collect_old_rows(body,market,wanted_symbols,wanted_days):
+    # Parse each verified monthly chunk once for the bounded panel.
+    fields=dict(Open='TDD_OPNPRC',High='TDD_HGPRC',Low='TDD_LWPRC',Close='TDD_CLSPRC',Volume='ACC_TRDVOL',shares='LIST_SHRS',delta='CMPPREVDD_PRC')
+    suffix='.KS' if market=='KOSPI' else '.KQ'
+    out={s:[] for s in wanted_symbols}
+    for r in csv.DictReader(io.StringIO(body.decode('utf-8-sig'),newline='')):
+        symbol=r['ISU_CD']+suffix
+        if symbol not in out or r['BAS_DD'] not in wanted_days:continue
+        require(r['market']==market and r['MKT_NM']==market,'MARKET')
+        try:vals={k:int(r[v].replace(',','')) for k,v in fields.items()}
+        except (KeyError,TypeError,ValueError,AttributeError):
+            # Keep the invalid observation so validation cannot treat it as a
+            # complete valid history. Never repair or impute a price.
+            vals={k:None for k in fields}
+        out[symbol].append(dict(symbol=symbol,day=date.fromisoformat(r['BAS_DD']).isoformat(),**vals))
+    return out
+
+def load_many(dsn,symbols,now):
+    """Research only: one bounded read-only batch, never live scan authorization.
+    Exact latest completed/published date; missing archive date stops batch.
+    No retained process cache, no provider calls or DB writes.
+    """
+    require(isinstance(symbols,(list,tuple)) and 0<len(symbols)<=MAX_BATCH
+            and all(isinstance(s,str) and re.fullmatch(r'[0-9]{6}[.]K[SQ]',s) for s in symbols)
+            and len(set(symbols))==len(symbols),'SYMBOL_SCOPE')
     t=targets(now)
     require(t['calendar_verified'] and t['completed'],'CALENDAR')
     target=t['completed']
     require(target>BASE and target in publication_scope(now)[1],'LATEST_OFFICIAL_NOT_YET_PUBLISHED')
-    cal=get_krx_calendar(date.fromisoformat(target))
-    days=session_window(cal,target)
-    market='KOSPI' if symbol.endswith('.KS') else 'KOSDAQ'
+    days=session_window(get_krx_calendar(date.fromisoformat(target)),target)
     old={d for d in days if d<=BASE}
     new=[d for d in days if d>BASE]
-    require(len(new)<=20,'INCREMENT_LIMIT')
-    rows=[]
+    require(len(old)+len(new)==WINDOW and len(new)<=WINDOW,'INCREMENT_LIMIT')
+    rows={s:[] for s in symbols}
+    reads=0
     with archive.tx(dsn) as cur:
-        require(archive.status(cur)['archive_verified'],'ARCHIVE_METADATA')
-        m,_=archive.load(cur)
-        months={d[:6] for d in old}
-        chunks=[x for x in m['chunks'] if x['market']==market and x['month'] in months]
-        require(len(chunks)<=8 and {x['month'] for x in chunks}==months,'CHUNK_COVERAGE')
-        for x in chunks:
-            cur.execute('SELECT body FROM nova_krx_archive_v1.chunk WHERE id=%s AND name=%s',(archive.MANIFEST_SHA,x['file']))
-            r=cur.fetchone()
-            require(r is not None,'CHUNK_MISSING')
-            rows.extend(old_rows(archive.chunk(bytes(r[0]),x),market,symbol,old))
+        if old:
+            require(archive.status(cur)['archive_verified'],'ARCHIVE_METADATA')
+            m,_=archive.load(cur)
+            months={d[:6] for d in old}
+            for market,suffix in (('KOSPI','.KS'),('KOSDAQ','.KQ')):
+                wanted={s for s in symbols if s.endswith(suffix)}
+                if not wanted:continue
+                chunks=[x for x in m['chunks'] if x['market']==market and x['month'] in months]
+                require(len(chunks)<=8 and {x['month'] for x in chunks}==months,'CHUNK_COVERAGE')
+                for x in chunks:
+                    cur.execute('SELECT body FROM nova_krx_archive_v1.chunk WHERE id=%s AND name=%s',(archive.MANIFEST_SHA,x['file']))
+                    r=cur.fetchone();reads+=1
+                    require(r is not None,'CHUNK_MISSING')
+                    data=collect_old_rows(archive.chunk(bytes(r[0]),x),market,wanted,old)
+                    for s,rr in data.items():rows[s].extend(rr)
         for day in new:
             cur.execute('SELECT body,digest,summary,stock_rows FROM nova_krx_daily_v1.daily WHERE day=%s AND octet_length(body)<=2000000',(day,))
-            r=cur.fetchone();require(r is not None,'DAILY_MISSING')
-            found=history_rows(r,day,{symbol});require(symbol in found,'SYMBOL_MISSING')
-            rows.append(found[symbol])
-    rows.sort(key=lambda r:r['day'])
-    frame=validate(rows,[date.fromisoformat(d).isoformat() for d in days],symbol)
-    return frame,dict(state='OFFICIAL_RESEARCH_INPUT_READY',basis='KRX_OFFICIAL_RAW_DAILY_ONLY',day=date.fromisoformat(target).isoformat(),
-        sessions=len(frame),provider_calls=0,minute_calls=0,research_only=True,signal_authorized=False,
+            r=cur.fetchone();reads+=1
+            require(r is not None,'DAILY_MISSING')
+            for s,row in history_rows(r,day,set(symbols)).items():rows[s].append(row)
+    frames={};blocked={}
+    labels=[date.fromisoformat(d).isoformat() for d in days]
+    for s,rr in rows.items():
+        try:frames[s]=validate(sorted(rr,key=lambda r:r['day']),labels,s)
+        except ValueError as e:
+            blocked[s]=str(e) if str(e) in ('HISTORY_GAP','PRICE_CHAIN_BREAK','SHARE_CHANGE','INVALID_BAR','SYMBOL_SCOPE') else 'VALIDATION_FAILED'
+    return frames,dict(state='OFFICIAL_RESEARCH_BATCH_READY',basis='KRX_OFFICIAL_RAW_DAILY_ONLY',day=labels[-1],
+        sessions=WINDOW,requested=len(symbols),ready=len(frames),blocked=blocked,archive_payload_reads=reads,
+        provider_calls=0,minute_calls=0,research_only=True,signal_authorized=False,
         adjusted_history_equivalence_verified=False,orders_enabled=False)
+
+def load(dsn,symbol,now):
+    frames,report=load_many(dsn,[symbol],now)
+    require(symbol in frames,report['blocked'].get(symbol,'SYMBOL_MISSING'))
+    return frames[symbol],dict(report,state='OFFICIAL_RESEARCH_INPUT_READY')
 
 if __name__=='__main__':
     import argparse,os,json
