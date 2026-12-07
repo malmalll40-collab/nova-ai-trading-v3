@@ -5,6 +5,7 @@ import re
 import threading
 import time
 import jwt
+from krx_publication import KST
 
 ISSUER='https://token.actions.githubusercontent.com'
 AUDIENCE='https://nova-ai-trading-v3-mobile.onrender.com/api/research/etf-daily/pilot-v1'
@@ -19,7 +20,12 @@ lock=threading.Lock()
 def pilot_event(c):
     if c.get('event_name')=='workflow_dispatch':return True
     if c.get('event_name')!='schedule' or type(c.get('iat')) is not int:return False
-    try:return datetime.fromtimestamp(c['iat'],timezone.utc).strftime('%Y%m%d%H') in ('2026120623','2026120700','2026120702','2026120703','2026120711','2026120712','2026120811','2026120812','2026120911','2026120912')
+    try:
+        utc=datetime.fromtimestamp(c['iat'],timezone.utc)
+        if utc.strftime('%Y%m%d%H') in ('2026120623','2026120700','2026120702','2026120703','2026120711','2026120712','2026120811','2026120812','2026120911','2026120912'):return True
+        local=utc.astimezone(KST)
+        hm=(local.hour,local.minute)
+        return local.strftime('%Y%m%d')>='20261210' and local.weekday()<5 and ((8,50)<=hm<(10,0) or (11,35)<=hm<(13,0) or (20,10)<=hm<(22,0))
     except (ValueError,OverflowError,OSError):return False
 
 def identity(c):
