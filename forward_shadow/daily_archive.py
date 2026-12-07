@@ -258,6 +258,11 @@ def scheduled(request:Request):
                 report['hybrid_reconciliation']=after_collection(dsn,report,datetime.now(KST),archive_admitted)
             except Exception:
                 report['hybrid_reconciliation']={'state':'RECONCILIATION_UNAVAILABLE','orders_enabled':False}
+        try:
+            from research_energy_pro.archive_stage_bridge import after_collection as sync_stage
+            report['stage_sync']=sync_stage(dsn,report,datetime.now(KST),archive_admitted)
+        except Exception:
+            report['stage_sync']={'state':'STAGE_SYNC_UNAVAILABLE','orders_enabled':False}
         return JSONResponse(report,headers={'Cache-Control':'no-store'})
     except Exception:raise HTTPException(503,'DAILY_ARCHIVE_UNAVAILABLE') from None
     finally:LOCAL.release()

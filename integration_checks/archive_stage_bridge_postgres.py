@@ -6,11 +6,13 @@ from research_v30.volume_daily_stage import canonical
 import hashlib
 ADMIN="postgresql://nova_ci:local_ci_only@127.0.0.1:5432/nova_ci"
 DB="postgresql://nova_ci:local_ci_only@127.0.0.1:5432/nova_research"
-WRITER="postgresql://nova_volume_stage_writer:local_ci_only@127.0.0.1:5432/nova_research"
+WRITER="postgresql://nova_volume_collector:local_ci_only@127.0.0.1:5432/nova_research"
 def main():
     with psycopg.connect(ADMIN,autocommit=True) as c:
         c.execute("CREATE DATABASE nova_research")
-        c.execute("CREATE ROLE nova_volume_stage_writer LOGIN PASSWORD 'local_ci_only'")
+        c.execute("CREATE ROLE nova_volume_stage_writer NOLOGIN")
+        c.execute("CREATE ROLE nova_volume_collector LOGIN PASSWORD 'local_ci_only'")
+        c.execute("GRANT nova_volume_stage_writer TO nova_volume_collector WITH SET TRUE, INHERIT FALSE")
     with psycopg.connect(DB) as c:
         c.execute("CREATE SCHEMA nova_volume_stage")
         c.execute("CREATE TABLE nova_volume_stage.collection_attempt(day date PRIMARY KEY)")
