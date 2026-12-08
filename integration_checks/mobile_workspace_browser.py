@@ -454,7 +454,9 @@ def connected_chart(page, url, sample):
         route.fulfill(json={'symbol':symbol,'mode':p,'display_only':True,'rows':bars,'session_day':'2026-11-10','previous_session':True,'history_status':'REACHED_OPEN'})
     page.route('**/api/auth/status', lambda route: route.fulfill(json={'authenticated':True,'token_required':True}))
     page.route('**/api/search?**',lambda route:route.fulfill(json={'results':[{'name':'삼성전자','symbol':symbol,'market':'코스피'}]}))
-    page.route('**/api/market/session', lambda route:route.fulfill(json={'calendar_verified':True,'is_open':False,'status':'CLOSED'}))
+    session_fixture={'calendar_verified':True,'is_open':False,'status':'CLOSED'}
+    page.route('**/api/market/session', lambda route:route.fulfill(json=session_fixture))
+    page.route('**/api/chart/live?**',lambda route:route.fulfill(json={'available':False,'reason':'fixture no REST bar'}))
     page.route('**/api/analysis?**', analysis)
     page.route('**/api/chart/history?**', history)
     page.route('**/api/research/pps-daily-chart?**', pps_history)
@@ -482,8 +484,11 @@ def connected_chart(page, url, sample):
         route.fulfill(json=q)
     page.route('**/api/research/kiwoom-strength-chart?**',strength_chart)
     # Fully mocked browser WebSocket; no actual broker traffic or credentials.
-    sockets=[]
-    page.route('**/api/realtime/kiwoom/chart-status',lambda route:route.fulfill(json={'enabled':True}))
+    sockets=[];status_requests=[]
+    def chart_status(route):
+        status_requests.append(route.request.url)
+        route.fulfill(json={'enabled':True})
+    page.route('**/api/realtime/kiwoom/chart-status',chart_status)
     def chart_socket(ws):
         sockets.append(ws)
         ws.send(json.dumps({'type':'registered','symbol':symbol}))
@@ -570,10 +575,14 @@ def connected_chart(page, url, sample):
     fixture_day=max(datetime.now(kst).date(),datetime.fromisoformat(str(base_chart['dates'][-1])[:10]).date())+timedelta(days=1)
     fixed=datetime.combine(fixture_day,datetime.min.time(),tzinfo=kst).replace(hour=11,second=3)
     page.clock.set_fixed_time(fixed)
-    old_price=page.locator('#terminalPrice').inner_text()
-    page.locator('#kiwoomChartToggle').click()
+    assert not sockets and not status_requests, 'Closed market must not request a socket'
+    session_fixture.update(is_open=True,status='OPEN',day=fixture_day.isoformat(),as_of=fixed.isoformat())
+    page.evaluate("window.NOVACandles.selectPeriod(true)")
     expect(page.locator('#kiwoomChartState')).to_contain_text('구독 승인')
-    assert len(sockets)==1
+    expect(page.locator('#kiwoomChartToggle')).to_have_count(0)
+    assert len(sockets)==1 and len(status_requests)==1
+    prior_prices=list(period_requests)
+    old_price=page.locator('#terminalPrice').inner_text()
     event=dict(type='daily_partial',symbol='000660.KS',day=fixture_day.isoformat(),
         trade_time=(fixed-timedelta(seconds=1)).isoformat(),observed_at=fixed.isoformat(),
         bar=dict(open=1234000,high=1235000,low=1233000,close=1234567,volume=10000),
@@ -586,9 +595,11 @@ def connected_chart(page, url, sample):
     expect(page.locator('#terminalSource')).to_have_text('키움 KRX · 미완성 봉')
     expect(page.locator('#kiwoomChartState')).to_contain_text('분석 미반영')
     assert len(decisions)==1 and prior_prices==period_requests
-    page.locator('#kiwoomChartToggle').click()
+    sockets[0].send(json.dumps({'type':'complete'}))
     expect(page.locator('#terminalPrice')).to_have_text(old_price)
     expect(page.locator('#kiwoomChartState')).to_contain_text('KIS REST 유지')
+    assert len(sockets)==1, 'No automatic reconnect after bounded trial'
+    session_fixture.update(is_open=False,status='CLOSED')
     page.clock.set_fixed_time(datetime.now(timezone.utc))
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     page.locator('#ppsChartOverlay').uncheck(force=True)
