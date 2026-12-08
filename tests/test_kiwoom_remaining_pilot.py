@@ -34,3 +34,20 @@ def test_profile_and_depth_strict_request_guard():
     for path,api,body in [(INVESTOR_PATH,'ka10025',{}),(PROGRAM_PATH,'ka10004',{'stk_cd':'000660'})]:
         with pytest.raises(ValueError,match='REQUEST_SCOPE'):
             post(None,path,body,{'api-id':api,'cont-yn':'N','next-key':''})
+
+
+def test_chart_observation_distinguishes_empty_single_and_sequence():
+    from nova_kiwoom_chart_stream import parse_event,advances
+    n=datetime(2026,12,9,11,0,3,tzinfo=KST)
+    s=dict(calendar_verified=True,is_open=True,day='2026-12-09',open_kst='09:00',close_kst='15:30')
+    e=dict(type='0B',item='005930',values={'9081':'KRX','290':'2','20':'110000','10':'105','16':'100','17':'110','18':'95','13':'1000'})
+    a=parse_event(e,m.SYMBOL,n,s)
+    e['values']['13']='1001'
+    b=parse_event(e,m.SYMBOL,n,s)
+    assert advances(a,b)
+    assert m.chart_observation([],0)['state']=='CHART_SNAPSHOT_INSUFFICIENT'
+    assert m.chart_observation([a],1)['state']=='CHART_SNAPSHOT_INSUFFICIENT'
+    q=m.chart_observation([a,b],2)
+    assert q['state']=='CHART_SNAPSHOT_SEQUENCE_OBSERVED' and q['latest_bar']['volume']==1001
+    assert q['median_timestamp_age_seconds']==3 and q['invalid_snapshots']==2
+    assert not q['ui_latency_verified'] and not q['complete_stream_verified'] and not q['signal_authorized']

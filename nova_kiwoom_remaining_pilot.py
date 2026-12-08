@@ -70,9 +70,25 @@ def request(session,token,kind):
     else:q=depth_snapshot(obj,symbol=SYMBOL,observed_at=now,session_day=now.date())
     return dict(q,observed_at=now.isoformat(),response_sha256=hashlib.sha256(raw).hexdigest(),response_bytes=len(raw))
 
+def chart_observation(events,invalid):
+    """Separate chart readiness from trade-side accounting; never imply a
+    complete feed or browser latency from this short observation window."""
+    report=dict(META,state='CHART_SNAPSHOT_INSUFFICIENT',valid_snapshots=len(events),
+        invalid_snapshots=invalid,complete_stream_verified=False,ui_latency_verified=False)
+    if events:
+        from statistics import median
+        ages=[(datetime.fromisoformat(e['observed_at'])-datetime.fromisoformat(e['trade_time'])).total_seconds() for e in events]
+        report.update(first_trade_time=events[0]['trade_time'],last_trade_time=events[-1]['trade_time'],
+            latest_bar=events[-1]['bar'],median_timestamp_age_seconds=round(median(ages),3),
+            max_timestamp_age_seconds=round(max(ages),3))
+    if len(events)>=2:report['state']='CHART_SNAPSHOT_SEQUENCE_OBSERVED'
+    return report
+
 def websocket_sample(token):
     from websockets.sync.client import connect
-    end=clock.monotonic()+20;events=[];invalid=0;frames=0
+    end=clock.monotonic()+20;events=[];invalid=0;frames=0;chart_events=[];chart_invalid=0
+    from nova_kiwoom_chart_stream import parse_event,advances
+    from market_sessions import krx_session
     with connect(WS,open_timeout=5,close_timeout=2,max_size=65536,max_queue=8) as ws:
         def send(x):ws.send(json.dumps(x,separators=(',',':')))
         def recv():
@@ -95,8 +111,17 @@ def websocket_sample(token):
                 q=recv()
                 if q.get('trnm')!='REAL' or not isinstance(q.get('data'),list):continue
                 for event in q['data']:
+                    now=datetime.now(KST)
+                    # Inspect the same incoming public 0B message, independently
+                    # of trade-side fields, without a second network request.
+                    if len(chart_events)<20:
+                        try:
+                            v=parse_event(event,SYMBOL,now,krx_session(now))
+                            if not advances(chart_events[-1] if chart_events else None,v):raise ValueError('CHART_SEQUENCE')
+                            chart_events.append(v)
+                        except (ValueError,TypeError,KeyError):chart_invalid+=1
                     try:
-                        now=datetime.now(KST);v=trade_event(event,symbol=SYMBOL,observed_at=now,session_day=now.date())
+                        v=trade_event(event,symbol=SYMBOL,observed_at=now,session_day=now.date())
                         if events:summarize_events([events[-1],v])
                         events.append(v)
                         if len(events)>=20:break
@@ -105,8 +130,9 @@ def websocket_sample(token):
         finally:
             try:send({'trnm':'REMOVE','grp_no':'1','refresh':'1','data':[{'item':['005930'],'type':['0B']}]})
             except Exception:pass
-    if len(events)<2:return dict(META,state='CONNECTED_INSUFFICIENT_VALID_EVENTS',events=len(events),invalid_events=invalid,stream_connected=True)
-    return dict(summarize_events(events),stream_connected=True,invalid_events=invalid,first_observed_at=events[0]['observed_at'],last_observed_at=events[-1]['observed_at'])
+    chart=chart_observation(chart_events,chart_invalid)
+    if len(events)<2:return dict(META,state='CONNECTED_INSUFFICIENT_VALID_EVENTS',events=len(events),invalid_events=invalid,stream_connected=True,chart_observation=chart)
+    return dict(summarize_events(events),stream_connected=True,invalid_events=invalid,first_observed_at=events[0]['observed_at'],last_observed_at=events[-1]['observed_at'],chart_observation=chart)
 
 def run(session,observed,env,now,claim_once=claim,save_once=save):
     now=local(now);phase=env.get('NOVA_KIWOOM_REMAINING_PHASE')
