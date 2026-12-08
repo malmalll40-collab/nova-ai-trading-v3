@@ -41,8 +41,9 @@ def market_states(index,days):
         out[market]=dict(zip(days,states.tolist()))
     return out
 
-def panel(codes):
-    return sorted(set(codes),key=lambda s:(hashlib.sha256(('NOVA_REBOUND_FIXED_V1:'+s).encode()).hexdigest(),s))[:30]
+def panel(codes,size=30):
+    require(type(size) is int and size in (30,100),'PANEL_SIZE')
+    return sorted(set(codes),key=lambda s:(hashlib.sha256(('NOVA_REBOUND_FIXED_V1:'+s).encode()).hexdigest(),s))[:size]
 
 def segments(frame,days):
     f=frame.sort_values(['code','day']).copy()
@@ -98,7 +99,7 @@ def summarize(q):
         mean_stress_pct=q['stress_sum']/n if n else None,hit_pct=100*q['wins']/n if n else None,
         adverse_pct=100*q['adverse']/n if n else None)
 
-def audit(stock_zip,index_csv):
+def audit(stock_zip,index_csv,*,panel_size=30):
     require(file_sha(stock_zip)==STOCK_SHA and file_sha(index_csv)==INDEX_SHA,'SOURCE_HASH')
     index=pd.read_csv(index_csv,dtype={'day':str});days=sorted(index.day.unique())
     require(len(days)==729 and days[0]=='20231127' and days[-1]=='20261125','CALENDAR')
@@ -111,8 +112,8 @@ def audit(stock_zip,index_csv):
             require(len(files)==4,'ARCHIVE_SCOPE')
             dtype={'BAS_DD':str,'ISU_CD':str}
             first=pd.read_csv(z.open(files[0]),usecols=COLS,dtype=dtype)
-            codes=panel(first.loc[first.BAS_DD.eq(days[0]),'ISU_CD'])
-            require(len(codes)==30,'PANEL')
+            codes=panel(first.loc[first.BAS_DD.eq(days[0]),'ISU_CD'],panel_size)
+            require(len(codes)==panel_size,'PANEL')
             frames=[];seen=set()
             for name in files:
                 for q in pd.read_csv(z.open(name),usecols=COLS,dtype=dtype,chunksize=150000):
@@ -133,4 +134,5 @@ def audit(stock_zip,index_csv):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--stock-zip',required=True);p.add_argument('--index-csv',required=True)
-    a=p.parse_args();print(json.dumps(audit(a.stock_zip,a.index_csv),allow_nan=False))
+    p.add_argument('--panel-size',type=int,choices=(30,100),default=30)
+    a=p.parse_args();print(json.dumps(audit(a.stock_zip,a.index_csv,panel_size=a.panel_size),allow_nan=False))
