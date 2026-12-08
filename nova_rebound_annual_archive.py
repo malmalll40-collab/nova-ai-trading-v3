@@ -45,7 +45,7 @@ def index_close(rows,market):
     require(math.isfinite(v) and v>0,'INDEX_CLOSE')
     return v
 
-def load(root,*,panel_size=100):
+def load(root,*,panel_size=100,panel_offset=0):
     rows=defaultdict(list);dates=defaultdict(set);idx=defaultdict(dict);codes={};seen=set();counts=defaultdict(int)
     for year,h in PINS.items():
         p=Path(root)/f'NOVA_KRX_{year}.zip'
@@ -64,7 +64,7 @@ def load(root,*,panel_size=100):
                 if s in MARKETS:
                     dates[s].add(d)
                     if s not in codes:
-                        codes[s]=set(panel([r['ISU_CD'] for r in rr],panel_size))
+                        codes[s]=set(panel([r['ISU_CD'] for r in rr],panel_size,panel_offset))
                         require(d=='20161128' and len(codes[s])==panel_size,'PANEL')
                     rows[s].extend(tuple(r[k] for k in COLS) for r in rr if r['ISU_CD'] in codes[s])
                 else:
@@ -77,8 +77,8 @@ def load(root,*,panel_size=100):
     index=pd.DataFrame([dict(day=d,market=m,close=idx[m][d]) for m in MARKETS for d in days])
     return days,index,{m:pd.DataFrame(rows[m],columns=NAMES) for m in MARKETS},dict(counts)
 
-def audit(root,*,panel_size=100):
-    days,index,frames,counts=load(root,panel_size=panel_size)
+def audit(root,*,panel_size=100,panel_offset=0):
+    days,index,frames,counts=load(root,panel_size=panel_size,panel_offset=panel_offset)
     states=market_states(index,days);reports={};stability=StabilityAudit(days)
     for market in MARKETS:
         f=frames[market];stats=defaultdict(empty);used=set()
@@ -90,10 +90,11 @@ def audit(root,*,panel_size=100):
         reports[market]=dict(panel_symbols=panel_size,eligible_symbols=len(used),raw_rows=len(f),
             results={m+'_'+y:summarize(q) for (m,y),q in stats.items()})
     return dict(state='ANNUAL_REBOUND_RESEARCH_ONLY',sessions=len(days),first_day=days[0],last_day=days[-1],
-        raw_counts=counts,markets=reports,stability=stability.report(reports),separate_recent_cohort=True,
+        raw_counts=counts,markets=reports,panel_size_per_market=panel_size,panel_offset=panel_offset,disjoint_from_first_100=panel_offset==100,stability=stability.report(reports),separate_recent_cohort=True,
         calendar_independently_verified=False,independent_holdout=False,signal_authorized=False,
         orders_enabled=False,provider_calls=0,db_write=False)
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--root',required=True);p.add_argument('--panel-size',type=int,choices=(30,100),default=100)
-    a=p.parse_args();print(json.dumps(audit(a.root,panel_size=a.panel_size),allow_nan=False))
+    p.add_argument('--panel-offset',type=int,choices=(0,100),default=0)
+    a=p.parse_args();print(json.dumps(audit(a.root,panel_size=a.panel_size,panel_offset=a.panel_offset),allow_nan=False))
