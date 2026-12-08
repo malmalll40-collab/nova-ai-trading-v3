@@ -30,3 +30,21 @@ def test_compare_subset_and_separate_paths():
     assert q['methods']['peer_rs']['entries']==16
     assert q['methods']['combined']['entries']==8
     assert q['methods']['combined']['captured']==40
+
+
+def test_panel_expansion_preserves_fixed_first_thirty():
+    codes=[str(i).zfill(6) for i in range(200)]
+    from nova_rebound_entry_research import panel
+    assert m.sample_panel(codes,100)[:30]==panel(codes)==m.sample_panel(codes)
+    assert len(m.sample_panel(codes[::-1],100))==100
+    assert m.sample_panel(codes[::-1],100)==m.sample_panel(codes,100)
+    with pytest.raises(ValueError,match='PANEL_SIZE'):m.sample_panel(codes,200)
+
+def test_stock_concentration_does_not_treat_one_stock_as_independent():
+    from types import SimpleNamespace
+    rows=[SimpleNamespace(code='A',stress=10.),SimpleNamespace(code='A',stress=4.),SimpleNamespace(code='B',stress=-2.)]
+    q=m.concentration(rows)
+    assert q['unique_stocks']==2 and q['worst_leave_one_stock_stress_pct']==-2.
+    assert q['largest_stock_share_pct']==200/3 and not q['confidence_interval']
+    assert m.concentration(rows[:2])['worst_leave_one_stock_stress_pct'] is None
+    assert m.concentration([])['largest_stock_share_pct'] is None

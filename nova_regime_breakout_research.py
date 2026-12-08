@@ -2,7 +2,8 @@
 Reuses pinned 3-year input and price-continuity/panel helpers. The relative
 strength comparator is the median of other valid panel stocks, not an index.
 """
-import argparse,json,zipfile
+import argparse,json,zipfile,hashlib
+from collections import defaultdict
 import numpy as np
 import pandas as pd
 from nova_rebound_entry_research import (STOCK_SHA,INDEX_SHA,MARKETS,COLS,NAMES,
@@ -52,10 +53,23 @@ def stats(entries):
                 stress=float(np.mean([r.stress for r in entries])) if n else None,
                 wins=int(sum(r.net>0 for r in entries)),adverse=int(sum(r.mae<=-5 for r in entries)))
 
+def sample_panel(codes,size=30):
+    require(type(size) is int and size in (30,100),'PANEL_SIZE')
+    return sorted(set(codes),key=lambda s:(hashlib.sha256(('NOVA_REBOUND_FIXED_V1:'+s).encode()).hexdigest(),s))[:size]
+
+def concentration(entries):
+    groups=defaultdict(list)
+    for r in entries:groups[r.code].append(r.stress)
+    n=len(entries);total=sum(r.stress for r in entries)
+    deleted=[(total-sum(v))/(n-len(v)) for v in groups.values() if n>len(v)]
+    return dict(unique_stocks=len(groups),largest_stock_share_pct=100*max(map(len,groups.values()))/n if n else None,
+                worst_leave_one_stock_stress_pct=min(deleted) if deleted else None,
+                sensitivity_only=True,confidence_interval=False)
+
 def compare(f,states):
     f=peer_context(f);f['state']=f.day.map(states)
     f=f[f.ready&f.net.notna()&f.peer_median.notna()&f.state.isin(REGIMES)].copy()
-    f['squeeze']=f.breakout&f.release;f['peer_rs']=f.breakout&(f.ret20>f.peer_median);f['combined']=f.squeeze&f.peer_rs
+    f['squeeze']=f.breakout&f.release;f['peer_rs']=f.breakout&(f.ret20>f.peer_median);f['combined']=f['squeeze']&f['peer_rs']
     result={}
     for regime in REGIMES:
         q=f[f.state.eq(regime)];clean=(q.net>=3)&(q.mae>-5)
@@ -67,12 +81,12 @@ def compare(f,states):
                 last=-1
                 for row in g.sort_values('seq').itertuples():
                     if row.seq>last:entries.append(row);last=row.seq+5
-            result[regime]['methods'][method]=dict(stats(entries),signals=len(selected),
+            result[regime]['methods'][method]=dict(stats(entries),concentration=concentration(entries),signals=len(selected),
                 captured=int(((selected.net>=3)&(selected.mae>-5)).sum()),
                 annual={y:stats([r for r in entries if r.day.startswith(y)]) for y in ('2024','2025','2026')})
     return dict(eligible_symbols=int(f.code.nunique()),eligible=len(f),results=result)
 
-def audit(stock_zip,index_csv):
+def audit(stock_zip,index_csv,*,panel_size=30):
     require(file_sha(stock_zip)==STOCK_SHA and file_sha(index_csv)==INDEX_SHA,'SOURCE_HASH')
     idx=pd.read_csv(index_csv,dtype={'day':str});days=sorted(idx.day.unique())
     require(len(days)==729 and days[0]=='20231127' and days[-1]=='20261125','CALENDAR')
@@ -83,8 +97,8 @@ def audit(stock_zip,index_csv):
             require(len(files)==4,'ARCHIVE_SCOPE')
             dtype={'BAS_DD':str,'ISU_CD':str}
             first=pd.read_csv(z.open(files[0]),usecols=COLS,dtype=dtype)
-            codes=panel(first.loc[first.BAS_DD.eq(days[0]),'ISU_CD'])
-            require(len(codes)==30,'PANEL')
+            codes=sample_panel(first.loc[first.BAS_DD.eq(days[0]),'ISU_CD'],panel_size)
+            require(len(codes)==panel_size,'PANEL')
             frames=[];seen=set()
             for name in files:
                 for q in pd.read_csv(z.open(name),usecols=COLS,dtype=dtype,chunksize=100000):
@@ -95,10 +109,11 @@ def audit(stock_zip,index_csv):
             parts=[features(g) for g in segments(f,days) if len(g)>=21]
             require(bool(parts),'NO_VALID_SEGMENTS')
             report[m]=dict(panel=len(codes),**compare(pd.concat(parts,ignore_index=True),state[m]))
-    return dict(state='REGIME_BREAKOUT_EXPLORATORY_ONLY',markets=report,independent_holdout=False,
+    return dict(state='REGIME_BREAKOUT_EXPLORATORY_ONLY',markets=report,panel_size_per_market=panel_size,nested_panel_expansion=True,independent_holdout=False,
         peer_strength_is_panel_only=True,separate_regime_paths=True,production_parity=False,
         signal_authorized=False,orders_enabled=False,db_write=False,provider_calls=0)
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--stock-zip',required=True);p.add_argument('--index-csv',required=True)
-    a=p.parse_args();print(json.dumps(audit(a.stock_zip,a.index_csv),allow_nan=False))
+    p.add_argument('--panel-size',type=int,choices=(30,100),default=30)
+    a=p.parse_args();print(json.dumps(audit(a.stock_zip,a.index_csv,panel_size=a.panel_size),allow_nan=False))
