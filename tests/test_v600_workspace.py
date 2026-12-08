@@ -34,7 +34,7 @@ def test_controls_and_results_are_independently_accessible():
     assert "pps-research-v1-pps-search3" in Path('static/sw.js').read_text()
     assert "path==='/static/signal_search.js'?'-pps3-dateclarity1-latest3-ux1'" in Path('static/sw.js').read_text()
     assert "path==='/static/recommendations.js'?'-dateclarity1-ux1'" in Path('static/sw.js').read_text()
-    assert "path==='/static/candles.js'?'-ppschart4-chartfix1-minute2-rate1-flowlink1-flowgraph1-strength2-kiwoomws1'" in Path('static/sw.js').read_text()
+    assert "path==='/static/candles.js'?'-ppschart4-chartfix1-minute2-rate1-flowlink1-flowgraph1-strength2-kiwoomws2'" in Path('static/sw.js').read_text()
     assert "path==='/static/investor_flow.js'?'-flowlink1-flowgraph1-strength2'" in Path('static/sw.js').read_text()
     assert s.select_one('script[src*="/static/investor_flow.js?"]')['src'].endswith('-flowlink1-flowgraph1-strength2')
     assert "path==='/static/terminal.css'?'-date6-ux1'" in Path('static/sw.js').read_text()
@@ -58,7 +58,7 @@ def test_chart_and_risk_summary_preserve_research_links():
     assert not s.select_one('#legacySellOverlay').has_attr('checked')
     assert s.select_one('#fiveCoreOverlay').has_attr('checked')
     assert s.select_one('#ppsChartOverlay').has_attr('checked')
-    assert s.select_one('script[src*="/static/candles.js?"]')['src'].endswith('-ppschart4-chartfix1-minute2-rate1-flowlink1-flowgraph1-strength2-kiwoomws1')
+    assert s.select_one('script[src*="/static/candles.js?"]')['src'].endswith('-ppschart4-chartfix1-minute2-rate1-flowlink1-flowgraph1-strength2-kiwoomws2')
     ids=[t['id'] for t in s.select('[id]')]
     assert len(ids)==len(set(ids))
 
