@@ -29,9 +29,19 @@ def run(source_dsn,writer_dsn):
                 writer_permissions_verified=True,db_write=False,provider_calls=0,
                 prospective_qualified=False,signal_authorized=False,orders_enabled=False)
 
+SAFE_CODES=frozenset(('NOT_CONFIGURED','DSN_SCOPE','WRITER_DSN_SCOPE','IDENTITY','STAGE_EMPTY',
+    'WRITER_IDENTITY','STORE_NOT_PROVISIONED','WRITER_ROLE','WRITER_PRIVILEGES',
+    'INSERT_DENIED','CAP_OR_STORAGE','FROZEN_PYTHON_MISMATCH'))
+def safe_error(exc):
+    # Never print arbitrary exception text, connection strings or passwords.
+    code=str(exc) if isinstance(exc,ValueError) else ''
+    return dict(state='ACTIVATION_PREFLIGHT_BLOCKED',
+                error_type=type(exc).__name__,reason=code if code in SAFE_CODES else 'DETAIL_WITHHELD',
+                db_write=False,orders_enabled=False)
+
 if __name__=='__main__':
     import json,os
     try:print(json.dumps(run(os.getenv('NOVA_VOLUME_RESEARCH_DSN'),os.getenv('NOVA_BREADTH_WRITER_DSN')),allow_nan=False))
     except Exception as exc:
-        print(json.dumps(dict(state='ACTIVATION_PREFLIGHT_BLOCKED',error_type=type(exc).__name__,db_write=False,orders_enabled=False)))
+        print(json.dumps(safe_error(exc)))
         raise SystemExit(1) from None
