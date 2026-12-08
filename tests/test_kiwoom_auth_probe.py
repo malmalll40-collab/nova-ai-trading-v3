@@ -70,3 +70,31 @@ def test_daily_probe_compares_once_without_scope_promotion(monkeypatch):
     assert not q['orders_enabled'] and not q['token_stored']
     q=m.run(None,observed,env,now,lambda *a:False)
     assert q['state']=='ALREADY_CLAIMED' and calls==['token','daily']
+
+
+def test_extra_strength_requires_explicit_scope_and_preserves_daily_claim(monkeypatch):
+    import nova_kiwoom_strength_pilot as s
+    now=datetime(2026,12,8,22,tzinfo=KST)
+    env=dict(NOVA_KIWOOM_AUTH_PROBE_DATE='2026-12-08',NOVA_KIWOOM_STRENGTH_EXTRA_DATE='2026-12-08',NOVA_KIWOOM_AUTH_PROBE_MODE='strength',NOVA_KIWOOM_NATIVE_EVIDENCE_ENABLED='1',NOVA_KIWOOM_REGISTERED_IP='74.220.52.132',KIWOOM_APP_KEY='fixture',KIWOOM_APP_SECRET='fixture',DATABASE_URL='fixture')
+    observed=dict(status='OBSERVED',ipv4='74.220.52.132',in_reported_ranges=True)
+    monkeypatch.setattr(s,'plan',lambda *a:({},[]))
+    seen=[]
+    def ordinary(*a):raise AssertionError('ordinary claim must not change')
+    def extra(*a):seen.append('extra');return False
+    monkeypatch.setattr(m,'issue_token',lambda *a:seen.append('token'))
+    q=m.run(None,observed,env,now,ordinary,extra)
+    assert q['state']=='ALREADY_CLAIMED' and seen==['extra'] and q['extra_strength_probe']
+    for changed in (dict(NOVA_KIWOOM_AUTH_PROBE_MODE='investor'),dict(NOVA_KIWOOM_NATIVE_EVIDENCE_ENABLED='0')):
+        assert m.run(None,observed,{**env,**changed},now,ordinary,extra)['state']=='EXTRA_SCOPE_REJECTED'
+    assert m.run(None,{**observed,'ipv4':'74.220.52.133'},env,now,ordinary,extra)['state']=='REGISTERED_IP_MISMATCH'
+    assert seen==['extra']
+
+def test_extra_strength_expires_and_no_other_day_claim(monkeypatch):
+    import nova_kiwoom_strength_pilot as s
+    now=datetime(2026,12,9,2,tzinfo=KST)
+    env=dict(NOVA_KIWOOM_AUTH_PROBE_DATE='2026-12-09',NOVA_KIWOOM_STRENGTH_EXTRA_DATE='2026-12-09',NOVA_KIWOOM_AUTH_PROBE_MODE='strength',NOVA_KIWOOM_NATIVE_EVIDENCE_ENABLED='1',NOVA_KIWOOM_REGISTERED_IP='74.220.52.132',KIWOOM_APP_KEY='fixture',KIWOOM_APP_SECRET='fixture',DATABASE_URL='fixture')
+    observed=dict(status='OBSERVED',ipv4='74.220.52.132',in_reported_ranges=True)
+    def forbidden(*a):raise AssertionError('no claim')
+    assert m.run(None,observed,env,now,forbidden,forbidden)['state']=='EXTRA_SCOPE_REJECTED'
+    import pytest
+    with pytest.raises(ValueError,match='EXTRA_DATE'):m.claim_extra_strength('fixture',now.date())

@@ -16,7 +16,25 @@ def claim(dsn,day):
         row=c.execute('INSERT INTO public.nova_kiwoom_auth_probe_v1(day) VALUES(%s) ON CONFLICT DO NOTHING RETURNING day',(day,)).fetchone()
     return row is not None
 
-def run(session,observed,env,now,claim_once=claim):
+# Explicit, expiring exception to the already-consumed daily probe.
+EXTRA_DAY=date(2026,12,8)
+EXTRA_TABLE='public.nova_kiwoom_strength_extra_claim_v1'
+
+def claim_extra_strength(dsn,day):
+    if day!=EXTRA_DAY:raise ValueError('EXTRA_DATE')
+    import psycopg
+    with psycopg.connect(dsn,connect_timeout=5) as c:
+        c.execute("SET LOCAL statement_timeout='5s'")
+        c.execute("SET LOCAL lock_timeout='3s'")
+        if c.execute('SELECT current_database()').fetchone()!=('neondb',):raise ValueError('DB_SCOPE')
+        # Preserve the ordinary claim, and only permit an extra after it exists.
+        if not c.execute('SELECT 1 FROM public.nova_kiwoom_auth_probe_v1 WHERE day=%s',(day,)).fetchone():
+            raise ValueError('ORIGINAL_CLAIM_REQUIRED')
+        c.execute(f'CREATE TABLE IF NOT EXISTS {EXTRA_TABLE} (day date PRIMARY KEY, claimed_at timestamptz NOT NULL DEFAULT clock_timestamp())')
+        row=c.execute(f'INSERT INTO {EXTRA_TABLE}(day) VALUES(%s) ON CONFLICT DO NOTHING RETURNING day',(day,)).fetchone()
+    return row is not None
+
+def run(session,observed,env,now,claim_once=claim,extra_claim_once=claim_extra_strength):
     mode=env.get('NOVA_KIWOOM_AUTH_PROBE_MODE','program')
     base=dict(authenticated=False,query_verified=False,token_calls=0,quote_calls=0,orders_enabled=False,token_stored=False)
     day=now.astimezone(KST).date()
@@ -26,6 +44,10 @@ def run(session,observed,env,now,claim_once=claim):
     key=env.get('KIWOOM_APP_KEY','').strip();secret=env.get('KIWOOM_APP_SECRET','').strip();dsn=env.get('DATABASE_URL','').strip()
     if not key or not secret or not dsn:return dict(base,state='CONFIG_MISSING')
     if mode not in ('program','daily','strength','investor'):return dict(base,state='INVALID_MODE')
+    extra=env.get('NOVA_KIWOOM_STRENGTH_EXTRA_DATE')==day.isoformat()
+    if extra and (day!=EXTRA_DAY or mode!='strength' or env.get('NOVA_KIWOOM_NATIVE_EVIDENCE_ENABLED')!='1'):
+        return dict(base,state='EXTRA_SCOPE_REJECTED')
+    if extra:base['extra_strength_probe']=True
     if mode=='strength':
         try:
             from nova_kiwoom_strength_pilot import plan as strength_plan
@@ -45,7 +67,7 @@ def run(session,observed,env,now,claim_once=claim):
                 return dict(base,state='DAILY_ARCHIVE_NOT_READY')
         except Exception:return dict(base,state='DAILY_ARCHIVE_NOT_READY')
     try:
-        if not claim_once(dsn,day):return dict(base,state='ALREADY_CLAIMED')
+        if not (extra_claim_once if extra else claim_once)(dsn,day):return dict(base,state='ALREADY_CLAIMED')
     except Exception:return dict(base,state='CLAIM_UNAVAILABLE')
     base['token_calls']=1
     try:token=issue_token(session,key,secret)
@@ -73,7 +95,7 @@ def run(session,observed,env,now,claim_once=claim):
                          scope_verified=False,unit_verified=False,historical_availability_verified=False,
                          live_promotion_authorized=False,evidence_stored=False)
             try:
-                saved=persist(dsn,bundle,now=datetime.now(KST),credentials=(key,secret,token))
+                saved=persist(dsn,bundle,now=datetime.now(KST),credentials=(key,secret,token),extra_claim=extra)
             except Exception:
                 return dict(summary,state='NATIVE_EVIDENCE_STORE_UNCONFIRMED')
             return dict({**summary,**saved},state='NATIVE_EVIDENCE_RESEARCH_READBACK')

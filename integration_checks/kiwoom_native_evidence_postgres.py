@@ -48,6 +48,9 @@ def main():
         assert forward.read(DB,datetime.now(KST))['state']=='NO_EVIDENCE'
         assert probe.claim(DB,today)
         assert not probe.claim(DB,today)
+        with patch.object(probe,'EXTRA_DAY',today):
+            assert probe.claim_extra_strength(DB,today)
+            assert not probe.claim_extra_strength(DB,today)
         b=bundle()
         with psycopg.connect(DB) as lock:
             lock.execute('SELECT pg_advisory_xact_lock(%s)',(store.LOCK,))
@@ -55,7 +58,8 @@ def main():
         with patch.object(store,'DB_GUARD',1):
             rejects(lambda:save(b),'STORAGE_GUARD')
         rejects(lambda:save(bundle({'access_token':'unexpected'})),'UNEXPECTED_PRIVATE_FIELD')
-        q=save(b)
+        with patch.object(probe,'EXTRA_DAY',today):
+            q=store.persist(DB,b,now=datetime.now(KST),credentials=CREDS,extra_claim=True)
         assert q['state']=='EVIDENCE_READBACK_OK' and q['evidence_stored'] is True
         assert q['signal_authorized'] is False and q['historical_availability_verified'] is False
         projection=chart.read(DB,symbol=chart.SYMBOL,now=datetime.now(KST))
