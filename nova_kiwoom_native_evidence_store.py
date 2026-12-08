@@ -41,7 +41,7 @@ def prepare(bundle,*,now,credentials):
     if len(body)>MAX_ENVELOPE_BYTES:raise ValueError('ENVELOPE_LIMIT')
     return observed,body,hashlib.sha256(body).hexdigest()
 
-def persist(dsn,bundle,*,now,credentials):
+def persist(dsn,bundle,*,now,credentials,supplemental=False):
     import psycopg
     observed,body,digest=prepare(bundle,now=now,credentials=credentials)
     def guard(c):
@@ -51,7 +51,12 @@ def persist(dsn,bundle,*,now,credentials):
     with psycopg.connect(dsn,connect_timeout=5) as c:
         guard(c)
         if c.execute('SELECT pg_try_advisory_xact_lock(%s)',(LOCK,)).fetchone()!=(True,):raise ValueError('STORE_BUSY')
-        claimed=c.execute('SELECT claimed_at,clock_timestamp() FROM public.nova_kiwoom_auth_probe_v1 WHERE day=%s',(observed.date(),)).fetchone()
+        claim_table='public.nova_kiwoom_auth_probe_v1'
+        if supplemental:
+            from nova_kiwoom_auth_probe import EXTRA_TABLE,EXTRA_DATE
+            if bundle['kind']!='strength' or observed.date()!=EXTRA_DATE:raise ValueError('EXTRA_SCOPE')
+            claim_table=EXTRA_TABLE
+        claimed=c.execute(f'SELECT claimed_at,clock_timestamp() FROM {claim_table} WHERE day=%s',(observed.date(),)).fetchone()
         if not claimed or not claimed[0]<=observed<=claimed[1] or (claimed[1]-observed).total_seconds()>120:raise ValueError('CLAIM_OR_CLOCK')
         if c.execute('SELECT pg_database_size(current_database())').fetchone()[0]+len(body)+HEADROOM>DB_GUARD:raise ValueError('STORAGE_GUARD')
         c.execute(f"""CREATE TABLE IF NOT EXISTS {TABLE} (

@@ -70,3 +70,39 @@ def test_daily_probe_compares_once_without_scope_promotion(monkeypatch):
     assert not q['orders_enabled'] and not q['token_stored']
     q=m.run(None,observed,env,now,lambda *a:False)
     assert q['state']=='ALREADY_CLAIMED' and calls==['token','daily']
+
+
+def test_explicit_extra_strength_preserves_daily_claim_and_requires_store(monkeypatch):
+    import nova_kiwoom_strength_pilot as strength
+    import nova_kiwoom_evidence_bundle as evidence
+    import nova_kiwoom_native_evidence_store as store
+    now=datetime(2026,12,8,18,tzinfo=KST)
+    env=dict(NOVA_KIWOOM_AUTH_PROBE_DATE='2026-12-08',NOVA_KIWOOM_EXTRA_STRENGTH_DATE='2026-12-08',NOVA_KIWOOM_AUTH_PROBE_MODE='strength',NOVA_KIWOOM_NATIVE_EVIDENCE_ENABLED='1',NOVA_KIWOOM_REGISTERED_IP='fixture-ip',KIWOOM_APP_KEY='fixturekey',KIWOOM_APP_SECRET='fixturesecret',DATABASE_URL='fixture')
+    obs=dict(status='OBSERVED',ipv4='fixture-ip',in_reported_ranges=True)
+    monkeypatch.setattr(strength,'plan',lambda *a:None)
+    calls=[]
+    def extra(*a):calls.append('extra');return calls.count('extra')==1
+    def ordinary(*a):raise AssertionError('ordinary claim must not be changed')
+    monkeypatch.setattr(m,'issue_token',lambda *a:calls.append('token') or 'fixturetoken')
+    monkeypatch.setattr(evidence,'capture',lambda *a,**k:calls.append('strength') or {'report':{'asof':'2026-12-07','sessions':5}})
+    def persist(*a,**k):
+        assert k['supplemental'] is True
+        calls.append('store')
+        return dict(evidence_stored=True)
+    monkeypatch.setattr(store,'persist',persist)
+    assert m.run(None,obs,dict(env,NOVA_KIWOOM_NATIVE_EVIDENCE_ENABLED='0'),now,ordinary,extra)['state']=='EXTRA_SCOPE_REJECTED'
+    assert m.run(None,obs,dict(env,NOVA_KIWOOM_AUTH_PROBE_MODE='program'),now,ordinary,extra)['state']=='EXTRA_SCOPE_REJECTED'
+    assert not calls
+    q=m.run(None,obs,env,now,ordinary,extra)
+    assert q['state']=='NATIVE_EVIDENCE_RESEARCH_READBACK' and q['evidence_stored'] and q['supplemental_strength']
+    assert calls==['extra','token','strength','store']
+    assert m.run(None,obs,env,now,ordinary,extra)['state']=='EXTRA_ALREADY_CLAIMED_OR_UNAVAILABLE'
+    assert calls==['extra','token','strength','store','extra']
+
+def test_extra_strength_rejects_other_date_or_ip(monkeypatch):
+    now=datetime(2026,12,9,18,tzinfo=KST)
+    env=dict(NOVA_KIWOOM_AUTH_PROBE_DATE='2026-12-09',NOVA_KIWOOM_EXTRA_STRENGTH_DATE='2026-12-09',NOVA_KIWOOM_AUTH_PROBE_MODE='strength',NOVA_KIWOOM_NATIVE_EVIDENCE_ENABLED='1',NOVA_KIWOOM_REGISTERED_IP='fixture-ip',KIWOOM_APP_KEY='fixture',KIWOOM_APP_SECRET='fixture',DATABASE_URL='fixture')
+    obs=dict(status='OBSERVED',ipv4='fixture-ip',in_reported_ranges=True)
+    def forbidden(*a):raise AssertionError('must not claim')
+    assert m.run(None,obs,env,now,forbidden,forbidden)['state']=='EXTRA_SCOPE_REJECTED'
+    assert m.run(None,dict(obs,ipv4='other'),env,now,forbidden,forbidden)['state']=='REGISTERED_IP_MISMATCH'
