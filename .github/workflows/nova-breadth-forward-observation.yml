@@ -1,0 +1,56 @@
+name: NOVA breadth forward observation
+on:
+  schedule:
+    - cron: '35 23 * * 0-4'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Read-only outcome audit or pre-open observation'
+        type: choice
+        options: [audit, observe]
+        default: audit
+permissions:
+  contents: read
+concurrency:
+  group: nova-breadth-forward-observation
+  cancel-in-progress: false
+jobs:
+  research:
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && vars.NOVA_BREADTH_FORWARD_ENABLED == '1'
+    environment: nova-collection
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.16'
+      - name: Install isolated frozen research dependencies
+        run: python -m pip install -r requirements.txt numpy==2.5.5 pandas==2.3.3 exchange-calendars==4.13.4 korean-lunar-calendar==0.4.0 python-dateutil==4.0.0 pytz==2026.6 tzdata==2026.6 pyluach==2.3.0 toolz==1.2.0
+      - run: python -m nova_breadth_frozen_policy
+      - name: Pre-open observation
+        if: github.event_name == 'schedule' || inputs.mode == 'observe'
+        env:
+          NOVA_BREADTH_FORWARD_ENABLED: '1'
+          NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
+          NOVA_BREADTH_WRITER_DSN: ${{ secrets.NOVA_BREADTH_WRITER_DSN }}
+        run: python -m nova_breadth_forward_runner
+      - name: Read-only outcome audit
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'audit'
+        env:
+          NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
+          NOVA_BREADTH_WRITER_DSN: ${{ secrets.NOVA_BREADTH_WRITER_DSN }}
+        run: |
+          python - <<'PY'
+          import json,os
+          from datetime import datetime
+          from krx_publication import KST
+          from nova_breadth_forward_outcomes import read
+          try:
+              print(json.dumps(read(os.environ['NOVA_VOLUME_RESEARCH_DSN'],os.environ['NOVA_BREADTH_WRITER_DSN'],now=datetime.now(KST)),allow_nan=False))
+          except Exception as exc:
+              print(json.dumps(dict(state='OUTCOME_AUDIT_BLOCKED',error_type=type(exc).__name__,orders_enabled=False)))
+              raise SystemExit(1) from None
+          PY
