@@ -481,6 +481,13 @@ def connected_chart(page, url, sample):
                 q['supplement']=[dict(kind='investor',text='투자자 수급 · 2026-11-10 · 원천 수량')]
         route.fulfill(json=q)
     page.route('**/api/research/kiwoom-strength-chart?**',strength_chart)
+    # Fully mocked browser WebSocket; no actual broker traffic or credentials.
+    sockets=[]
+    page.route('**/api/realtime/kiwoom/chart-status',lambda route:route.fulfill(json={'enabled':True}))
+    def chart_socket(ws):
+        sockets.append(ws)
+        ws.send(json.dumps({'type':'registered','symbol':symbol}))
+    page.route_web_socket('**/api/realtime/kiwoom/chart-stream?**',chart_socket)
     # Isolate existing periodic REST quote from local server's shared limit.
     # No brokerage keys or actual provider traffic in this browser fixture.
     page.route('**/api/market/quote?**',lambda route:route.fulfill(json={
@@ -556,6 +563,33 @@ def connected_chart(page, url, sample):
     expect(page.locator('#chartKiwoomSummary')).to_contain_text('투자자 수급')
     assert strength_requests[-2:]==['247540.KQ','247540.KQ'] and len(decisions)==1
     page.evaluate("window.NOVAFlow.chartSymbolChanged('005930.KS')")
+    from datetime import datetime,timedelta,timezone
+    from zoneinfo import ZoneInfo
+    # Pin a date after the fixture's latest completed candle, independent of CI date.
+    kst=ZoneInfo('Asia/Seoul')
+    fixture_day=max(datetime.now(kst).date(),datetime.fromisoformat(str(base_chart['dates'][-1])[:10]).date())+timedelta(days=1)
+    fixed=datetime.combine(fixture_day,datetime.min.time(),tzinfo=kst).replace(hour=11,second=3)
+    page.clock.set_fixed_time(fixed)
+    old_price=page.locator('#terminalPrice').inner_text()
+    page.locator('#kiwoomChartToggle').click()
+    expect(page.locator('#kiwoomChartState')).to_contain_text('구독 승인')
+    assert len(sockets)==1
+    event=dict(type='daily_partial',symbol='000660.KS',day=fixture_day.isoformat(),
+        trade_time=(fixed-timedelta(seconds=1)).isoformat(),observed_at=fixed.isoformat(),
+        bar=dict(open=1234000,high=1235000,low=1233000,close=1234567,volume=10000),
+        source='KIWOOM_0B_KRX',partial=True,display_only=True,orders_enabled=False,signal_authorized=False)
+    sockets[0].send(json.dumps(event))
+    expect(page.locator('#terminalPrice')).to_have_text(old_price)
+    event['symbol']=symbol
+    sockets[0].send(json.dumps(event))
+    expect(page.locator('#terminalPrice')).to_have_text('1,234,567원')
+    expect(page.locator('#terminalSource')).to_have_text('키움 KRX · 미완성 봉')
+    expect(page.locator('#kiwoomChartState')).to_contain_text('분석 미반영')
+    assert len(decisions)==1 and prior_prices==period_requests
+    page.locator('#kiwoomChartToggle').click()
+    expect(page.locator('#terminalPrice')).to_have_text(old_price)
+    expect(page.locator('#kiwoomChartState')).to_contain_text('KIS REST 유지')
+    page.clock.set_fixed_time(datetime.now(timezone.utc))
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     page.locator('#ppsChartOverlay').uncheck(force=True)
     expect(page.locator('#ppsChartStatus')).to_have_text('PPS 표시 꺼짐')
