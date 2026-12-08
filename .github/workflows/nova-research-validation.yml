@@ -134,3 +134,5 @@ jobs:
         run: python integration_checks/archive_stage_bridge_postgres.py
       - name: Verify Kiwoom native evidence transactions
         run: python integration_checks/kiwoom_native_evidence_postgres.py
+      - name: Verify breadth forward snapshot transactions
+        run: python integration_checks/breadth_snapshot_postgres.py
