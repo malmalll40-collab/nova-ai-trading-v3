@@ -1,0 +1,142 @@
+"""Explicit bounded read-only Kiwoom pilot for remaining four features.
+Two fixed date/phase pairs only. Separate immutable claims and summaries,
+no mutation of prior strength evidence, no automatic retry or orders.
+"""
+import hashlib,json,time as clock
+from datetime import date,datetime,time
+from krx_publication import local,KST
+from krx_calendar_verified import get_krx_calendar
+from nova_kiwoom_program_pilot import issue_token,post,PROGRAM_PATH,INVESTOR_PATH
+from nova_kiwoom_evidence_bundle import capture,verify,decode
+from nova_kiwoom_microstructure_research import profile_snapshot,depth_snapshot,trade_event,summarize_events
+from nova_kiwoom_sector_risk_research import META
+SYMBOL='005930.KS'
+PROFILE={'mrkt_tp':'001','prps_cnctr_rt':'0','cur_prc_entry':'1','prpscnt':'10','cycle_tp':'50','stex_tp':'1'}
+PHASES={'daily':date(2026,12,8),'intraday':date(2026,12,9)}
+CLAIMS='public.nova_kiwoom_remaining_claim_v1'
+REPORTS='public.nova_kiwoom_remaining_report_v1'
+WS='wss://api.kiwoom.com:10000/api/websocket'
+MAX_BODY=200000
+
+def eligible(phase,now):
+    now=local(now)
+    if PHASES.get(phase)!=now.date():return False
+    if phase=='daily':return time(16)<=now.time()<time(23,30)
+    if not time(10,40)<=now.time()<time(11,30):return False
+    cal=get_krx_calendar(now.date());d=now.date().isoformat()
+    return cal.is_session(d) and cal.session_open(d).to_pydatetime()<=now<cal.session_close(d).to_pydatetime()
+
+def guard(c):
+    c.execute("SET LOCAL statement_timeout='5s'");c.execute("SET LOCAL lock_timeout='3s'")
+    if c.execute('SELECT current_database()').fetchone()!=('neondb',):raise ValueError('DB_SCOPE')
+
+def claim(dsn,phase,now):
+    import psycopg
+    if not eligible(phase,now):raise ValueError('PHASE')
+    with psycopg.connect(dsn,connect_timeout=5) as c:
+        guard(c)
+        if c.execute('SELECT pg_database_size(current_database())').fetchone()[0]+16*1024*1024>350*1024*1024:raise ValueError('STORAGE_GUARD')
+        c.execute(f"CREATE TABLE IF NOT EXISTS {CLAIMS}(day date NOT NULL,phase text NOT NULL CHECK(phase IN ('daily','intraday')),claimed_at timestamptz NOT NULL DEFAULT clock_timestamp(),PRIMARY KEY(day,phase))")
+        return c.execute(f'INSERT INTO {CLAIMS}(day,phase) VALUES(%s,%s) ON CONFLICT DO NOTHING RETURNING day',(now.date(),phase)).fetchone() is not None
+
+def save(dsn,phase,now,reports,credentials):
+    import psycopg
+    body=json.dumps(reports,sort_keys=True,separators=(',',':'),allow_nan=False).encode()
+    if len(body)>MAX_BODY or any(v.encode() in body for v in credentials):raise ValueError('BODY_GUARD')
+    h=hashlib.sha256(body).hexdigest()
+    with psycopg.connect(dsn,connect_timeout=5) as c:
+        guard(c)
+        claimed=c.execute(f'SELECT claimed_at,clock_timestamp() FROM {CLAIMS} WHERE day=%s AND phase=%s',(now.date(),phase)).fetchone()
+        if not claimed or not claimed[0]<=now<=claimed[1] or (claimed[1]-now).total_seconds()>180:raise ValueError('CLAIM_CLOCK')
+        c.execute(f'CREATE TABLE IF NOT EXISTS {REPORTS}(day date NOT NULL,phase text NOT NULL,observed_at timestamptz NOT NULL,digest text NOT NULL,body bytea NOT NULL CHECK(octet_length(body)<=200000),stored_at timestamptz NOT NULL DEFAULT clock_timestamp(),PRIMARY KEY(day,phase))')
+        if c.execute(f'INSERT INTO {REPORTS}(day,phase,observed_at,digest,body) VALUES(%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING day',(now.date(),phase,now,h,body)).fetchone() is None:raise ValueError('DUPLICATE')
+    with psycopg.connect(dsn,connect_timeout=5) as c:
+        guard(c);q=c.execute(f'SELECT digest,body,stored_at FROM {REPORTS} WHERE day=%s AND phase=%s',(now.date(),phase)).fetchone()
+        if not q or q[0]!=h or bytes(q[1])!=body or q[2]<now:raise ValueError('READBACK')
+    return h
+
+def request(session,token,kind):
+    if kind=='profile':path,api,body=INVESTOR_PATH,'ka10025',PROFILE.copy()
+    elif kind=='depth':path,api,body=PROGRAM_PATH,'ka10004',{'stk_cd':'005930'}
+    else:raise ValueError('KIND')
+    raw,_=post(session,path,body,{'authorization':'Bearer '+token,'api-id':api,'cont-yn':'N','next-key':''})
+    if token.encode() in raw:raise ValueError('CREDENTIAL_ECHO')
+    obj=decode(raw);now=datetime.now(KST)
+    if kind=='profile':
+        # Empty result is a valid screen outcome, not a full stock profile.
+        if obj.get('prps_cnctr')==[]:
+            q=dict(META,state='SCREEN_EMPTY',api_id=api,symbol=SYMBOL,rows=[],coverage_verified=False,complete_histogram=False)
+        else:q=profile_snapshot(obj,symbol=SYMBOL,observed_at=now,cycle_days=50,requested_market='KOSPI')
+    else:q=depth_snapshot(obj,symbol=SYMBOL,observed_at=now,session_day=now.date())
+    return dict(q,observed_at=now.isoformat(),response_sha256=hashlib.sha256(raw).hexdigest(),response_bytes=len(raw))
+
+def websocket_sample(token):
+    from websockets.sync.client import connect
+    end=clock.monotonic()+20;events=[];invalid=0;frames=0
+    with connect(WS,open_timeout=5,close_timeout=2,max_size=65536,max_queue=8) as ws:
+        def send(x):ws.send(json.dumps(x,separators=(',',':')))
+        def recv():
+            nonlocal frames
+            while frames<100:
+                remaining=end-clock.monotonic()
+                if remaining<=0:raise TimeoutError()
+                raw=ws.recv(timeout=remaining);frames+=1
+                q=decode(raw.encode() if isinstance(raw,str) else raw)
+                if q.get('trnm')=='PING':send(q);continue
+                return q
+            raise TimeoutError()
+        send({'trnm':'LOGIN','token':token});q=recv()
+        if q.get('trnm')!='LOGIN' or q.get('return_code')!=0:raise ValueError('LOGIN')
+        send({'trnm':'REG','grp_no':'1','refresh':'0','data':[{'item':['005930'],'type':['0B']}]})
+        q=recv()
+        if q.get('trnm')!='REG' or q.get('return_code')!=0:raise ValueError('REG')
+        try:
+            while len(events)<20 and clock.monotonic()<end:
+                q=recv()
+                if q.get('trnm')!='REAL' or not isinstance(q.get('data'),list):continue
+                for event in q['data']:
+                    try:
+                        now=datetime.now(KST);v=trade_event(event,symbol=SYMBOL,observed_at=now,session_day=now.date())
+                        if events:summarize_events([events[-1],v])
+                        events.append(v)
+                        if len(events)>=20:break
+                    except (ValueError,TypeError,KeyError):invalid+=1
+        except TimeoutError:pass
+        finally:
+            try:send({'trnm':'REMOVE','grp_no':'1','refresh':'1','data':[{'item':['005930'],'type':['0B']}]})
+            except Exception:pass
+    if len(events)<2:return dict(META,state='CONNECTED_INSUFFICIENT_VALID_EVENTS',events=len(events),invalid_events=invalid,stream_connected=True)
+    return dict(summarize_events(events),stream_connected=True,invalid_events=invalid,first_observed_at=events[0]['observed_at'],last_observed_at=events[-1]['observed_at'])
+
+def run(session,observed,env,now,claim_once=claim,save_once=save):
+    now=local(now);phase=env.get('NOVA_KIWOOM_REMAINING_PHASE')
+    q=dict(META,state='DISABLED',token_calls=0,rest_calls=0,websocket_connections=0,stored=False)
+    if env.get('NOVA_KIWOOM_REMAINING_DATE')!=now.date().isoformat() or not eligible(phase,now):return q
+    if observed.get('status')!='OBSERVED' or observed.get('ipv4')!=env.get('NOVA_KIWOOM_REGISTERED_IP') or not observed.get('in_reported_ranges'):return dict(q,state='REGISTERED_IP_MISMATCH')
+    key=env.get('KIWOOM_APP_KEY','').strip();secret=env.get('KIWOOM_APP_SECRET','').strip();dsn=env.get('DATABASE_URL','').strip()
+    if not all((key,secret,dsn)):return dict(q,state='CONFIG_MISSING')
+    try:
+        if not claim_once(dsn,phase,now):return dict(q,state='ALREADY_CLAIMED')
+    except Exception:return dict(q,state='CLAIM_UNAVAILABLE')
+    q['token_calls']=1
+    try:token=issue_token(session,key,secret)
+    except Exception:return dict(q,state='AUTH_FAILED')
+    reports={}
+    def safe(k,fn):
+        try:reports[k]=fn()
+        except Exception:reports[k]=dict(META,state='QUERY_OR_VALIDATION_FAILED')
+    if phase=='daily':
+        def investor():
+            bundle=capture(session,token,kind='investor',symbol=SYMBOL,clock=lambda:datetime.now(KST))
+            return dict(verify(bundle,cutoff=datetime.now(KST)),response_sha256=bundle['response_sha256'],response_bytes=bundle['response_bytes'])
+        q['rest_calls']=1;safe('investor',investor)
+        clock.sleep(3)
+        q['rest_calls']=2;safe('profile',lambda:request(session,token,'profile'))
+    else:
+        q['rest_calls']=1;safe('depth',lambda:request(session,token,'depth'))
+        q['websocket_connections']=1;safe('trades',lambda:websocket_sample(token))
+    q['results']={k:v['state'] for k,v in reports.items()}
+    try:
+        h=save_once(dsn,phase,datetime.now(KST),reports,(key,secret,token))
+        return dict(q,state='RESEARCH_REPORT_READBACK',stored=True,digest=h)
+    except Exception:return dict(q,state='STORE_UNCONFIRMED')
