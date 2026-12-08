@@ -57,3 +57,24 @@ def test_unavailable_context_excluded_from_both_research_filters():
     assert stats['baseline']['entries']==1
     assert stats['exclude_weak']['entries']==stats['mixed_only']['entries']==0
     assert all(q['clean_opportunities']==1 for q in stats.values())
+
+
+def test_temporal_blocks_partition_mature_global_dates():
+    _,days=data(650)
+    lookup,bounds=m.periods(days)
+    assert list(lookup)==days[455:-5]
+    assert len(bounds)==3
+    assert [sum(x==i for x in lookup.values()) for i in range(3)]==[63,63,64]
+    assert bounds[0]['first_day']==days[455] and bounds[-1]['last_day']==days[-6]
+
+def test_period_attribution_preserves_open_position_across_boundary():
+    stats={k:m.empty() for k in m.POLICIES}
+    blocks=[{k:m.empty() for k in m.POLICIES} for _ in range(2)]
+    last={k:-1 for k in m.POLICIES}
+    m.policy_step(stats,last,0,'MIXED_BREADTH',True,4.,-1.,period=blocks[0])
+    m.policy_step(stats,last,1,'MIXED_BREADTH',True,4.,-1.,period=blocks[1])
+    m.policy_step(stats,last,6,'MIXED_BREADTH',True,-1.,-2.,period=blocks[1])
+    for k in m.POLICIES:
+        assert blocks[0][k]['entries']==1 and blocks[1][k]['entries']==1
+        assert blocks[1][k]['buys']==2
+        assert all(abs(stats[k][x]-sum(b[k][x] for b in blocks))<1e-9 for x in m.empty())
