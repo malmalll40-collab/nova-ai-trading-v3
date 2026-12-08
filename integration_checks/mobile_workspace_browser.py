@@ -185,6 +185,14 @@ def independent_searches(page):
     expect(page.locator('#ppsChartStatus')).to_contain_text('PPS 날짜 신호 1건')
     expect(page.locator('#ppsChartStatus')).to_contain_text('일부 날짜 미확인')
     expect(page.locator('#candleDetails')).to_contain_text('120일 위치 55.00%')
+    # Explicit non-Samsung cached chart UI contract: no automatic collection.
+    page.evaluate("window.NOVAFlow.chartSymbolChanged('247540.KQ')")
+    expect(page.locator('#chartLoadStrength')).to_be_enabled()
+    strength_state['value']='ready'
+    page.evaluate("window.NOVAFlow.loadStrength('247540.KQ')")
+    expect(page.locator('#chartStrengthStatus')).to_contain_text('저장 증거 미확인')
+    assert strength_requests[-1]=='247540.KQ' and len(decisions)==1
+    page.evaluate("window.NOVAFlow.chartSymbolChanged('005930.KS')")
     page.locator('#ppsChartOverlay').uncheck(force=True)
     expect(page.locator('#ppsChartStatus')).to_have_text('PPS 표시 꺼짐')
     page.locator('#ppsChartOverlay').check(force=True)

@@ -747,13 +747,26 @@ def market_session(request: Request):
 def kiwoom_strength_chart(request: Request, symbol: str = '005930'):
     _authorize(request)
     _limit(request)
-    from nova_kiwoom_strength_chart import read,empty
-    if symbol not in ('005930','005930.KS'):
+    from nova_kiwoom_symbol_research import symbol_ok
+    from nova_kiwoom_symbol_chart import read_chart
+    # Preserve the original bare Samsung compatibility; other codes require
+    # their explicit market suffix, never infer a market from a six-digit code.
+    if symbol=='005930':symbol='005930.KS'
+    if not symbol_ok(symbol):
         raise HTTPException(422,'STRENGTH_PILOT_SYMBOL')
     try:
-        result=read(os.getenv('DATABASE_URL','').strip(),symbol='005930.KS',now=datetime.now(KST))
+        result=read_chart(os.getenv('DATABASE_URL','').strip(),symbol=symbol,now=datetime.now(KST))
     except Exception:
         raise HTTPException(503,'STRENGTH_EVIDENCE_UNAVAILABLE') from None
+    return JSONResponse(result,headers={'Cache-Control':'no-store'})
+
+@app.get('/api/research/kiwoom-symbol')
+def kiwoom_symbol_research(request: Request, symbol: str):
+    _authorize(request);_limit(request)
+    from nova_kiwoom_symbol_research import symbol_ok,read
+    if not symbol_ok(symbol):raise HTTPException(422,'KIWOOM_SYMBOL')
+    try:result=read(os.getenv('DATABASE_URL','').strip(),symbol,datetime.now(KST))
+    except Exception:raise HTTPException(503,'KIWOOM_EVIDENCE_UNAVAILABLE') from None
     return JSONResponse(result,headers={'Cache-Control':'no-store'})
 
 @app.get('/api/market/flows')
