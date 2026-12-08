@@ -19,13 +19,14 @@ VERSION='NOVA-KIWOOM-FORWARD-OUTCOMES-V1'
 HORIZON=5
 COST=Decimal('0.0015')
 MIN_INDEPENDENT=30
+MIN_GROUP=10
 
 def base():
     return dict(version=VERSION,symbol=SYMBOL,research_only=True,signal_authorized=False,
                 orders_enabled=False,provider_calls=0,db_write=False,scope_verified=False,
                 unit_verified=False,independent_holdout=False,performance_established=False,
                 horizon_sessions=HORIZON,round_trip_cost_bps=30,
-                min_independent_outcomes=MIN_INDEPENDENT,pilot_cap=MAX_ROWS,
+                min_independent_outcomes=MIN_INDEPENDENT,min_group_outcomes=MIN_GROUP,pilot_cap=MAX_ROWS,
                 rule='positive strength change and latest above trailing mean')
 
 def decision(projection):
@@ -63,6 +64,32 @@ def outcome(rows,days):
     return dict(net_pct=str(net.quantize(Decimal('.0001'))),mae_pct=str(mae.quantize(Decimal('.0001'))),
                 clean=net>=3 and mae>-5,positive=net>0)
 
+def compare(items):
+    """Descriptive, non-overlapping cohort counts. Not a calibrated probability.
+    Withhold rate/return summaries below the predeclared per-group sample floor.
+    """
+    matured=[r for r in items if r['state']=='OUTCOME_MATURED']
+    def group(rows):
+        n=len(rows)
+        out=dict(n=n,positive=sum(r['positive'] for r in rows),clean=sum(r['clean'] for r in rows),
+                 adverse=sum(Decimal(r['mae_pct'])<=-5 for r in rows),
+                 positive_rate_pct=None,clean_rate_pct=None,mean_net_pct=None,
+                 sufficient_for_descriptive_rates=n>=MIN_GROUP)
+        if n>=MIN_GROUP:
+            out.update(positive_rate_pct=str((Decimal(out['positive'])*100/n).quantize(Decimal('.01'))),
+                       clean_rate_pct=str((Decimal(out['clean'])*100/n).quantize(Decimal('.01'))),
+                       mean_net_pct=str((sum(Decimal(r['net_pct']) for r in rows)/n).quantize(Decimal('.0001'))))
+        return out
+    a=group([r for r in matured if r['candidate']])
+    b=group([r for r in matured if not r['candidate']])
+    all_group=group(matured)
+    counts={state:sum(r['state']==state for r in items) for state in
+            ('OUTCOME_MATURED','OUTCOME_NOT_YET_PUBLISHED','OUTCOME_UNAVAILABLE','OVERLAP_EXCLUDED')}
+    return dict(all_eligible=all_group,candidate=a,noncandidate=b,counts=counts,
+                comparison_sample_sufficient=len(matured)>=MIN_INDEPENDENT and min(a['n'],b['n'])>=MIN_GROUP,
+                uplift_verified=False,independent_holdout=False,performance_established=False,
+                pilot_cap_prevents_statistical_validation=MAX_ROWS<MIN_INDEPENDENT)
+
 def audit(projections,*,now,published,load,planner=plan):
     result=base();items=[];last_end=None
     if len(projections)>MAX_ROWS:raise ValueError('PILOT_CAP')
@@ -86,7 +113,7 @@ def audit(projections,*,now,published,load,planner=plan):
     mature=[r for r in items if r['state']=='OUTCOME_MATURED']
     candidate=[r for r in mature if r['candidate']]
     result.update(state='PILOT_DESCRIPTIVE_ONLY' if items else 'NO_EVIDENCE',observations=len(items),
-                  matured=len(mature),candidate_matured=len(candidate),rows=items,
+                  matured=len(mature),candidate_matured=len(candidate),rows=items,comparison=compare(items),
                   independent_sample_sufficient=len(mature)>=MIN_INDEPENDENT,
                   performance_established=False)
     return result
@@ -99,7 +126,7 @@ def read(dsn,now):
         c.execute("SET LOCAL statement_timeout='5s'")
         if c.execute('SELECT current_database()').fetchone()!=('neondb',):raise ValueError('DB_SCOPE')
         if c.execute('SELECT to_regclass(%s)',(TABLE,)).fetchone()==(None,):
-            return dict(base(),state='NO_EVIDENCE',observations=0,matured=0,candidate_matured=0,rows=[])
+            return dict(base(),state='NO_EVIDENCE',observations=0,matured=0,candidate_matured=0,rows=[],comparison=compare([]),independent_sample_sufficient=False)
         records=c.execute(f"""SELECT e.day,e.kind,e.observed_at,e.digest,
                CASE WHEN octet_length(e.body)<=%s THEN e.body ELSE NULL END,e.stored_at,a.claimed_at
                FROM {TABLE} e LEFT JOIN public.nova_kiwoom_auth_probe_v1 a ON a.day=e.day

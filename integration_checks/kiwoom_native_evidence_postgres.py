@@ -11,6 +11,8 @@ import nova_kiwoom_auth_probe as probe
 import nova_kiwoom_evidence_bundle as evidence
 import nova_kiwoom_native_evidence_store as store
 import nova_kiwoom_strength_chart as chart
+import nova_kiwoom_forward_outcomes as forward
+from types import SimpleNamespace
 
 ADMIN='postgresql://nova_ci:local_ci_only@127.0.0.1:5432/nova_ci'
 DB='postgresql://nova_ci:local_ci_only@127.0.0.1:5432/neondb'
@@ -43,6 +45,7 @@ def main():
         with psycopg.connect(DB) as c:
             assert c.execute('SELECT to_regclass(%s)',(store.TABLE,)).fetchone()==(None,)
         assert chart.read(DB,symbol=chart.SYMBOL,now=datetime.now(KST))['state']=='NO_EVIDENCE'
+        assert forward.read(DB,datetime.now(KST))['state']=='NO_EVIDENCE'
         assert probe.claim(DB,today)
         assert not probe.claim(DB,today)
         b=bundle()
@@ -58,6 +61,14 @@ def main():
         projection=chart.read(DB,symbol=chart.SYMBOL,now=datetime.now(KST))
         assert projection['state']=='STORED_RESEARCH_ONLY' and projection['latest_native_strength']=='104'
         assert projection['provider_calls']==0 and 'response_b64' not in projection
+        sessions=sorted(d for n in range(-10,21) if (d:=today+timedelta(days=n)).weekday()<5)
+        cal=SimpleNamespace(session_open=lambda s:SimpleNamespace(to_pydatetime=lambda:datetime.fromisoformat(s).replace(hour=9,tzinfo=KST)))
+        with patch.object(forward,'get_krx_calendar',return_value=cal),patch.object(forward,'get_krx_session_dates',return_value=sessions),patch.object(forward,'publication_scope',return_value=(sessions,[],[])):
+            audit=forward.read(DB,datetime.now(KST))
+        assert audit['observations']==1 and audit['matured']==0
+        assert audit['comparison']['counts']['OUTCOME_NOT_YET_PUBLISHED']==1
+        assert audit['rows'][0]['state']=='OUTCOME_NOT_YET_PUBLISHED'
+        assert not audit['performance_established'] and not audit['signal_authorized']
         rejects(lambda:save(b),'IMMUTABLE_DAY_EXISTS')
         with patch.object(store,'MAX_ROWS',1):
             rejects(lambda:save(b),'PILOT_CAP')
