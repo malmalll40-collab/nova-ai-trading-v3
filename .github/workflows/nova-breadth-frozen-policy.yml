@@ -1,0 +1,24 @@
+name: NOVA frozen breadth research identity
+on:
+  pull_request:
+    paths: ['nova_breadth_frozen_policy.py','tests/test_breadth_frozen_policy.py','.github/workflows/nova-breadth-frozen-policy.yml']
+  push:
+    branches: [main]
+    paths: ['nova_breadth_frozen_policy.py','tests/test_breadth_frozen_policy.py','.github/workflows/nova-breadth-frozen-policy.yml']
+permissions:
+  contents: read
+jobs:
+  identity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.16'
+      - name: Install frozen research runtime only
+        run: python -m pip install numpy==2.5.5 pandas==2.3.3 exchange-calendars==4.13.4 korean-lunar-calendar==0.4.0 python-dateutil==4.0.0 pytz==2026.6 tzdata==2026.6 pyluach==2.3.0 toolz==1.2.0 pytest
+      - run: python -m nova_breadth_frozen_policy
+      - run: python -m pytest --noconftest -q tests/test_breadth_frozen_policy.py
