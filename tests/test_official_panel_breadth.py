@@ -36,3 +36,24 @@ def test_attribution_reconciles_baseline_with_insufficient_peers():
     assert k['UNAVAILABLE']['eligible']==s['markets']['KOSPI']['cohorts']['full_history_ready']['eligible']
     assert all(k[x]['eligible']==0 for x in m.BUCKETS if x!='UNAVAILABLE')
     assert q['same_baseline_entries_reconciled'] and not q['marketwide'] and not q['signal_authorized']
+
+
+def test_filter_reentry_uses_independent_nonoverlap_paths():
+    stats={k:m.empty() for k in m.POLICIES}
+    last={k:-1 for k in m.POLICIES}
+    m.policy_step(stats,last,0,'LOW_BREADTH',True,-4.,-6.)
+    m.policy_step(stats,last,1,'MIXED_BREADTH',True,4.,-1.)
+    m.policy_step(stats,last,6,'HIGH_BREADTH',True,-2.,-3.)
+    m.policy_step(stats,last,7,'MIXED_BREADTH',True,5.,-1.)
+    assert stats['baseline']['entries']==2 and stats['baseline']['wins']==0
+    assert stats['mixed_only']['entries']==2 and stats['mixed_only']['wins']==2
+    assert stats['exclude_weak']['entries']==2 and stats['exclude_weak']['wins']==2
+    assert all(q['eligible']==4 and q['clean_opportunities']==2 for q in stats.values())
+    assert stats['mixed_only']['clean_captured']==2
+
+def test_unavailable_context_excluded_from_both_research_filters():
+    stats={k:m.empty() for k in m.POLICIES}
+    m.policy_step(stats,{k:-1 for k in m.POLICIES},0,'UNAVAILABLE',True,4.,-1.)
+    assert stats['baseline']['entries']==1
+    assert stats['exclude_weak']['entries']==stats['mixed_only']['entries']==0
+    assert all(q['clean_opportunities']==1 for q in stats.values())
