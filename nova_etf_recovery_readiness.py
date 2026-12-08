@@ -5,7 +5,7 @@ integrity certificate. Expired slots cannot be recovered by changing clocks.
 """
 from datetime import date,datetime,time
 from krx_publication import local
-from forward_shadow.etf_catchup import CATCHUP_SESSIONS,MAX_PER_SESSION
+from forward_shadow.etf_catchup import CATCHUP_SESSIONS,MAX_PER_SESSION,RECOVERY_SESSION,REVIEW_SESSIONS
 from nova_aae_max_stock_append import DAYS
 from forward_shadow.etf_daily import CONTINUOUS_START
 
@@ -28,7 +28,7 @@ def assess(now,stored,attempts,verified_sessions):
             continuous_content_verification_required=True)
     if not prefix or attempts.get('20261207')!='STORED':
         return dict(base,state='ORIGINAL_PILOT_UNCONFIRMED',missing_prefix_days=missing)
-    if any(v=='CLAIMED' for v in attempts.values()) or any(attempts.get(d)=='FAILED' for d in CATCHUP_SESSIONS):
+    if any(v=='CLAIMED' for v in attempts.values()) or any(attempts.get(d)=='FAILED' for d in REVIEW_SESSIONS):
         return dict(base,state='CLAIM_OR_FAILURE_REVIEW_REQUIRED',missing_prefix_days=missing)
     slots=[]
     for d in CATCHUP_SESSIONS:
@@ -41,6 +41,7 @@ def assess(now,stored,attempts,verified_sessions):
         missing_prefix_days=missing,remaining_fixed_session_days=slots,max_remaining_requests=cap,
         max_requests_per_session=MAX_PER_SESSION,capacity_shortfall=short,
         minimum_additional_sessions=(short+MAX_PER_SESSION-1)//MAX_PER_SESSION,
+        optional_recovery_session=RECOVERY_SESSION,optional_recovery_requires_explicit_enable=True,
         continuous_prefix_gate_blocks_now=True)
 
 def read(dsn,now):

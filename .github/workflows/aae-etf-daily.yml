@@ -75,8 +75,8 @@ jobs:
           token="$(curl --fail --silent --show-error --max-time 20 -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" --get --data-urlencode "audience=$endpoint" "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -er '.value')"
           echo "::add-mask::$token"
           curl --silent --show-error --fail-with-body --max-time 180 -X POST -H "Authorization: Bearer $token" "$endpoint" -o /tmp/nova-etf-pilot.json
-          jq '{state,latest_day,stored_sessions,stored_rows,missing_days,error,reason,added_days,provider_calls_attempted,orders_enabled}' /tmp/nova-etf-pilot.json
-          if [[ "$(date -u +%Y%m%d)" =~ ^2026120[89]$ ]]; then
+          jq '{state,latest_day,stored_sessions,stored_rows,missing_days,error,reason,added_days,provider_calls_attempted,orders_enabled,recovery_slot}' /tmp/nova-etf-pilot.json
+          if [[ "$(date -u +%Y%m%d)" =~ ^2026120[89]$ ]] || { [[ "$(TZ=Asia/Seoul date +%Y%m%d)" = 20261210 ]] && jq -e '.recovery_slot == true' /tmp/nova-etf-pilot.json >/dev/null; }; then
             jq -e '.orders_enabled == false and .activation_authorized == false and .provider_calls_attempted <= 3 and (.state == "PARTIAL_OR_COMPLETE" or .state == "FIXED_SCOPE_COMPLETE" or (.state == "BLOCKED_RESEARCH_ONLY" and .provider_calls_attempted == 0 and (.reason == "CATCHUP_DISABLED" or .reason == "OUTSIDE_WINDOW" or .reason == "HELD_OR_ALREADY_ATTEMPTED" or .reason == "ADMISSION_DEFERRED" or .reason == "STOCK_COLLECTION_BUSY" or .reason == "BUSY")))' /tmp/nova-etf-pilot.json >/dev/null
             exit 0
           fi

@@ -11,12 +11,15 @@ from nova_aae_max_stock_append import DAYS
 MAX_PER_SESSION=3
 PILOT_SESSION='20261207'
 CATCHUP_SESSIONS=('20261208','20261209')
+RECOVERY_SESSION='20261210'
+REVIEW_SESSIONS=(*CATCHUP_SESSIONS,RECOVERY_SESSION)
 ITEMS=e.NS+'.catchup_item'
 
-def window(now):
+def window(now,*,recovery=False):
     if not isinstance(now,datetime) or now.utcoffset() is None:return False
     t=now.astimezone(e.stock.KST)
-    if t.strftime('%Y%m%d') not in CATCHUP_SESSIONS or not 20<=t.hour<22:return False
+    allowed=(RECOVERY_SESSION,) if recovery else CATCHUP_SESSIONS
+    if t.strftime('%Y%m%d') not in allowed or not 20<=t.hour<22:return False
     sessions,eligible,_=e.stock.publication_scope(t)
     return t.date() in sessions and set(DAYS)<=set(eligible)
 
@@ -51,7 +54,7 @@ class Store:
             cur.execute(f"SELECT state,target_day,error FROM {e.NS}.attempt WHERE session_day=%s",(PILOT_SESSION,))
             pilot=cur.fetchone()
             if pilot!=('STORED',DAYS[0],None):return None,'PILOT_NOT_CONFIRMED'
-            cur.execute(f"SELECT 1 FROM {e.NS}.attempt WHERE session_day=%s OR state='CLAIMED' OR error IN ('AUTH_DENIED','RATE_LIMITED') OR (session_day=ANY(%s) AND state='FAILED') LIMIT 1",(day,list(CATCHUP_SESSIONS)))
+            cur.execute(f"SELECT 1 FROM {e.NS}.attempt WHERE session_day=%s OR state='CLAIMED' OR error IN ('AUTH_DENIED','RATE_LIMITED') OR (session_day=ANY(%s) AND state='FAILED') LIMIT 1",(day,list(REVIEW_SESSIONS)))
             if cur.fetchone():return None,'HELD_OR_ALREADY_ATTEMPTED'
             cur.execute("SELECT 1 FROM nova_krx_daily_v1.run WHERE status='RUNNING' LIMIT 1")
             if cur.fetchone():return None,'STOCK_COLLECTION_BUSY'
@@ -107,12 +110,12 @@ class Store:
             cur.execute(f"UPDATE {e.NS}.attempt SET state=%s,error=%s WHERE session_day=%s AND state='CLAIMED'",('FAILED' if error else 'STORED',error,session_day))
             e.require(cur.rowcount==1,'CATCHUP_CLAIM_LOST')
 
-def run(dsn,key,identity,admit,*,clock=None,request=e.fetch,pause=time.sleep,backend=None):
+def run(dsn,key,identity,admit,*,clock=None,request=e.fetch,pause=time.sleep,backend=None,recovery=False):
     """Explicit invocation only, requires trusted caller admission; no retry."""
     clock=clock or (lambda:datetime.now(e.stock.KST))
     report=dict(state='BLOCKED_RESEARCH_ONLY',provider_calls_attempted=0,added_days=[],activation_authorized=False,orders_enabled=False)
     now=clock()
-    if not window(now):return dict(report,reason='OUTSIDE_WINDOW')
+    if not window(now,recovery=recovery):return dict(report,reason='OUTSIDE_WINDOW')
     if not dsn or not key or not isinstance(identity,str) or not identity:return dict(report,reason='CONFIGURATION')
     if not admit():return dict(report,reason='ADMISSION_DEFERRED')
     backend=backend or Store(dsn)
@@ -132,7 +135,7 @@ def run(dsn,key,identity,admit,*,clock=None,request=e.fetch,pause=time.sleep,bac
                 for i,target in enumerate(p['targets']):
                     failed=target
                     if i:pause(5)
-                    if not window(clock()) or not admit() or not backend.clear(session_day):
+                    if not window(clock(),recovery=recovery) or not admit() or not backend.clear(session_day):
                         raise ValueError('CATCHUP_ADMISSION_STOP')
                     report['provider_calls_attempted']+=1
                     payload=request(s,key,target)

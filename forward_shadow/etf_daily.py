@@ -95,7 +95,7 @@ def continuous_admission(cur,days,saved):
     from forward_shadow import etf_catchup as b
     if list(saved)!=days[:len(saved)] or not set(b.DAYS)<=set(saved):
         return 'CONTINUOUS_PREFIX_INCOMPLETE'
-    cur.execute(f"SELECT 1 FROM {NS}.attempt WHERE session_day=ANY(%s) AND state='FAILED' LIMIT 1",(list(b.CATCHUP_SESSIONS),))
+    cur.execute(f"SELECT 1 FROM {NS}.attempt WHERE session_day=ANY(%s) AND state='FAILED' LIMIT 1",(list(b.REVIEW_SESSIONS),))
     if cur.fetchone():return 'CONTINUOUS_CATCHUP_FAILED'
     cur.execute(f'SELECT state,target_day,error FROM {NS}.attempt WHERE session_day=%s',(b.PILOT_SESSION,))
     pilot=cur.fetchone()
@@ -170,7 +170,14 @@ def run(dsn,key,identity,now,admit,request=fetch,*,continuous=False):
 def catchup_dispatch(now,identity,env):
     """Explicit fixed-date routing; never fall back to ordinary pilot on catch-up days."""
     from forward_shadow import etf_catchup
-    if now.astimezone(stock.KST).strftime('%Y%m%d') not in etf_catchup.CATCHUP_SESSIONS:return None
+    t=now.astimezone(stock.KST)
+    day=t.strftime('%Y%m%d')
+    if day==etf_catchup.RECOVERY_SESSION and 20<=t.hour<22 and env.get('NOVA_ETF_PREFIX_RECOVERY_ENABLED')=='1':
+        if env.get('NOVA_ETF_FIXED_CATCHUP_ENABLED')!='1':
+            return dict(state='BLOCKED_RESEARCH_ONLY',reason='CATCHUP_DISABLED',provider_calls_attempted=0,added_days=[],orders_enabled=False,activation_authorized=False,recovery_slot=True)
+        result=etf_catchup.run(env.get('DATABASE_URL','').strip(),env.get('KRX_API_KEY','').strip(),identity,stock.archive_admitted,recovery=True)
+        return dict(result,recovery_slot=True)
+    if day not in etf_catchup.CATCHUP_SESSIONS:return None
     if env.get('NOVA_ETF_FIXED_CATCHUP_ENABLED')!='1':
         return dict(state='BLOCKED_RESEARCH_ONLY',reason='CATCHUP_DISABLED',provider_calls_attempted=0,added_days=[],orders_enabled=False,activation_authorized=False)
     return etf_catchup.run(env.get('DATABASE_URL','').strip(),env.get('KRX_API_KEY','').strip(),identity,stock.archive_admitted)
