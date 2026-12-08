@@ -84,6 +84,19 @@ def chart_observation(events,invalid):
     if len(events)>=2:report['state']='CHART_SNAPSHOT_SEQUENCE_OBSERVED'
     return report
 
+def minute_observation(events,session):
+    """Reuse only accepted individual trade events; a short observation
+    cannot establish an entire 5/15-minute candle or provider completeness."""
+    from nova_kiwoom_minute_research import aggregate
+    report=dict(META,state='MINUTE_OBSERVATION_INSUFFICIENT',accepted_events=len(events),
+        complete_stream_verified=False,complete_candle_verified=False,additional_provider_calls=0)
+    if not events:return report
+    try:
+        views={str(n):aggregate(events,symbol=SYMBOL,session=session,minutes=n) for n in (5,15)}
+    except (ValueError,TypeError,KeyError):
+        return dict(report,state='MINUTE_OBSERVATION_VALIDATION_FAILED')
+    return dict(report,state='MINUTE_WINDOWS_OBSERVED',windows=views)
+
 def websocket_sample(token):
     from websockets.sync.client import connect
     end=clock.monotonic()+20;events=[];invalid=0;frames=0;chart_events=[];chart_invalid=0
@@ -131,8 +144,12 @@ def websocket_sample(token):
             try:send({'trnm':'REMOVE','grp_no':'1','refresh':'1','data':[{'item':['005930'],'type':['0B']}]})
             except Exception:pass
     chart=chart_observation(chart_events,chart_invalid)
-    if len(events)<2:return dict(META,state='CONNECTED_INSUFFICIENT_VALID_EVENTS',events=len(events),invalid_events=invalid,stream_connected=True,chart_observation=chart)
-    return dict(summarize_events(events),stream_connected=True,invalid_events=invalid,first_observed_at=events[0]['observed_at'],last_observed_at=events[-1]['observed_at'],chart_observation=chart)
+    # Reconstruct the verified session from the last accepted observation,
+    # not from a later wall clock that might already be outside the session.
+    session=krx_session(datetime.fromisoformat(events[-1]['observed_at'])) if events else {}
+    minute=minute_observation(events,session)
+    if len(events)<2:return dict(META,state='CONNECTED_INSUFFICIENT_VALID_EVENTS',events=len(events),invalid_events=invalid,stream_connected=True,chart_observation=chart,minute_observation=minute)
+    return dict(summarize_events(events),stream_connected=True,invalid_events=invalid,first_observed_at=events[0]['observed_at'],last_observed_at=events[-1]['observed_at'],chart_observation=chart,minute_observation=minute)
 
 def run(session,observed,env,now,claim_once=claim,save_once=save):
     now=local(now);phase=env.get('NOVA_KIWOOM_REMAINING_PHASE')

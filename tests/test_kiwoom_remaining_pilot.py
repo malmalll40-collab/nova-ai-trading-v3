@@ -51,3 +51,18 @@ def test_chart_observation_distinguishes_empty_single_and_sequence():
     assert q['state']=='CHART_SNAPSHOT_SEQUENCE_OBSERVED' and q['latest_bar']['volume']==1001
     assert q['median_timestamp_age_seconds']==3 and q['invalid_snapshots']==2
     assert not q['ui_latency_verified'] and not q['complete_stream_verified'] and not q['signal_authorized']
+
+
+def test_minute_observation_reuses_accepted_trades_without_claiming_complete_bars():
+    s=dict(calendar_verified=True,is_open=True,day='2026-12-09',open_kst='09:00',close_kst='15:30')
+    e=dict(state='TRADE_EVENT_RESEARCH_ONLY',symbol=m.SYMBOL,session_day=s['day'],reported_exchange='KRX',
+        reported_phase='INTRADAY',trade_time='11:00:00',observed_at='2026-12-09T11:00:01+09:00',
+        price_native=100,cumulative_volume_native=1000,buy_native=10,sell_native=0,net_native=10)
+    assert m.minute_observation([],s)['state']=='MINUTE_OBSERVATION_INSUFFICIENT'
+    q=m.minute_observation([e],s)
+    assert q['state']=='MINUTE_WINDOWS_OBSERVED' and q['accepted_events']==1
+    assert q['additional_provider_calls']==0 and not q['complete_candle_verified']
+    assert set(q['windows'])=={'5','15'}
+    assert all(v['bars'][0]['partial'] and v['bars'][0]['observed_volume_native']==10 for v in q['windows'].values())
+    assert m.minute_observation([e,e],s)['state']=='MINUTE_OBSERVATION_VALIDATION_FAILED'
+    assert m.minute_observation([e],dict(s,calendar_verified=False))['state']=='MINUTE_OBSERVATION_VALIDATION_FAILED'
