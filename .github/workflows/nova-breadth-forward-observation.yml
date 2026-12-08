@@ -2,6 +2,7 @@ name: NOVA breadth forward observation
 on:
   schedule:
     - cron: '35 23 * * 0-4'
+    - cron: '20 11 * * 1-5'
   workflow_dispatch:
     inputs:
       mode:
@@ -31,14 +32,14 @@ jobs:
         run: python -m pip install -r requirements.txt numpy==2.5.5 pandas==2.3.3 exchange-calendars==4.13.4 korean-lunar-calendar==0.4.0 python-dateutil==4.0.0 pytz==2026.6 tzdata==2026.6 pyluach==2.3.0 toolz==1.2.0
       - run: python -m nova_breadth_frozen_policy
       - name: Pre-open observation
-        if: github.event_name == 'schedule' || inputs.mode == 'observe'
+        if: (github.event_name == 'schedule' && github.event.schedule == '35 23 * * 0-4') || inputs.mode == 'observe'
         env:
           NOVA_BREADTH_FORWARD_ENABLED: '1'
           NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
           NOVA_BREADTH_WRITER_DSN: ${{ secrets.NOVA_BREADTH_WRITER_DSN }}
         run: python -m nova_breadth_forward_runner
       - name: Read-only outcome audit
-        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'audit'
+        if: (github.event_name == 'schedule' && github.event.schedule == '20 11 * * 1-5') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'audit')
         env:
           NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
           NOVA_BREADTH_WRITER_DSN: ${{ secrets.NOVA_BREADTH_WRITER_DSN }}

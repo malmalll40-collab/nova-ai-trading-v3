@@ -1,0 +1,42 @@
+name: NOVA historical forward evidence rehearsal
+on:
+  pull_request:
+    paths: ['nova_breadth_historical_rehearsal.py','.github/workflows/nova-breadth-historical-rehearsal.yml']
+  push:
+    branches: [main]
+    paths: ['nova_breadth_historical_rehearsal.py','.github/workflows/nova-breadth-historical-rehearsal.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.16'
+      - run: python -m pip install -r requirements.txt pytest numpy==2.5.5 pandas==2.3.3 exchange-calendars==4.13.4 korean-lunar-calendar==0.4.0 python-dateutil==4.0.0 pytz==2026.6 tzdata==2026.6 pyluach==2.3.0 toolz==1.2.0
+      - run: python -m nova_breadth_frozen_policy
+      - run: python -m py_compile nova_breadth_historical_rehearsal.py
+      - run: python -m pytest -q tests/test_breadth_forward_evidence.py tests/test_breadth_forward_runner_outcomes.py
+  rehearsal:
+    needs: test
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+    environment: nova-collection
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.16'
+      - run: python -m pip install -r requirements.txt numpy==2.5.5 pandas==2.3.3 exchange-calendars==4.13.4 korean-lunar-calendar==0.4.0 python-dateutil==4.0.0 pytz==2026.6 tzdata==2026.6 pyluach==2.3.0 toolz==1.2.0
+      - name: Actual historical seed envelope rehearsal (no storage)
+        env:
+          NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
+        run: python -m nova_breadth_historical_rehearsal
