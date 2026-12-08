@@ -43,6 +43,11 @@ def test_audit_separate_paths_and_missing_observations(monkeypatch):
     assert a['exclude_weak']['entries']==1 and a['exclude_weak']['overlap']==1
     assert a['baseline']['matured']==2 and a['baseline']['clean']==2
     assert a['baseline']['mean_net_pct'] is None
+    assert a['baseline']['clean_precision_pct'] is None and a['baseline']['adverse_pct'] is None
+    assert q['policy_tradeoffs']['KOSPI']['exclude_weak']['withheld_decisions']==1
+    assert q['policy_tradeoffs']['KOSPI']['exclude_weak']['withheld_clean_opportunities']==1
+    assert q['policy_tradeoffs']['KOSPI']['exclude_weak']['retained_clean_pct']==66.67
+    assert q['outcome_coverage']['KOSPI']=={'matured':3}
     assert q['coverage']['missing_observation']==57
     for market in ('KOSPI','KOSDAQ'):
         assert q['panel_coverage'][market]==dict(panel_symbols=1,evaluated=3,unavailable=0,
@@ -111,3 +116,28 @@ def test_panel_coverage_distinguishes_unavailable_from_missing_session(monkeypat
     assert q['panel_coverage']['KOSPI']['evaluated_pct']==50.0
     assert q['panel_coverage']['KOSDAQ']['missing_session_decisions']==1
     assert not q['signal_authorized'] and not q['orders_enabled']
+
+
+def test_outcome_failure_classification_is_bounded_and_no_secret():
+    assert m.outcome_failure(ValueError('PRIOR_BAR_CHANGED'))=='PRIOR_BAR_CHANGED'
+    assert m.outcome_failure(ValueError('unrecognized sensitive details'))=='OTHER_VALIDATION_FAILURE'
+    assert m.outcome_failure(KeyError('field'))=='MISSING_FIELD_OR_BAR'
+    assert m.outcome_failure(TypeError('bad type'))=='INVALID_FIELD_TYPE'
+
+
+def test_outcome_coverage_invalid_seed_and_policy_tradeoff(monkeypatch):
+    sessions=[date(2026,12,1)+timedelta(days=i) for i in range(150)]
+    sessions=[d for d in sessions if d.weekday()<5]
+    monkeypatch.setattr(m.snap,'PANEL',('005930.KS',))
+    day=m.snap.FIRST
+    bar=(100,106,99,105,1000,10000,0)
+    obj=dict(decision=dict(asof='20261208',entry_day=day.isoformat(),rows=[
+        dict(symbol='005930.KS',state='EVALUATED',baseline=True,exclude_weak=False,mixed_only=False)]),
+        inputs={'005930.KS':[(100,106,99,104,1000,10000,0)]})
+    q=m.audit([(day,obj)],sessions=sessions,now=datetime(2027,4,1,10,tzinfo=KST),load=lambda s,d:bar)
+    assert q['outcome_coverage']['KOSPI']=={'unavailable':1,'reason_PRIOR_BAR_CHANGED':1}
+    assert q['markets']['KOSPI']['baseline']['unavailable']==1
+    t=q['policy_tradeoffs']['KOSPI']['exclude_weak']
+    assert t['withheld_decisions']==1 and t['withheld_clean_opportunities']==0
+    assert t['retained_clean_pct'] is None
+    assert not q['performance_established'] and not q['signal_authorized']
