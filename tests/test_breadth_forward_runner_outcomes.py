@@ -44,6 +44,9 @@ def test_audit_separate_paths_and_missing_observations(monkeypatch):
     assert a['baseline']['matured']==2 and a['baseline']['clean']==2
     assert a['baseline']['mean_net_pct'] is None
     assert q['coverage']['missing_observation']==57
+    for market in ('KOSPI','KOSDAQ'):
+        assert q['panel_coverage'][market]==dict(panel_symbols=1,evaluated=3,unavailable=0,
+            expected_decisions=60,missing_session_decisions=57,evaluated_pct=5.0)
     assert not q['prospective_qualified'] and not q['signal_authorized']
 
 def test_empty_audit_and_unpublished_outcomes(monkeypatch):
@@ -72,3 +75,39 @@ def test_observation_progress_distinguishes_preopen_and_missed(monkeypatch):
     assert p['observation_coverage_pct']==50 and p['next_unopened_date']=='2026-12-11'
     with pytest.raises(ValueError,match='FUTURE_OBSERVATION'):
         m.observation_progress(window,{window[-1]:{}},before)
+
+
+def test_stored_clock_accepts_observed_preopen_but_rejects_future_or_late():
+    prepared=datetime(2026,12,9,8,35,tzinfo=KST)
+    stored=prepared+timedelta(seconds=30)
+    opened=prepared.replace(hour=9,minute=0)
+    m.validate_stored_clock(prepared,opened,stored,stored)
+    m.validate_stored_clock(prepared,opened,stored,opened)
+    for invalid in ((prepared,opened,stored,prepared),
+                    (prepared,opened,opened,opened),
+                    (prepared,opened,prepared+timedelta(seconds=121),opened),
+                    (prepared,opened,prepared-timedelta(seconds=1),opened)):
+        with pytest.raises(ValueError,match='STORED_CLOCK'):
+            m.validate_stored_clock(*invalid)
+
+
+def test_panel_coverage_distinguishes_unavailable_from_missing_session(monkeypatch):
+    sessions=[date(2026,12,1)+timedelta(days=i) for i in range(150)]
+    sessions=[d for d in sessions if d.weekday()<5]
+    monkeypatch.setattr(m.snap,'PANEL',('005930.KS','247540.KQ'))
+    day=m.snap.FIRST
+    obj=dict(decision=dict(asof='20261208',entry_day=day.isoformat(),rows=[
+        dict(symbol='005930.KS',state='EVALUATED',baseline=False,exclude_weak=False,mixed_only=False),
+        dict(symbol='247540.KQ',state='UNAVAILABLE',baseline=False,exclude_weak=False,mixed_only=False)]),inputs={})
+    before=datetime(2026,12,9,8,40,tzinfo=KST)
+    q=m.audit([],sessions=sessions,now=before,load=lambda *a:pytest.fail('unexpected load'))
+    assert q['panel_coverage']['KOSDAQ']['evaluated_pct'] is None
+    q=m.audit([(day,obj)],sessions=sessions,now=before,load=lambda *a:pytest.fail('unexpected load'))
+    assert q['panel_coverage']['KOSDAQ']==dict(panel_symbols=1,evaluated=0,unavailable=1,
+        expected_decisions=1,missing_session_decisions=0,evaluated_pct=0.0)
+    assert q['panel_coverage']['KOSPI']['evaluated_pct']==100.0
+    q=m.audit([(day,obj)],sessions=sessions,now=datetime(2026,12,10,10,tzinfo=KST),
+        load=lambda *a:pytest.fail('unexpected load'))
+    assert q['panel_coverage']['KOSPI']['evaluated_pct']==50.0
+    assert q['panel_coverage']['KOSDAQ']['missing_session_decisions']==1
+    assert not q['signal_authorized'] and not q['orders_enabled']
