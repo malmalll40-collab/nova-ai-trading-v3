@@ -2,7 +2,8 @@
 Retain old Samsung evidence, no brokerage calls, no new scores or orders.
 """
 from datetime import datetime
-from nova_kiwoom_symbol_research import read,symbol_ok
+from nova_kiwoom_symbol_research import symbol_ok
+from nova_kiwoom_on_demand import read_latest as read
 from nova_kiwoom_strength_chart import empty,read as samsung_read,SYMBOL
 
 def summarize(reports):
@@ -49,8 +50,12 @@ def projection(data,symbol):
 
 def read_chart(dsn,*,symbol,now):
     if not symbol_ok(symbol):raise ValueError('SYMBOL')
+    data=read(dsn,symbol,now)
     if symbol==SYMBOL:
-        # Existing original evidence is authoritative for the initial Samsung trial.
+        # Preserve legacy evidence; use a newer successfully collected
+        # strength report only when it is available and dated.
         q=samsung_read(dsn,symbol=symbol,now=now)
-        if q['state']=='STORED_RESEARCH_ONLY':return q
-    return projection(read(dsn,symbol,now),symbol)
+        if q['state']=='STORED_RESEARCH_ONLY':
+            if data.get('state')!='STORED_RESEARCH_ONLY' or data.get('reports',{}).get('strength',{}).get('state')!='NATIVE_STRENGTH_RESEARCH_ONLY' or data.get('archive_day','')<q['asof']:
+                return q
+    return projection(data,symbol)
