@@ -56,6 +56,12 @@ def read_latest(dsn,symbol,now):
     valid=[q for q in (a,b) if q['state']=='STORED_RESEARCH_ONLY']
     return max(valid,key=lambda q:(q['archive_day'],q['stored_at'])) if valid else a
 
+def complete_cache(q,asof):
+    states={'strength':'NATIVE_STRENGTH_RESEARCH_ONLY','investor':'NATIVE_INVESTOR_RESEARCH_ONLY',
+        'program':'PROGRAM_NATIVE_RESEARCH_ONLY','daily':'DAILY_NUMERICAL_RESEARCH_ONLY'}
+    return (q.get('state')=='STORED_RESEARCH_ONLY' and q.get('archive_day')==asof.isoformat()
+        and q.get('integrity_verified') is True and all(q.get('reports',{}).get(k,{}).get('state')==v for k,v in states.items()))
+
 def claim(dsn,day,symbol,asof):
     import psycopg
     if not symbol_ok(symbol) or asof>=day:raise ValueError('CLAIM_SCOPE')
@@ -98,8 +104,8 @@ def store(dsn,day,symbol,asof,reports,credentials):
             digest text NOT NULL,body bytea NOT NULL CHECK(octet_length(body)<=64000),
             stored_at timestamptz NOT NULL DEFAULT clock_timestamp(),PRIMARY KEY(day,symbol))""")
         c.execute(f'INSERT INTO {TABLE}(day,symbol,asof,digest,body) VALUES(%s,%s,%s,%s,%s)',(day,symbol,asof,digest,body))
-        c.execute(f"UPDATE {CLAIMS} SET state='STORED' WHERE day=%s AND symbol=%s AND state='CLAIMED'",(day,symbol))
-        if c.rowcount!=1:raise ValueError('CLAIM')
+        changed=c.execute(f"UPDATE {CLAIMS} SET state='STORED' WHERE day=%s AND symbol=%s AND state='CLAIMED'",(day,symbol))
+        if changed.rowcount!=1:raise ValueError('CLAIM')
     with psycopg.connect(dsn,connect_timeout=5) as c:
         c.execute('SET TRANSACTION READ ONLY');guard(c)
         got=c.execute(f'SELECT digest,body FROM {TABLE} WHERE day=%s AND symbol=%s',(day,symbol)).fetchone()
@@ -118,7 +124,7 @@ def collect(session,env,symbol,now,*,scope=load_scope,cache=read_latest,check_ip
         days=sessions(now);members=scope(dsn,days)
         if symbol not in members:return dict(q,state='UNKNOWN_SYMBOL')
         cached=cache(dsn,symbol,now)
-        if cached.get('archive_day')==days[-1].isoformat() and cached.get('state')=='STORED_RESEARCH_ONLY':
+        if complete_cache(cached,days[-1]):
             return dict(q,state='CACHE_HIT',stored=True)
         ip=check_ip(session)
         if ip.get('status')!='OBSERVED' or ip.get('ipv4')!=env.get('NOVA_KIWOOM_REGISTERED_IP') or not ip.get('in_reported_ranges'):

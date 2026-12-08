@@ -16,7 +16,7 @@ def test_explicit_date_and_conflicting_pilots():
 def test_cache_hit_avoids_ip_and_token(monkeypatch):
     monkeypatch.setattr(m,'sessions',lambda *a:DAYS)
     def forbidden(*a):raise AssertionError('no call')
-    q=m.collect(None,ENV,S,NOW,scope=lambda *a:{S:{}},cache=lambda *a:dict(state='STORED_RESEARCH_ONLY',archive_day='2026-12-07'),check_ip=forbidden,claim_once=forbidden)
+    q=m.collect(None,ENV,S,NOW,scope=lambda *a:{S:{}},cache=lambda *a:dict(state='STORED_RESEARCH_ONLY',archive_day='2026-12-07',integrity_verified=True,reports={k:{'state':v} for k,v in [('strength','NATIVE_STRENGTH_RESEARCH_ONLY'),('investor','NATIVE_INVESTOR_RESEARCH_ONLY'),('program','PROGRAM_NATIVE_RESEARCH_ONLY'),('daily','DAILY_NUMERICAL_RESEARCH_ONLY')]}),check_ip=forbidden,claim_once=forbidden)
     assert q['state']=='CACHE_HIT' and q['token_calls']==q['quote_calls']==0
 
 def test_wrong_symbol_ip_and_duplicate_fail_before_token(monkeypatch):
@@ -54,3 +54,11 @@ def test_provider_rejection_stops_remaining_requests(monkeypatch):
         check_ip=lambda *a:dict(status='OBSERVED',ipv4='ip',in_reported_ranges=True),
         claim_once=lambda *a:'CLAIMED',save_once=lambda *a:'digest',clock=lambda:NOW,sleep=lambda *a:None)
     assert q['quote_calls']==1 and q['results']['investor']['reason']=='SKIPPED_AFTER_FAILURE'
+
+def test_partial_cache_never_counts_as_complete(monkeypatch):
+    monkeypatch.setattr(m,'sessions',lambda *a:DAYS)
+    cached=dict(state='STORED_RESEARCH_ONLY',archive_day='2026-12-07',integrity_verified=True,reports={'program':{'state':'QUERY_OR_VALIDATION_FAILED'}})
+    assert not m.complete_cache(cached,DAYS[-1])
+    q=m.collect(None,ENV,S,NOW,scope=lambda *a:{S:{}},cache=lambda *a:cached,clock=lambda:NOW,
+        check_ip=lambda *a:dict(status='OBSERVED',ipv4='ip',in_reported_ranges=True),claim_once=lambda *a:'ALREADY_CLAIMED')
+    assert q['state']=='ALREADY_CLAIMED' and q['token_calls']==0

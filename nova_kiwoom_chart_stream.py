@@ -4,7 +4,7 @@ Never modifies completed candles, analysis input, or orders. One bounded
 connection per process, no automatic reconnect; provider credentials stay
 server-side. Official 0B guide fields 10, 13, 16, 17, 18, 20, 290, 9081.
 """
-import asyncio,json,os,re,threading,time
+import asyncio,json,os,re,threading,time,uuid
 from datetime import datetime,time as walltime
 from krx_publication import KST,local
 from market_sessions import krx_session
@@ -19,6 +19,10 @@ MAX_SECONDS=180
 LAST_ATTEMPT=0.
 MIN_CONNECTION_GAP=60
 MIN_PUSH_INTERVAL=.5
+ADMISSION_TABLE='public.nova_kiwoom_chart_admission_v1'
+ADMISSION_LOCK=601576231
+ARCHIVE_ADMISSION_LOCK=601576221
+MAX_DAILY_ATTEMPTS=12
 
 def enabled(env,now):
     now=local(now)
@@ -66,6 +70,40 @@ def advances(prev,event):
     return (event['symbol']==prev['symbol'] and event['day']==prev['day'] and event['trade_time']>=prev['trade_time']
         and b['volume']>a['volume'] and b['open']==a['open'] and b['high']>=a['high'] and b['low']<=a['low'])
 
+def admit(dsn,symbol,now):
+    """Durable cross-process admission, committed before provider access.
+    Unreleased claims fail closed; never automatically expire them."""
+    import psycopg
+    if not symbol_ok(symbol):raise ValueError('SYMBOL')
+    now=local(now)
+    with psycopg.connect(dsn,connect_timeout=5) as db:
+        db.execute("SET LOCAL statement_timeout='5s'");db.execute("SET LOCAL lock_timeout='3s'")
+        if db.execute('SELECT current_database()').fetchone()!=('neondb',):raise ValueError('DB_SCOPE')
+        if db.execute('SELECT pg_try_advisory_xact_lock(%s)',(ADMISSION_LOCK,)).fetchone()!=(True,):return None,'BUSY'
+        if db.execute('SELECT pg_try_advisory_xact_lock(%s)',(ARCHIVE_ADMISSION_LOCK,)).fetchone()!=(True,):return None,'COLLECTION_BUSY'
+        if db.execute("SELECT to_regclass('nova_krx_daily_v1.run')").fetchone()!=(None,) and db.execute("SELECT 1 FROM nova_krx_daily_v1.run WHERE status='RUNNING' LIMIT 1").fetchone():return None,'COLLECTION_BUSY'
+        if db.execute("SELECT to_regclass('nova_aae_etf_daily_v1.attempt')").fetchone()!=(None,) and db.execute("SELECT 1 FROM nova_aae_etf_daily_v1.attempt WHERE state='CLAIMED' LIMIT 1").fetchone():return None,'COLLECTION_BUSY'
+        stamp=db.execute('SELECT clock_timestamp()').fetchone()[0]
+        if abs((stamp-now).total_seconds())>30:return None,'CLOCK'
+        db.execute(f"""CREATE TABLE IF NOT EXISTS {ADMISSION_TABLE}(
+            id uuid PRIMARY KEY, day date NOT NULL, symbol text NOT NULL,
+            started_at timestamptz NOT NULL DEFAULT clock_timestamp(),ended_at timestamptz)""")
+        if db.execute(f'SELECT 1 FROM {ADMISSION_TABLE} WHERE ended_at IS NULL LIMIT 1').fetchone():return None,'BUSY'
+        if db.execute(f'SELECT count(*) FROM {ADMISSION_TABLE} WHERE day=%s',(now.date(),)).fetchone()[0]>=MAX_DAILY_ATTEMPTS:return None,'DAILY_BUDGET'
+        last=db.execute(f'SELECT max(started_at) FROM {ADMISSION_TABLE}').fetchone()[0]
+        if last is not None and (stamp-last).total_seconds()<MIN_CONNECTION_GAP:return None,'COOLDOWN'
+        ticket=str(uuid.uuid4())
+        db.execute(f'INSERT INTO {ADMISSION_TABLE}(id,day,symbol) VALUES(%s,%s,%s)',(ticket,now.date(),symbol))
+        return ticket,'CLAIMED'
+
+def release(dsn,ticket):
+    import psycopg
+    with psycopg.connect(dsn,connect_timeout=5) as db:
+        db.execute("SET LOCAL statement_timeout='5s'");db.execute("SET LOCAL lock_timeout='3s'")
+        if db.execute('SELECT current_database()').fetchone()!=('neondb',):raise ValueError('DB_SCOPE')
+        result=db.execute(f'UPDATE {ADMISSION_TABLE} SET ended_at=clock_timestamp() WHERE id=%s AND ended_at IS NULL',(ticket,))
+        if result.rowcount!=1:raise ValueError('CLAIM')
+
 def preflight(env,symbol,now):
     import requests
     if not status(env,now)['enabled'] or not symbol_ok(symbol):raise ValueError('DISABLED')
@@ -84,10 +122,15 @@ async def relay(client,symbol):
         await client.send_json({'type':'unavailable','reason':'DISABLED_OR_CLOSED'});return
     if not BUSY.acquire(blocking=False):
         await client.send_json({'type':'unavailable','reason':'BUSY'});return
+    ticket=None
+    dsn=os.environ.get('DATABASE_URL','')
     try:
         if time.monotonic()-LAST_ATTEMPT<MIN_CONNECTION_GAP and LAST_ATTEMPT:
             await client.send_json({'type':'unavailable','reason':'COOLDOWN'});return
         LAST_ATTEMPT=time.monotonic()
+        ticket,reason=await asyncio.to_thread(admit,dsn,symbol,datetime.now(KST))
+        if ticket is None:
+            await client.send_json({'type':'unavailable','reason':reason});return
         # No async cancellation of a token worker followed by immediate reuse.
         token=await asyncio.to_thread(preflight,os.environ,symbol,now)
         if not status(os.environ,datetime.now(KST))['enabled']:return
@@ -140,4 +183,10 @@ async def relay(client,symbol):
     except Exception:
         try:await client.send_json({'type':'unavailable','reason':'STREAM_UNCONFIRMED'})
         except Exception:pass
-    finally:BUSY.release()
+    finally:
+        try:
+            if ticket is not None:await asyncio.to_thread(release,dsn,ticket)
+        except Exception:
+            # Leave the durable active claim for review.
+            pass
+        finally:BUSY.release()

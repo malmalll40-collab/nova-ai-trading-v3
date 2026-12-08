@@ -88,9 +88,13 @@ def native_summary(obj,days):
     rows=obj.get('stk_daly_prm_trde_trnsn')
     if not isinstance(rows,list) or not 0<len(rows)<=1000:raise ValueError('ROWS')
     wanted={d.strftime('%Y%m%d') for d in days};seen={}
-    def qty(v):
-        if type(v) not in (str,int) or not re.fullmatch(r'[+-]?\d{1,20}',str(v)):raise ValueError('NATIVE_QUANTITY')
-        return int(v)
+    def qty(v,net=False):
+        if type(v) not in (str,int):raise ValueError('NATIVE_QUANTITY')
+        s=str(v)
+        # Match historical program parser convention, net only; retain accounting checks.
+        if net and re.fullmatch(r'--[0-9]{1,20}',s):s=s[1:]
+        if not re.fullmatch(r'[+-]?[0-9]{1,20}',s):raise ValueError('NATIVE_QUANTITY')
+        return int(s)
     for r in rows:
         if not isinstance(r,dict):raise ValueError('ROW')
         stamp=r.get('dt')
@@ -99,7 +103,7 @@ def native_summary(obj,days):
         if stamp>max(wanted):raise ValueError('FUTURE_ROW')
         if stamp<min(wanted):continue
         if stamp not in wanted or stamp in seen:raise ValueError('DUPLICATE_OR_NONSESSION')
-        b,s,n=(qty(r.get(k)) for k in ('prm_buy_qty','prm_sell_qty','prm_netprps_qty'))
+        b,s,n=(qty(r.get(k),k=='prm_netprps_qty') for k in ('prm_buy_qty','prm_sell_qty','prm_netprps_qty'))
         if b<0 or s<0 or b-s!=n:raise ValueError('NATIVE_ACCOUNTING')
         exchange=r.get('stex_tp')
         if not isinstance(exchange,str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,16}',exchange):raise ValueError('EXCHANGE_CODE_UNRECOGNIZED')
