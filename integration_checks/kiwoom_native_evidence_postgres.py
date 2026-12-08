@@ -48,6 +48,14 @@ def main():
         assert forward.read(DB,datetime.now(KST))['state']=='NO_EVIDENCE'
         assert probe.claim(DB,today)
         assert not probe.claim(DB,today)
+        with psycopg.connect(DB) as c:
+            original_claim=c.execute('SELECT claimed_at FROM public.nova_kiwoom_auth_probe_v1 WHERE day=%s',(today,)).fetchone()
+        assert not probe.claim_strength_extra(DB,today-timedelta(days=1))
+        assert probe.claim_strength_extra(DB,today)
+        assert not probe.claim_strength_extra(DB,today)
+        with psycopg.connect(DB) as c:
+            assert c.execute('SELECT claimed_at FROM public.nova_kiwoom_auth_probe_v1 WHERE day=%s',(today,)).fetchone()==original_claim
+            assert c.execute(f'SELECT count(*) FROM {probe.EXTRA_TABLE} WHERE day=%s',(today,)).fetchone()==(1,)
         b=bundle()
         with psycopg.connect(DB) as lock:
             lock.execute('SELECT pg_advisory_xact_lock(%s)',(store.LOCK,))
@@ -55,7 +63,8 @@ def main():
         with patch.object(store,'DB_GUARD',1):
             rejects(lambda:save(b),'STORAGE_GUARD')
         rejects(lambda:save(bundle({'access_token':'unexpected'})),'UNEXPECTED_PRIVATE_FIELD')
-        q=save(b)
+        with patch.object(probe,'EXTRA_DATE',today):
+            q=store.persist(DB,b,now=datetime.now(KST),credentials=CREDS,supplemental=True)
         assert q['state']=='EVIDENCE_READBACK_OK' and q['evidence_stored'] is True
         assert q['signal_authorized'] is False and q['historical_availability_verified'] is False
         projection=chart.read(DB,symbol=chart.SYMBOL,now=datetime.now(KST))
