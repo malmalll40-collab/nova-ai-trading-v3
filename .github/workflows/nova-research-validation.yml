@@ -61,9 +61,9 @@ jobs:
           import xml.etree.ElementTree as ET
           root = ET.parse('/tmp/nova-regression.xml').getroot()
           cases = list(root.iter('testcase'))
-          assert len(cases) == 1472, f'Expected 1472 cases, got {len(cases)}'
+          assert len(cases) == 1475, f'Expected 1475 cases, got {len(cases)}'
           assert not any(c.find(k) is not None for c in cases for k in ('failure','error','skipped'))
-          print('All 1472 regression cases passed without skips')
+          print('All 1475 regression cases passed without skips')
           PY
       - name: Verify Render archive overlay
         if: always()
@@ -140,3 +140,6 @@ jobs:
         run: python integration_checks/breadth_snapshot_postgres.py
       - name: Verify dedicated breadth evidence permissions
         run: python integration_checks/breadth_dedicated_store_postgres.py
+
+      - name: Verify dedicated ATR forward storage
+        run: python integration_checks/atr_forward_store_postgres.py
