@@ -69,7 +69,7 @@
          requestAnimationFrame(render);
        }catch{kiwoomStop('체결 응답 검증 실패 · KIS 유지');}};
      ws.onclose=ws.onerror=()=>{if(kiwoomSocket===ws)kiwoomStop('키움 연결 종료 · KIS REST 유지');};
-   }catch{kiwoomStop('키움 연결 실패 · KIS REST 유지');}
+   }catch{if(serial===id&&base?.symbol===symbol)kiwoomStop('키움 연결 실패 · KIS REST 유지');}
    finally{button.disabled=false;}
  }
  let researchLookup=new Map();
@@ -854,7 +854,7 @@
    // The existing render pipeline reads current. Temporarily substitute the
    // private display copy only during synchronous drawing, then restore KIS.
    const original=current;
-   if(kiwoomView&&kiwoomContext()&&Date.now()-kiwoomFreshAt<=8000)current=kiwoomView;
+   if(kiwoomView&&kiwoomContext()&&Date.now()-kiwoomFreshAt<=8000&&(chartDate(current.chart.dates.at(-1))<chartDate(kiwoomView.chart.dates.at(-1))||current.chart.partial?.at(-1)))current=kiwoomView;
    try{renderChart();}finally{current=original;}
  }
  function renderChart(){
@@ -1022,6 +1022,7 @@
    const displayIndex=historical?x.dates.indexOf(historical.day):-1;
    const readoutIndex=hovered!=null && hovered>=start && hovered<end?hovered:displayIndex>=0?displayIndex:x.dates.length-1;
    window.NOVATerminal?.present(current,timeframe,readoutIndex,Boolean(historical));
+   if(current.kiwoom_display_only&&readoutIndex===x.dates.length-1&&byId('terminalSource'))byId('terminalSource').textContent='키움 KRX · 미완성 봉';
    showChartProExplanation(chartProExplanation(x,readoutIndex,start,end));
    const endIndex=hovered!=null&&hovered<end&&hovered>=start?hovered:end-1;
    const unverified=current.display_current_daily?.status==='UNVERIFIED_COMPLETED'&&chartDate(x.dates[endIndex])===current.display_current_daily.date;

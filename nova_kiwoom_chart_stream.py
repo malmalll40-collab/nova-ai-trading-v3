@@ -16,6 +16,8 @@ from nova_kiwoom_evidence_bundle import decode
 URL='wss://api.kiwoom.com:10000/api/websocket'
 BUSY=threading.Lock()
 MAX_SECONDS=180
+LAST_ATTEMPT=0.
+MIN_CONNECTION_GAP=60
 MIN_PUSH_INTERVAL=.5
 
 def enabled(env,now):
@@ -76,12 +78,16 @@ def preflight(env,symbol,now):
         return issue_token(s,env['KIWOOM_APP_KEY'],env['KIWOOM_APP_SECRET'])
 
 async def relay(client,symbol):
+    global LAST_ATTEMPT
     now=datetime.now(KST)
     if not symbol_ok(symbol) or not status(os.environ,now)['enabled']:
         await client.send_json({'type':'unavailable','reason':'DISABLED_OR_CLOSED'});return
     if not BUSY.acquire(blocking=False):
         await client.send_json({'type':'unavailable','reason':'BUSY'});return
     try:
+        if time.monotonic()-LAST_ATTEMPT<MIN_CONNECTION_GAP and LAST_ATTEMPT:
+            await client.send_json({'type':'unavailable','reason':'COOLDOWN'});return
+        LAST_ATTEMPT=time.monotonic()
         # No async cancellation of a token worker followed by immediate reuse.
         token=await asyncio.to_thread(preflight,os.environ,symbol,now)
         if not status(os.environ,datetime.now(KST))['enabled']:return

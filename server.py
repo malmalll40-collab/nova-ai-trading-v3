@@ -763,11 +763,32 @@ def kiwoom_strength_chart(request: Request, symbol: str = '005930'):
 @app.get('/api/research/kiwoom-symbol')
 def kiwoom_symbol_research(request: Request, symbol: str):
     _authorize(request);_limit(request)
-    from nova_kiwoom_symbol_research import symbol_ok,read
+    from nova_kiwoom_symbol_research import symbol_ok
+    from nova_kiwoom_on_demand import read_latest as read
     if not symbol_ok(symbol):raise HTTPException(422,'KIWOOM_SYMBOL')
     try:result=read(os.getenv('DATABASE_URL','').strip(),symbol,datetime.now(KST))
     except Exception:raise HTTPException(503,'KIWOOM_EVIDENCE_UNAVAILABLE') from None
     return JSONResponse(result,headers={'Cache-Control':'no-store'})
+
+@app.post('/api/research/kiwoom-symbol/collect')
+def collect_kiwoom_symbol(request: Request, body: dict):
+    # Separate explicit action, not a GET or an automatic chart side effect.
+    _authorize(request);_limit(request)
+    expected=os.getenv('NOVA_ACCESS_TOKEN','')
+    supplied=request.headers.get('Authorization','')
+    if not expected or not hmac.compare_digest(supplied,'Bearer '+expected):
+        raise HTTPException(403,'EXPLICIT_OWNER_TOKEN_REQUIRED')
+    from nova_kiwoom_on_demand import collect,allowed
+    from nova_kiwoom_symbol_research import symbol_ok
+    if set(body)!={'symbol'} or not symbol_ok(body.get('symbol')):
+        raise HTTPException(422,'KIWOOM_SYMBOL')
+    now=datetime.now(KST)
+    if not allowed(os.environ,now):raise HTTPException(503,'KIWOOM_ON_DEMAND_DISABLED')
+    import requests
+    with requests.Session() as session:
+        session.trust_env=False
+        q=collect(session,os.environ,body['symbol'],now)
+    return JSONResponse(q,headers={'Cache-Control':'no-store'})
 
 @app.get('/api/market/flows')
 def market_flows(request: Request, symbol: str = '005930'):
