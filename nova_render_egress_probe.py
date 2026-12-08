@@ -42,6 +42,9 @@ def _run():
             if os.getenv("NOVA_KIWOOM_REMAINING_DATE")==now.date().isoformat():
                 from nova_kiwoom_remaining_pilot import run as remaining
                 emit("kiwoom_remaining_pilot_v1",remaining(session,result,os.environ,now))
+            elif os.getenv("NOVA_KIWOOM_UNIVERSE_DATE")==now.date().isoformat():
+                from nova_kiwoom_symbol_research import run as expanded
+                emit("kiwoom_symbol_research_v1",expanded(session,result,os.environ,now))
             elif os.getenv("NOVA_KIWOOM_AUTH_PROBE_DATE")==now.date().isoformat():
                 from nova_kiwoom_auth_probe import run
                 emit("kiwoom_auth_probe_v1",run(session,result,os.environ,datetime.now(ZoneInfo("Asia/Seoul"))))
