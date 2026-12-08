@@ -67,7 +67,7 @@ def entry_condition(g):
 def empty():
     return dict(eligible=0,clean_opportunities=0,signals=0,captured=0,entries=0,wins=0,adverse=0,clean=0,net_sum=0.,stress_sum=0.)
 
-def replay_segment(g,states,stats,used):
+def replay_segment(g,states,stats,used,*,observe=None):
     if len(g)<WARMUP+HORIZON:return
     condition=entry_condition(g);last={k:-1 for k in METHODS}
     for i in range(WARMUP-1,len(g)-HORIZON):
@@ -87,6 +87,8 @@ def replay_segment(g,states,stats,used):
                 q['eligible']+=1;q['clean_opportunities']+=int(clean);q['signals']+=int(selected);q['captured']+=int(selected and clean)
             if selected and i>last[method]:
                 last[method]=i+HORIZON
+                if observe is not None:
+                    observe(method,day,g.code.iloc[i],net,stress,mae)
                 for q in rows:
                     q['entries']+=1;q['wins']+=int(net>0);q['adverse']+=int(mae<=-5);q['clean']+=int(clean)
                     q['net_sum']+=net;q['stress_sum']+=stress
@@ -100,7 +102,9 @@ def audit(stock_zip,index_csv):
     require(file_sha(stock_zip)==STOCK_SHA and file_sha(index_csv)==INDEX_SHA,'SOURCE_HASH')
     index=pd.read_csv(index_csv,dtype={'day':str});days=sorted(index.day.unique())
     require(len(days)==729 and days[0]=='20231127' and days[-1]=='20261125','CALENDAR')
+    from nova_rebound_stability import StabilityAudit
     states=market_states(index,days);reports={};totals=defaultdict(empty)
+    audit=StabilityAudit(days)
     with zipfile.ZipFile(stock_zip) as z:
         for market in MARKETS:
             files=sorted(n for n in z.namelist() if n.startswith(market+'_') and n.endswith('.csv'))
@@ -116,14 +120,14 @@ def audit(stock_zip,index_csv):
                     frames.append(q[q.ISU_CD.isin(codes)].rename(columns=dict(zip(COLS,NAMES))))
             require(sorted(seen)==days,'STOCK_CALENDAR')
             f=pd.concat(frames,ignore_index=True);stats=defaultdict(empty);used=set()
-            for g in segments(f,days):replay_segment(g,states[market],stats,used)
+            for g in segments(f,days):replay_segment(g,states[market],stats,used,observe=audit.observer(market))
             b,r,c=[stats[(k,'all')] for k in METHODS]
             require(b['eligible']==r['eligible']==c['eligible'] and b['signals']+r['signals']==c['signals'] and b['captured']+r['captured']==c['captured'],'MATCHED_OPPORTUNITIES')
             for key,q in stats.items():
                 for metric,value in q.items():totals[key][metric]+=value
             reports[market]=dict(panel_symbols=len(codes),eligible_symbols=len(used),raw_rows=len(f),results={m+'_'+y:summarize(q) for (m,y),q in stats.items()})
     return dict(state='EXPLORATORY_REBOUND_ENTRY_ONLY',first_day=days[0],last_day=days[-1],sessions=len(days),
-        markets=reports,combined_markets={m+'_'+y:summarize(q) for (m,y),q in totals.items()},
+        markets=reports,stability=audit.report(reports),combined_markets={m+'_'+y:summarize(q) for (m,y),q in totals.items()},
         research_only=True,production_parity=False,independent_holdout=False,thresholds_selected_after_prior_review=True,
         signal_authorized=False,orders_enabled=False,db_write=False,provider_calls=0)
 
