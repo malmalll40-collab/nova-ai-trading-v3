@@ -103,3 +103,17 @@ def test_max_etf_handoff_rejects_conflict_gap_and_unverified_pilot():
         (PILOT,[a],[],set()),(PILOT,[(*archive(b.DAYS[0],conflict=True),NOW)],[],set(b.DAYS)),
         (PILOT,[a,c],[a,a],set(b.DAYS))]:
         with pytest.raises(ValueError):plan(pilot,src,dst,stock)
+
+def test_explicit_recovery_slot_bounded_and_no_implicit_extension():
+    recovery_now=datetime(2026,12,10,20,10,tzinfo=e.stock.KST)
+    store=FakeStore(rows=[archive(d) for d in b.DAYS[:4]])
+    calls=[]
+    def request(s,key,day):calls.append(day);return payload(day)
+    q=invoke(store,request,clock=lambda:recovery_now)
+    assert q['reason']=='OUTSIDE_WINDOW' and not calls
+    q=invoke(store,request,clock=lambda:recovery_now,recovery=True)
+    assert q['provider_calls_attempted']==2 and calls==list(b.DAYS[4:])
+    assert not q['orders_enabled'] and not q['activation_authorized']
+    assert invoke(store,request,clock=lambda:recovery_now,recovery=True)['provider_calls_attempted']==0
+    assert not b.window(NOW,recovery=True)
+    assert not b.window(datetime(2026,12,10,22,tzinfo=e.stock.KST),recovery=True)

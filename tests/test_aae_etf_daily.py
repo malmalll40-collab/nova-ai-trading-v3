@@ -105,3 +105,22 @@ def test_continuous_prefix_guard_and_latest_archive_readback(monkeypatch):
     monkeypatch.setattr(e,'verify',lambda *a:meta)
     assert e.continuous_admission(Cursor(latest=(b'fixture','digest',1192,1191,meta)),days,newer) is None
     assert e.continuous_admission(Cursor(latest=(b'fixture','digest',1192,1190,meta)),days,newer)=='CONTINUOUS_PREFIX_UNVERIFIED'
+
+def test_recovery_dispatch_requires_both_flags_and_exact_evening(monkeypatch):
+    from forward_shadow import etf_catchup as b
+    seen=[]
+    def run(*args,**kwargs):
+        seen.append(kwargs)
+        return dict(state='FIXED_SCOPE_COMPLETE',provider_calls_attempted=0)
+    monkeypatch.setattr(b,'run',run)
+    z=ZoneInfo('Asia/Seoul')
+    now=datetime(2026,12,10,20,10,tzinfo=z)
+    assert e.catchup_dispatch(now,'test',{'NOVA_ETF_FIXED_CATCHUP_ENABLED':'1'}) is None
+    env={'NOVA_ETF_PREFIX_RECOVERY_ENABLED':'1'}
+    q=e.catchup_dispatch(now,'test',env)
+    assert q['reason']=='CATCHUP_DISABLED' and q['provider_calls_attempted']==0 and not seen
+    env['NOVA_ETF_FIXED_CATCHUP_ENABLED']='1'
+    assert e.catchup_dispatch(now.replace(hour=9),'test',env) is None
+    assert e.catchup_dispatch(now.replace(day=11),'test',env) is None
+    assert e.catchup_dispatch(now,'test',env)['recovery_slot'] is True
+    assert seen==[{'recovery':True}]
