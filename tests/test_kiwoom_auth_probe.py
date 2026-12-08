@@ -70,3 +70,39 @@ def test_daily_probe_compares_once_without_scope_promotion(monkeypatch):
     assert not q['orders_enabled'] and not q['token_stored']
     q=m.run(None,observed,env,now,lambda *a:False)
     assert q['state']=='ALREADY_CLAIMED' and calls==['token','daily']
+
+
+def test_extra_strength_explicit_date_mode_and_no_retry(monkeypatch):
+    import nova_kiwoom_strength_pilot as strength
+    import nova_kiwoom_evidence_bundle as evidence
+    import nova_kiwoom_native_evidence_store as store
+    now=datetime(2026,12,8,19,tzinfo=KST)
+    env=dict(NOVA_KIWOOM_AUTH_PROBE_DATE='2026-12-08',NOVA_KIWOOM_EXTRA_STRENGTH_DATE='2026-12-08',
+             NOVA_KIWOOM_AUTH_PROBE_MODE='strength',NOVA_KIWOOM_NATIVE_EVIDENCE_ENABLED='1',
+             NOVA_KIWOOM_REGISTERED_IP='74.220.52.132',KIWOOM_APP_KEY='fixture',KIWOOM_APP_SECRET='fixture',DATABASE_URL='fixture')
+    observed=dict(status='OBSERVED',ipv4='74.220.52.132',in_reported_ranges=True)
+    calls=[]
+    monkeypatch.setattr(strength,'plan',lambda *a:({},[]))
+    monkeypatch.setattr(m,'issue_token',lambda *a:calls.append('token') or 'fixture')
+    monkeypatch.setattr(evidence,'capture',lambda *a,**k:calls.append('strength') or {'report':{'asof':'2026-12-07','sessions':5}})
+    monkeypatch.setattr(store,'persist',lambda *a,**k:dict(evidence_stored=True))
+    def normal(*a):raise AssertionError('normal claim must not change')
+    def extra(*a):
+        if 'claim' in calls:return False
+        calls.append('claim');return True
+    for overrides in ({'NOVA_KIWOOM_NATIVE_EVIDENCE_ENABLED':'0'},{'NOVA_KIWOOM_AUTH_PROBE_MODE':'program'}):
+        assert m.run(None,observed,dict(env,**overrides),now,normal,extra)['state']=='EXTRA_SCOPE_BLOCKED'
+    q=m.run(None,observed,env,now,normal,extra)
+    assert q['state']=='NATIVE_EVIDENCE_RESEARCH_READBACK' and q['extra_strength_once'] and q['evidence_stored']
+    assert m.run(None,observed,env,now,normal,extra)['state']=='ALREADY_CLAIMED'
+    assert calls==['claim','token','strength']
+
+def test_extra_strength_cannot_be_armed_other_day(monkeypatch):
+    import nova_kiwoom_strength_pilot as strength
+    monkeypatch.setattr(strength,'plan',lambda *a:({},[]))
+    env=dict(NOVA_KIWOOM_AUTH_PROBE_DATE='2026-12-09',NOVA_KIWOOM_EXTRA_STRENGTH_DATE='2026-12-09',
+             NOVA_KIWOOM_AUTH_PROBE_MODE='strength',NOVA_KIWOOM_NATIVE_EVIDENCE_ENABLED='1',
+             NOVA_KIWOOM_REGISTERED_IP='74.220.52.132',KIWOOM_APP_KEY='fixture',KIWOOM_APP_SECRET='fixture',DATABASE_URL='fixture')
+    observed=dict(status='OBSERVED',ipv4='74.220.52.132',in_reported_ranges=True)
+    def blocked(*a):raise AssertionError('no claim or provider')
+    assert m.run(None,observed,env,datetime(2026,12,9,19,tzinfo=KST),blocked,blocked)['state']=='EXTRA_SCOPE_BLOCKED'

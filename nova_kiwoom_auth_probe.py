@@ -16,7 +16,28 @@ def claim(dsn,day):
         row=c.execute('INSERT INTO public.nova_kiwoom_auth_probe_v1(day) VALUES(%s) ON CONFLICT DO NOTHING RETURNING day',(day,)).fetchone()
     return row is not None
 
-def run(session,observed,env,now,claim_once=claim):
+# Explicit user-approved Dec 8 only additional read-only strength attempt.
+EXTRA_DAY=date(2026,12,8)
+
+def claim_extra_strength(dsn,day):
+    if day!=EXTRA_DAY:return False
+    import psycopg
+    with psycopg.connect(dsn,connect_timeout=5) as c:
+        c.execute("SET LOCAL statement_timeout='5s'")
+        c.execute("SET LOCAL lock_timeout='3s'")
+        if c.execute('SELECT current_database()').fetchone()!=('neondb',):raise ValueError('DB_SCOPE')
+        if c.execute("SELECT (clock_timestamp() AT TIME ZONE 'Asia/Seoul')::date").fetchone()!=(day,):return False
+        if c.execute("SELECT to_regclass('public.nova_kiwoom_auth_probe_v1')").fetchone()==(None,):return False
+        if c.execute("SELECT to_regclass('public.nova_kiwoom_native_evidence_v1')").fetchone()!=(None,):
+            if c.execute('SELECT 1 FROM public.nova_kiwoom_native_evidence_v1 WHERE day=%s',(day,)).fetchone():return False
+        c.execute('ALTER TABLE public.nova_kiwoom_auth_probe_v1 ADD COLUMN IF NOT EXISTS extra_strength_claimed_at timestamptz')
+        row=c.execute("""UPDATE public.nova_kiwoom_auth_probe_v1
+            SET extra_strength_claimed_at=clock_timestamp()
+            WHERE day=%s AND extra_strength_claimed_at IS NULL
+            AND claimed_at<clock_timestamp() RETURNING day""",(day,)).fetchone()
+    return row is not None
+
+def run(session,observed,env,now,claim_once=claim,claim_extra=claim_extra_strength):
     mode=env.get('NOVA_KIWOOM_AUTH_PROBE_MODE','program')
     base=dict(authenticated=False,query_verified=False,token_calls=0,quote_calls=0,orders_enabled=False,token_stored=False)
     day=now.astimezone(KST).date()
@@ -44,8 +65,13 @@ def run(session,observed,env,now,claim_once=claim):
             if pair.get('state')!='PAIR_RESEARCH_ONLY' or set(records)!={'KRX','KIS'}:
                 return dict(base,state='DAILY_ARCHIVE_NOT_READY')
         except Exception:return dict(base,state='DAILY_ARCHIVE_NOT_READY')
+    extra=env.get('NOVA_KIWOOM_EXTRA_STRENGTH_DATE')==day.isoformat()
+    if extra and (day!=EXTRA_DAY or mode!='strength' or env.get('NOVA_KIWOOM_NATIVE_EVIDENCE_ENABLED')!='1'):
+        return dict(base,state='EXTRA_SCOPE_BLOCKED')
     try:
-        if not claim_once(dsn,day):return dict(base,state='ALREADY_CLAIMED')
+        if not (claim_extra(dsn,day) if extra else claim_once(dsn,day)):
+            return dict(base,state='ALREADY_CLAIMED')
+        if extra:base['extra_strength_once']=True
     except Exception:return dict(base,state='CLAIM_UNAVAILABLE')
     base['token_calls']=1
     try:token=issue_token(session,key,secret)
