@@ -128,7 +128,7 @@ def read(dsn,now):
         if c.execute('SELECT to_regclass(%s)',(TABLE,)).fetchone()==(None,):
             return dict(base(),state='NO_EVIDENCE',observations=0,matured=0,candidate_matured=0,rows=[],comparison=compare([]),independent_sample_sufficient=False)
         records=c.execute(f"""SELECT e.day,e.kind,e.observed_at,e.digest,
-               CASE WHEN octet_length(e.body)<=%s THEN e.body ELSE NULL END,e.stored_at,a.claimed_at
+               CASE WHEN octet_length(e.body)<=%s THEN e.body ELSE NULL END,e.stored_at,COALESCE((to_jsonb(a)->>'extra_strength_claimed_at')::timestamptz,a.claimed_at)
                FROM {TABLE} e LEFT JOIN public.nova_kiwoom_auth_probe_v1 a ON a.day=e.day
                WHERE e.kind='strength' ORDER BY e.day LIMIT %s""",(MAX_ENVELOPE_BYTES,MAX_ROWS+1)).fetchall()
         if len(records)>MAX_ROWS:raise ValueError('PILOT_CAP')

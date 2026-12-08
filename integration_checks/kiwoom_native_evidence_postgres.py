@@ -48,6 +48,16 @@ def main():
         assert forward.read(DB,datetime.now(KST))['state']=='NO_EVIDENCE'
         assert probe.claim(DB,today)
         assert not probe.claim(DB,today)
+        with psycopg.connect(DB) as c:
+            original_claim=c.execute('SELECT claimed_at FROM public.nova_kiwoom_auth_probe_v1 WHERE day=%s',(today,)).fetchone()[0]
+        before_extra=bundle()
+        with patch.object(probe,'EXTRA_DAY',today):
+            assert probe.claim_extra_strength(DB,today)
+            assert not probe.claim_extra_strength(DB,today)
+        with psycopg.connect(DB) as c:
+            original,extra=c.execute('SELECT claimed_at,extra_strength_claimed_at FROM public.nova_kiwoom_auth_probe_v1 WHERE day=%s',(today,)).fetchone()
+            assert original==original_claim and extra>original
+        rejects(lambda:save(before_extra),'CLAIM_OR_CLOCK')
         b=bundle()
         with psycopg.connect(DB) as lock:
             lock.execute('SELECT pg_advisory_xact_lock(%s)',(store.LOCK,))
