@@ -42,10 +42,29 @@ def unpack(row,day,prior,observed_at):
         parts[m]=q
     return parts,manifest['market_counts'],h
 
+def observation_window(db):
+    if db.execute('SELECT current_database(),current_user').fetchone()!=('neondb','nova_atr_source_reader'):raise ValueError('SOURCE_IDENTITY')
+    if db.execute("SELECT has_table_privilege(current_user,'nova_krx_daily_v1.daily','INSERT,UPDATE,DELETE,TRUNCATE')").fetchone()!=(False,):raise ValueError('SOURCE_WRITE_PRIVILEGE')
+    now=local(db.execute('SELECT clock_timestamp()').fetchone()[0])
+    sessions=list(reviewed_sessions(FIRST,now.date()))
+    published=latest_published(now,sessions)
+    if published is None or published<f.FIRST_ANCHOR or now.date() not in sessions:raise ValueError('NOT_READY')
+    opening=local(get_krx_calendar(now.date()).session_open(now.date().isoformat()).to_pydatetime())
+    if now>=opening or published!=sessions[-2]:raise ValueError('LATE_OR_UNPUBLISHED')
+    days=[x.strftime('%Y%m%d') for x in sessions if BASE<x<=published]
+    if len(days)>120:raise ValueError('PILOT_HISTORY_CAP')
+    return now,sessions,published,opening,days
+
 def prepare(root,source_dsn,*,cache_dir=None):
     """Return an unpersisted observation batch; XKRX opening is not independently certified."""
     import psycopg
     if root is not None and cache_dir is not None:raise ValueError('HISTORY_MODE')
+    with psycopg.connect(source_dsn,connect_timeout=8) as db:
+        db.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
+        db.execute("SET LOCAL statement_timeout='10s'")
+        _,_,_,_,required=observation_window(db)
+        found=[r[0] for r in db.execute('SELECT day FROM nova_krx_daily_v1.daily WHERE day=ANY(%s) ORDER BY day',(required,)).fetchall()]
+        if found!=required:raise ValueError('MISSING_ARCHIVE_DAY')
     if cache_dir is not None:
         from nova_atr_history_cache import load
         frames,old_days,chosen=load(source_dsn,cache_dir)
@@ -59,17 +78,8 @@ def prepare(root,source_dsn,*,cache_dir=None):
     with psycopg.connect(source_dsn,connect_timeout=8) as db:
         db.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
         db.execute("SET LOCAL statement_timeout='20s'")
-        if db.execute('SELECT current_database(),current_user').fetchone()!=('neondb','nova_atr_source_reader'):raise ValueError('SOURCE_IDENTITY')
-        if db.execute("SELECT has_table_privilege(current_user,'nova_krx_daily_v1.daily','INSERT,UPDATE,DELETE,TRUNCATE')").fetchone()!=(False,):raise ValueError('SOURCE_WRITE_PRIVILEGE')
-        now=local(db.execute('SELECT clock_timestamp()').fetchone()[0])
-        sessions=list(reviewed_sessions(FIRST,now.date()))
-        published=latest_published(now,sessions)
-        if published is None or published<f.FIRST_ANCHOR or now.date() not in sessions:raise ValueError('NOT_READY')
-        opening=local(get_krx_calendar(now.date()).session_open(now.date().isoformat()).to_pydatetime())
-        if now>=opening or published!=sessions[-2]:raise ValueError('LATE_OR_UNPUBLISHED')
+        now,sessions,published,opening,days=observation_window(db)
         if old_days!=[x.strftime('%Y%m%d') for x in sessions if x<=BASE]:raise ValueError('HISTORY_CALENDAR_MISMATCH')
-        days=[x.strftime('%Y%m%d') for x in sessions if BASE<x<=published]
-        if len(days)>120:raise ValueError('PILOT_HISTORY_CAP')
         prior=dict(d.BASE_COUNTS);hashes=[]
         for day in days:
             row=db.execute('SELECT day,body,digest,stock_rows,summary,stored_at FROM nova_krx_daily_v1.daily WHERE day=%s',(day,)).fetchone()
