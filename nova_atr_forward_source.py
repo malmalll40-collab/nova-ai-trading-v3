@@ -44,7 +44,13 @@ def unpack(row,day,prior,observed_at):
 def prepare(root,source_dsn):
     """Return an unpersisted observation batch; XKRX opening is not independently certified."""
     import psycopg
-    frames,old_days,chosen=history(root)
+    if root is None:
+        import tempfile
+        from pathlib import Path
+        from nova_atr_history_restore import restore
+        with tempfile.TemporaryDirectory(prefix='nova-atr-history-') as t:
+            frames,old_days,chosen=restore(source_dsn,Path(t))
+    else:frames,old_days,chosen=history(root)
     with psycopg.connect(source_dsn,connect_timeout=8) as db:
         db.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
         db.execute("SET LOCAL statement_timeout='20s'")
