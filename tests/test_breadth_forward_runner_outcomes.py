@@ -1,0 +1,58 @@
+from datetime import date,datetime,timedelta
+import pytest
+from krx_publication import KST
+import nova_breadth_forward_runner as runner
+import nova_breadth_forward_outcomes as m
+
+def test_runner_disabled_and_late_never_connect(monkeypatch):
+    now=datetime(2026,12,9,10,tzinfo=KST)
+    monkeypatch.setattr(runner.snap,'schedule',lambda n:(_ for _ in ()).throw(ValueError('ENTRY_ALREADY_OPEN')))
+    assert runner.run(None,None,now=now)['state']=='DISABLED'
+    assert runner.run(None,None,now=now,enabled=True)['state']=='ENTRY_ALREADY_OPEN'
+
+def test_runner_missing_credentials_blocks(monkeypatch):
+    now=datetime(2026,12,9,8,35,tzinfo=KST)
+    monkeypatch.setattr(runner.snap,'schedule',lambda n:('20261208',n.replace(hour=9)))
+    with pytest.raises(ValueError,match='NOT_CONFIGURED'):runner.run('source',None,now=now,enabled=True)
+
+def test_outcome_cost_and_invalid_bar():
+    days=['20261208','20261209','20261210','20261211','20261214','20261215']
+    rows={d:(100,106,99,105,1000,10000,0 if i else 5) for i,d in enumerate(days)}
+    net,mae=m.result_for(rows,days)
+    assert net==pytest.approx(100*(105*.9985/(100*1.0015)-1))
+    assert mae==pytest.approx(-1)
+    rows[days[-1]]=(100,106,99,105,1000,20000,0)
+    with pytest.raises(ValueError,match='OUTCOME_GAP_OR_BREAK'):m.result_for(rows,days)
+
+def test_audit_separate_paths_and_missing_observations(monkeypatch):
+    sessions=[date(2026,12,1)+timedelta(days=i) for i in range(150)]
+    sessions=[d for d in sessions if d.weekday()<5]
+    window=[d for d in sessions if d>=m.snap.FIRST][:60]
+    panel=('005930.KS','247540.KQ')
+    monkeypatch.setattr(m.snap,'PANEL',panel)
+    bar=(100,106,99,105,1000,10000,0)
+    def obs(d,weak=False):
+        i=sessions.index(d)
+        return d,dict(decision=dict(asof=sessions[i-1].strftime('%Y%m%d'),entry_day=d.isoformat(),
+            rows=[dict(symbol=s,state='EVALUATED',baseline=True,exclude_weak=not weak,mixed_only=not weak) for s in panel]),
+            inputs={s:[bar] for s in panel})
+    items=[obs(window[0],True),obs(window[1]),obs(window[6])]
+    q=m.audit(items,sessions=sessions,now=datetime(2027,4,1,10,tzinfo=KST),load=lambda s,d:bar)
+    a=q['markets']['KOSPI']
+    assert a['baseline']['entries']==2 and a['baseline']['overlap']==1
+    assert a['exclude_weak']['entries']==1 and a['exclude_weak']['overlap']==1
+    assert a['baseline']['matured']==2 and a['baseline']['clean']==2
+    assert a['baseline']['mean_net_pct'] is None
+    assert q['coverage']['missing_observation']==57
+    assert not q['prospective_qualified'] and not q['signal_authorized']
+
+def test_empty_audit_and_unpublished_outcomes(monkeypatch):
+    sessions=[date(2026,12,1)+timedelta(days=i) for i in range(150)]
+    sessions=[d for d in sessions if d.weekday()<5]
+    now=datetime(2026,12,9,10,tzinfo=KST)
+    assert m.audit([],sessions=sessions,now=now,load=lambda *a:None)['state']=='NO_EVIDENCE'
+    monkeypatch.setattr(m.snap,'PANEL',('005930.KS',))
+    obj=dict(decision=dict(asof='20261208',entry_day='2026-12-09',rows=[dict(symbol='005930.KS',state='EVALUATED',baseline=True,exclude_weak=True,mixed_only=True)]),inputs={})
+    q=m.audit([(now.date(),obj)],sessions=sessions,now=now,load=lambda *a:pytest.fail('unpublished load'))
+    assert q['markets']['KOSPI']['baseline']['pending']==1
+    assert q['markets']['KOSPI']['baseline']['matured']==0
