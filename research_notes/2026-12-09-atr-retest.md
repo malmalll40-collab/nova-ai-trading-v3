@@ -1,0 +1,10 @@
+# Frozen ATR support retest, recent 3-year exploratory replay
+Actual local replay with pinned recent stock ZIP, same 400 sampled stocks, 3879 anchors, 1485 touches, 351 retest setups, 729 observed sessions. Original baseline exactly reproduced (762 resolved, 1.1386% net, 0.8356% stress).
+First bullish/RSI confirmation within 3 bars, then close >= frozen S + 0.5 ATR within 5 bars including confirmation; reject target or new stop breach beforehand. Next distinct bar within 10 sessions, capped anchor+17, low <= S+0.25 ATR. Compare limit entry (conditional on open between new stop and target), next open if retest bar did not break stop or hit target, and second bullish/RSI confirmation within 3 bars then next open. Same frozen target, new stop S-ATR, 20-bar horizon, 15/30bp each side. Limit fill is idealized; cannot assume automatic gap cancellation with real queue/auction. No target credit for same bar intraday limit fill, stop first when ambiguous. All four variants remain research-only.
+| Method | Resolved | Wins % | Net % | Stress % | Worst % | Loss <= -10% | Unknown exits |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| First confirm |762|39.895|1.1386|0.8356|-29.5387|4.9869|65|
+| Retest limit |329|30.3951|0.8929|0.5907|-14.6137|1.5198|22|
+| Retest next open |294|31.6327|0.7890|0.4871|-19.6006|2.0408|10|
+| Retest confirm |173|41.6185|0.9180|0.6157|-21.3423|6.3584|3|
+Original panel stress retest limit +0.1116%, next open -0.0416%, retest confirm -0.2023%; extra panel +1.0072%, +0.9612%, +1.4431%. KOSPI retest confirm -0.1278%, KOSDAQ +1.6838%. Hindsight-conditioned retest cohort baseline 330 completed -1.0795% net/-1.3758% stress; NOT an ex ante classifier or paired trade equivalence. Do not promote. Same dates as prior research, no independent future holdout; missing/censored outcomes, unverified adjusted prices/calendar, no independent execution validation. New thresholds are exploratory, not optimized. Five focused local tests passed. Local report SHA256 7f69f5302e10d5ac4067c1604189e08676c0f2b80178821c756ecb7cfb20932c. No provider calls or live signal changes.
