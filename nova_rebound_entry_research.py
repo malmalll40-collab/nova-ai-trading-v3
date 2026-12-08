@@ -41,9 +41,10 @@ def market_states(index,days):
         out[market]=dict(zip(days,states.tolist()))
     return out
 
-def panel(codes,size=30):
+def panel(codes,size=30,offset=0):
     require(type(size) is int and size in (30,100),'PANEL_SIZE')
-    return sorted(set(codes),key=lambda s:(hashlib.sha256(('NOVA_REBOUND_FIXED_V1:'+s).encode()).hexdigest(),s))[:size]
+    require(type(offset) is int and (offset==0 or (offset==100 and size==100)),'PANEL_OFFSET')
+    return sorted(set(codes),key=lambda s:(hashlib.sha256(('NOVA_REBOUND_FIXED_V1:'+s).encode()).hexdigest(),s))[offset:offset+size]
 
 def segments(frame,days):
     f=frame.sort_values(['code','day']).copy()
@@ -99,7 +100,7 @@ def summarize(q):
         mean_stress_pct=q['stress_sum']/n if n else None,hit_pct=100*q['wins']/n if n else None,
         adverse_pct=100*q['adverse']/n if n else None)
 
-def audit(stock_zip,index_csv,*,panel_size=30):
+def audit(stock_zip,index_csv,*,panel_size=30,panel_offset=0):
     require(file_sha(stock_zip)==STOCK_SHA and file_sha(index_csv)==INDEX_SHA,'SOURCE_HASH')
     index=pd.read_csv(index_csv,dtype={'day':str});days=sorted(index.day.unique())
     require(len(days)==729 and days[0]=='20231127' and days[-1]=='20261125','CALENDAR')
@@ -112,7 +113,7 @@ def audit(stock_zip,index_csv,*,panel_size=30):
             require(len(files)==4,'ARCHIVE_SCOPE')
             dtype={'BAS_DD':str,'ISU_CD':str}
             first=pd.read_csv(z.open(files[0]),usecols=COLS,dtype=dtype)
-            codes=panel(first.loc[first.BAS_DD.eq(days[0]),'ISU_CD'],panel_size)
+            codes=panel(first.loc[first.BAS_DD.eq(days[0]),'ISU_CD'],panel_size,panel_offset)
             require(len(codes)==panel_size,'PANEL')
             frames=[];seen=set()
             for name in files:
@@ -128,11 +129,12 @@ def audit(stock_zip,index_csv,*,panel_size=30):
                 for metric,value in q.items():totals[key][metric]+=value
             reports[market]=dict(panel_symbols=len(codes),eligible_symbols=len(used),raw_rows=len(f),results={m+'_'+y:summarize(q) for (m,y),q in stats.items()})
     return dict(state='EXPLORATORY_REBOUND_ENTRY_ONLY',first_day=days[0],last_day=days[-1],sessions=len(days),
-        markets=reports,stability=audit.report(reports),combined_markets={m+'_'+y:summarize(q) for (m,y),q in totals.items()},
+        markets=reports,panel_size_per_market=panel_size,panel_offset=panel_offset,disjoint_from_first_100=panel_offset==100,stability=audit.report(reports),combined_markets={m+'_'+y:summarize(q) for (m,y),q in totals.items()},
         research_only=True,production_parity=False,independent_holdout=False,thresholds_selected_after_prior_review=True,
         signal_authorized=False,orders_enabled=False,db_write=False,provider_calls=0)
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--stock-zip',required=True);p.add_argument('--index-csv',required=True)
     p.add_argument('--panel-size',type=int,choices=(30,100),default=30)
-    a=p.parse_args();print(json.dumps(audit(a.stock_zip,a.index_csv,panel_size=a.panel_size),allow_nan=False))
+    p.add_argument('--panel-offset',type=int,choices=(0,100),default=0)
+    a=p.parse_args();print(json.dumps(audit(a.stock_zip,a.index_csv,panel_size=a.panel_size,panel_offset=a.panel_offset),allow_nan=False))

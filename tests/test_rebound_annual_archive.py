@@ -30,3 +30,14 @@ def test_rebound_nested_200_panel():
     assert len(panel(codes,100))==100 and panel(codes,100)[:30]==panel(codes)
     assert panel(codes[::-1],100)==panel(codes,100)
     with pytest.raises(ValueError,match='PANEL_SIZE'):panel(codes,200)
+
+
+def test_second_panel_disjoint_and_deterministic():
+    codes=[str(i).zfill(6) for i in range(400)]
+    a=panel(codes,100);b=panel(codes,100,100)
+    assert len(a)==len(b)==100 and not set(a)&set(b)
+    assert b==panel(codes[::-1],100,100)
+
+def test_invalid_panel_offset_rejected():
+    for size,offset in [(30,100),(100,1),(100,-1),(100,True)]:
+        with pytest.raises(ValueError,match='PANEL_OFFSET'):panel(['000001'],size,offset)
