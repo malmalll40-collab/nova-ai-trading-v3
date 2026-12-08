@@ -189,7 +189,7 @@ def recovery_candidate(v,d,strict):
     if ret5<-.03 and ret20>=-.20:return 'rebound'
     return None
 
-def recovery_replay(frame):
+def recovery_replay(frame,*,observe=None):
     cfg=Config.for_mode('스윙');f=feature_frame(frame,'스윙')
     if len(f)!=len(frame) or not f.index.is_unique or not f.index.is_monotonic_increasing:raise ValueError('FRAME')
     stats={m:empty() for m in RECOVERY_METHODS};last={m:-1 for m in RECOVERY_METHODS};op=Counter()
@@ -199,6 +199,7 @@ def recovery_replay(frame):
         net,mae=outcome(f,i,cfg);clean=net>=3 and mae>-5
         op['evaluated']+=1;op['clean_winners']+=int(clean)
         masks=dict(baseline=b,quiet=c=='quiet',rebound=c=='rebound',combined=b or c is not None)
+        if observe is not None:observe(i,v,d,q,masks,net,mae)
         if c is not None:
             op['new_from_'+d.signal.lower()]+=1
             op['new_clean_from_'+d.signal.lower()]+=int(clean)
@@ -210,7 +211,7 @@ def recovery_replay(frame):
             last[m]=i+HORIZON
     return dict(opportunities=dict(op),trades=stats)
 
-def summarize_recovery(history,days,symbols,*,baseline_report):
+def summarize_recovery(history,days,symbols,*,baseline_report,context_audit=None):
     result={}
     for market,suffix in (('KOSPI','.KS'),('KOSDAQ','.KQ')):
         totals={m:empty() for m in RECOVERY_METHODS};op=Counter();ready=0
@@ -219,7 +220,7 @@ def summarize_recovery(history,days,symbols,*,baseline_report):
             rows=history[s]
             if classify(rows,days)[0]!='READY':continue
             frame=pd.DataFrame([rows[d][:5] for d in days],columns=FIELDS,index=pd.to_datetime(days,format='%Y%m%d'))
-            q=recovery_replay(frame);ready+=1;op.update(q['opportunities'])
+            q=(recovery_replay(frame) if context_audit is None else recovery_replay(frame,observe=context_audit.observer(s)));ready+=1;op.update(q['opportunities'])
             for m in RECOVERY_METHODS:
                 for k in totals[m]:totals[m][k]+=q['trades'][m][k]
         b=baseline_report['markets'][market];ref=b['opportunities']

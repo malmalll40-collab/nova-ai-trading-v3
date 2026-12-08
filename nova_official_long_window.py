@@ -152,12 +152,15 @@ def run(dsn):
     robustness=summarize(history,days,symbols)
     observed=observed_envelope(history,days,symbols)
     missed=summarize_missed(history,days,symbols,baseline_report=robustness)
-    recovery=summarize_recovery(history,days,symbols,baseline_report=robustness)
+    from nova_recovery_context import ContextAudit
+    context=ContextAudit(history,days,symbols)
+    recovery=summarize_recovery(history,days,symbols,baseline_report=robustness,context_audit=context)
+    recovery_context=context.report(recovery)
     from nova_official_contiguous_segments import summarize as segment_summary
     segment_report=segment_summary(history,days,symbols,baseline_report=robustness)
     from nova_official_panel_breadth import summarize as breadth_summary
     breadth_report=breadth_summary(history,days,symbols,segment_report=segment_report)
-    return dict(breadth_temporal_stability=breadth_report['filter_replay']['temporal_stability'],breadth_filter_replay=breadth_report['filter_replay'],panel_breadth=breadth_report,contiguous_segments=segment_report,early_recovery=recovery,missed_upside=missed,observed_gap_stress=observed,volume_robustness=robustness,share_turnover_comparison=turnover,state='LONG_WINDOW_READBACK_COMPLETE',first_day=days[0],last_day=DAY,bounds=[bounds(n) for n in (110,*WINDOWS)],
+    return dict(recovery_context=recovery_context,breadth_temporal_stability=breadth_report['filter_replay']['temporal_stability'],breadth_filter_replay=breadth_report['filter_replay'],panel_breadth=breadth_report,contiguous_segments=segment_report,early_recovery=recovery,missed_upside=missed,observed_gap_stress=observed,volume_robustness=robustness,share_turnover_comparison=turnover,state='LONG_WINDOW_READBACK_COMPLETE',first_day=days[0],last_day=DAY,bounds=[bounds(n) for n in (110,*WINDOWS)],
         window_comparisons=out,markets=out['330']['markets'],common_gap_dates=dict(missing),monthly_reads=reads,verified_stage_rows=count,
         latest_inventory_sampling=True,financial_gate_applied=False,independent_holdout=False,
         research_only=True,signal_authorized=False,orders_enabled=False,provider_calls=0,db_write=False)
