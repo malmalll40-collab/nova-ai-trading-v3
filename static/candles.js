@@ -13,6 +13,65 @@
  function resetArchiveGesture(){archivePointers.clear();archiveGesture=null;}
  let historical=null,datePending=false,latestDaily=null,savedIdentity=null;
  let liveTimer=null,liveController=null,livePending=false;
+ let kiwoomSocket=null,kiwoomView=null,kiwoomFreshAt=0,kiwoomTimer=null;
+ function kiwoomStop(message){
+   const ws=kiwoomSocket;kiwoomSocket=null;
+   if(ws){ws.onclose=null;ws.onerror=null;ws.onmessage=null;ws.close();}
+   if(kiwoomTimer!==null){clearTimeout(kiwoomTimer);kiwoomTimer=null;}
+   const had=!!kiwoomView;kiwoomView=null;kiwoomFreshAt=0;
+   if(byId('kiwoomChartToggle'))byId('kiwoomChartToggle').textContent='키움 실시간 일봉 연결';
+   if(byId('kiwoomChartState'))byId('kiwoomChartState').textContent=message||'미연결 · KIS REST 유지';
+   if(had)requestAnimationFrame(render);
+ }
+ function kiwoomContext(){return !historical&&!datePending&&!document.hidden&&!window.NOVA_PREVIEW_DATA&&timeframe==='1d'&&provider==='kis'&&base?.is_demo===false&&current?.symbol===base?.symbol&&/^\d{6}\.K[SQ]$/.test(base.symbol)&&window.NOVAConnect?.currentView()==='analyze';}
+ function kiwoomDisplay(event){
+   if(!kiwoomContext()||event?.type!=='daily_partial'||event.symbol!==base.symbol||event.source!=='KIWOOM_0B_KRX'||event.partial!==true||event.display_only!==true||event.signal_authorized!==false||event.orders_enabled!==false)return null;
+   const now=Date.now(),today=new Date(now+9*3600000).toISOString().slice(0,10),trade=Date.parse(event.trade_time),obs=Date.parse(event.observed_at);
+   if(event.day!==today||!Number.isFinite(trade)||!Number.isFinite(obs)||trade>obs||obs>now+2000||now-trade>8000)return null;
+   const b=event.bar;if(!b||!['open','high','low','close','volume'].every(k=>Number.isSafeInteger(b[k])&&b[k]>0)||b.low>Math.min(b.open,b.close)||b.high<Math.max(b.open,b.close))return null;
+   const x=current.chart,last=x.dates.length-1,day=chartDate(x.dates[last]);
+   if(day>today||(day===today&&!x.partial?.[last]))return null;
+   // Never merge KIS and Kiwoom OHLCV. Build a private display copy.
+   const chart=Object.fromEntries(Object.entries(x).map(([k,v])=>[k,Array.isArray(v)?v.slice():v]));
+   if(!Array.isArray(chart.partial))chart.partial=chart.dates.map(()=>false);
+   if(!Array.isArray(chart.display_only))chart.display_only=chart.dates.map(()=>false);
+   const i=day===today?last:last+1;
+   if(i>last){for(const [k,v] of Object.entries(chart))if(Array.isArray(v)&&v.length===last+1)v.push(null);chart.dates[i]=today;}
+   for(const k of ['open','high','low','close','volume'])chart[k][i]=b[k];
+   chart.partial[i]=true;chart.display_only[i]=true;updateEmaOnCurrent(chart,i);
+   return {...current,chart,kiwoom_display_only:true};
+ }
+ async function toggleKiwoom(){
+   if(kiwoomSocket){kiwoomStop();return;}
+   const id=serial,symbol=base?.symbol;
+   if(!kiwoomContext()){kiwoomStop('최신 일봉에서만 연결 가능');return;}
+   const button=byId('kiwoomChartToggle');button.disabled=true;
+   try{
+     const r=await fetch('/api/realtime/kiwoom/chart-status',{headers:getAuth(),credentials:'same-origin',cache:'no-store'});
+     if(!r.ok)throw Error('상태 조회 실패');
+     const q=await r.json();
+     if(serial!==id||base?.symbol!==symbol||!kiwoomContext())return;
+     if(q.enabled!==true){kiwoomStop('실시간 연결 미활성 또는 정규장 종료 · KIS 유지');return;}
+     const url=new URL('/api/realtime/kiwoom/chart-stream',location.href);url.protocol=location.protocol==='https:'?'wss:':'ws:';url.searchParams.set('symbol',symbol);
+     const ws=new WebSocket(url);kiwoomSocket=ws;button.textContent='키움 연결 종료';
+     byId('kiwoomChartState').textContent='연결 요청 · 실제 체결 미확인';
+     const check=()=>{if(kiwoomSocket!==ws)return;if(!kiwoomContext()||serial!==id){kiwoomStop();return;}
+       if(kiwoomView&&Date.now()-kiwoomFreshAt>8000){kiwoomView=null;requestAnimationFrame(render);byId('kiwoomChartState').textContent='체결 지연 · KIS 봉 복귀';}
+       kiwoomTimer=setTimeout(check,1000);};kiwoomTimer=setTimeout(check,1000);
+     ws.onmessage=e=>{if(kiwoomSocket!==ws||serial!==id||!kiwoomContext()){kiwoomStop();return;}
+       try{const event=JSON.parse(e.data);
+         if(event.type==='registered'){byId('kiwoomChartState').textContent='구독 승인 · 체결 대기';return;}
+         if(event.type==='complete'||event.type==='unavailable'){kiwoomStop('실시간 관찰 종료 · KIS REST 유지');return;}
+         const view=kiwoomDisplay(event);if(!view)return;
+         if(kiwoomView&&view.chart.volume.at(-1)<=kiwoomView.chart.volume.at(-1))return;
+         kiwoomView=view;kiwoomFreshAt=Date.now();
+         byId('kiwoomChartState').textContent='키움 KRX 체결 '+event.trade_time.slice(11,19)+' · 현재 미완성 일봉 · 분석 미반영';
+         requestAnimationFrame(render);
+       }catch{kiwoomStop('체결 응답 검증 실패 · KIS 유지');}};
+     ws.onclose=ws.onerror=()=>{if(kiwoomSocket===ws)kiwoomStop('키움 연결 종료 · KIS REST 유지');};
+   }catch{kiwoomStop('키움 연결 실패 · KIS REST 유지');}
+   finally{button.disabled=false;}
+ }
  let researchLookup=new Map();
  let lastSessionPhase=null,analysisPhase=null;
  // KIS is the default *display* source. The independent analysis
@@ -70,6 +129,7 @@
    el.className='candle-live-status '+variant;
  }
  function stopLive(){
+   kiwoomStop();
    if(liveTimer!==null){clearTimeout(liveTimer);liveTimer=null;}
    if(liveController){liveController.abort();liveController=null;}
    livePending=false;
@@ -623,6 +683,7 @@
    const canvas=byId('candleCanvas');if(!canvas||bound)return;
    bound=true;
    byId('chartOpenInvestorFlow')?.addEventListener('click',()=>{const s=chartFlowSymbol();if(s)window.NOVAFlow?.openSymbol(s,{fromChart:true});});
+   byId('kiwoomChartToggle')?.addEventListener('click',()=>void toggleKiwoom());
    byId('chartLoadStrength')?.addEventListener('click',()=>{const s=chartFlowSymbol();if(s)void window.NOVAFlow?.loadStrength(s);});
    byId('chartLoadFlowGraph')?.addEventListener('click',()=>{const s=chartFlowSymbol();if(s)void window.NOVAFlow?.loadChartFlow(s);});
    byId('tvCompareOpen')?.addEventListener('click',()=>{
@@ -790,6 +851,13 @@
    if(d)void jumpDate(d.replace(/^(\d{4})(\d{2})(\d{2})$/,'$1-$2-$3'),n.symbol,false);
  }
  function render(){
+   // The existing render pipeline reads current. Temporarily substitute the
+   // private display copy only during synchronous drawing, then restore KIS.
+   const original=current;
+   if(kiwoomView&&kiwoomContext()&&Date.now()-kiwoomFreshAt<=8000)current=kiwoomView;
+   try{renderChart();}finally{current=original;}
+ }
+ function renderChart(){
    syncChartFlowLink();
    showChartProExplanation();
    const canvas=byId('candleCanvas');if(!canvas||!current||!valid(current)||canvas.clientWidth<60)return;
@@ -797,7 +865,7 @@
    canvas.width=Math.round(width*device);canvas.height=Math.round(height*device);
    const ctx=canvas.getContext('2d');ctx.setTransform(device,0,0,device,0,0);ctx.clearRect(0,0,width,height);
    const {x,start,end,cnt}=range(),left=10,right=64,top=24,bottom=27,volHeight=52,sep=historical?54:ppsDailyKey(x)&&byId('ppsChartOverlay')?.checked?25:11;
-   if(!historical)requestDailyPps(x);
+   if(!historical&&!current.kiwoom_display_only)requestDailyPps(x);
    const cw=width-left-right,pBottom=height-bottom-volHeight-sep,pHeight=pBottom-top;
    if(cw<=20||pHeight<=30||cnt===0)return;
    canvas.dataset.windowStart=x.dates[start];canvas.dataset.windowEnd=x.dates[end-1];canvas.dataset.windowCount=String(cnt);

@@ -1849,6 +1849,30 @@ async def kis_ws_readonly_stream(ws: WebSocket):
         except Exception:pass
 
 
+@app.get('/api/realtime/kiwoom/chart-status')
+def kiwoom_chart_status(request: Request):
+    _authorize(request);_limit(request)
+    from nova_kiwoom_chart_stream import status
+    return JSONResponse(status(os.environ,datetime.now(KST)),headers={'Cache-Control':'no-store'})
+
+@app.websocket('/api/realtime/kiwoom/chart-stream')
+async def kiwoom_chart_stream(ws: WebSocket):
+    from urllib.parse import urlsplit
+    from nova_kiwoom_chart_stream import relay,status,symbol_ok
+    try:
+        origin=urlsplit(ws.headers.get('origin',''))
+        host=ws.headers.get('host','').split(':')[0].lower()
+        symbol=ws.query_params.get('symbol','')
+        admitted=bool(os.getenv('NOVA_ACCESS_TOKEN')) and _is_authenticated(ws) and origin.scheme in ('http','https') and origin.hostname==host and symbol_ok(symbol) and status(os.environ,datetime.now(KST))['enabled']
+    except Exception:admitted=False
+    if not admitted:
+        await ws.close(code=1008);return
+    await ws.accept()
+    try:await relay(ws,symbol)
+    finally:
+        try:await ws.close()
+        except Exception:pass
+
 @app.get('/api/analysis')
 def analysis(request:Request,symbol:str='005930.KS',mode:str='스윙',source:str='kis',cost_bps:int=15,entry_price:float|None=None):
     _authorize(request)
