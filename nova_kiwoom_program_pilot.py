@@ -55,6 +55,11 @@ def post(session,path,body,headers):
             raise ValueError('INVESTOR_REQUEST_SCOPE')
         date.fromisoformat(body['dt'])
     if headers.get('api-id')=='ka10004' and (path!=PROGRAM_PATH or body!={'stk_cd':'005930'} or headers.get('cont-yn')!='N' or headers.get('next-key')!=''):raise ValueError('DEPTH_REQUEST_SCOPE')
+    return _transport(session,path,body,headers)
+
+def _transport(session,path,body,headers):
+    # Internal network primitive. Callers must construct and validate their own
+    # fixed read-only request; legacy pilot guards remain in post().
     deadline=time.monotonic()+15
     with session.post(BASE_URL+path,json=body,headers={'Content-Type':'application/json;charset=UTF-8',**headers},
                       timeout=(5,8),allow_redirects=False,stream=True) as response:
