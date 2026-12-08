@@ -1,0 +1,53 @@
+name: NOVA breadth verified archive readback
+on:
+  pull_request:
+    paths: ['nova_breadth_verified_input.py','tests/test_breadth_verified_input.py','.github/workflows/nova-breadth-verified-input.yml']
+  push:
+    branches: [main]
+    paths: ['nova_breadth_verified_input.py','tests/test_breadth_verified_input.py','.github/workflows/nova-breadth-verified-input.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nova-breadth-verified-input-${{ github.event_name == 'pull_request' && github.run_id || 'runtime' }}
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r requirements.txt pytest
+      - run: python -m pytest -q tests/test_breadth_verified_input.py tests/test_breadth_forward_snapshot.py
+  readback:
+    needs: test
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    environment: nova-collection
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r requirements.txt
+      - name: Verify fixed panel and actual archive input
+        env:
+          NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
+        run: |
+          python - <<'PY'
+          import json,os
+          from nova_breadth_verified_input import historical_readback
+          try:
+              print(json.dumps(historical_readback(os.environ['NOVA_VOLUME_RESEARCH_DSN']),allow_nan=False))
+          except Exception as exc:
+              print(json.dumps(dict(state='VERIFIED_INPUT_BLOCKED',error_type=type(exc).__name__,db_write=False,provider_calls=0)))
+              raise SystemExit(1) from None
+          PY
