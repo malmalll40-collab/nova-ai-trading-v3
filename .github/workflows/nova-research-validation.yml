@@ -136,3 +136,5 @@ jobs:
         run: python integration_checks/kiwoom_native_evidence_postgres.py
       - name: Verify breadth forward snapshot transactions
         run: python integration_checks/breadth_snapshot_postgres.py
+      - name: Verify dedicated breadth evidence permissions
+        run: python integration_checks/breadth_dedicated_store_postgres.py
