@@ -56,3 +56,19 @@ def test_empty_audit_and_unpublished_outcomes(monkeypatch):
     q=m.audit([(now.date(),obj)],sessions=sessions,now=now,load=lambda *a:pytest.fail('unpublished load'))
     assert q['markets']['KOSPI']['baseline']['pending']==1
     assert q['markets']['KOSPI']['baseline']['matured']==0
+
+
+def test_observation_progress_distinguishes_preopen_and_missed(monkeypatch):
+    window=[date(2026,12,9),date(2026,12,10),date(2026,12,11)]
+    monkeypatch.setattr(m,'session_open',lambda d:datetime(d.year,d.month,d.day,9,tzinfo=KST))
+    before=datetime(2026,12,9,8,35,tzinfo=KST)
+    p=m.observation_progress(window,{},before)
+    assert p['due_sessions']==0 and p['observation_coverage_pct'] is None
+    assert p['awaiting_open_dates']==['2026-12-09'] and p['future_sessions']==2
+    p=m.observation_progress(window,{},before.replace(hour=9,minute=0))
+    assert p['missing_dates']==['2026-12-09'] and p['observation_coverage_pct']==0
+    p=m.observation_progress(window,{window[0]:{}},datetime(2026,12,10,10,tzinfo=KST))
+    assert p['stored_dates']==['2026-12-09'] and p['missing_dates']==['2026-12-10']
+    assert p['observation_coverage_pct']==50 and p['next_unopened_date']=='2026-12-11'
+    with pytest.raises(ValueError,match='FUTURE_OBSERVATION'):
+        m.observation_progress(window,{window[-1]:{}},before)
