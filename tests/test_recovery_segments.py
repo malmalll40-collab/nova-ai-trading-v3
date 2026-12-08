@@ -32,7 +32,7 @@ def setup(monkeypatch):
     monkeypatch.setattr(m,'recovery_replay',replay)
     def ref(n):
         return dict(eligible=n,clean_opportunities=n,buys=0,clean_captured=0,entries=0,wins=0,clean_wins=0,adverse=0)
-    seg={'markets':{market:{'full_history_ready':ref(0),'recovered_segments':ref(25 if market=='KOSPI' else 0)} for market in ('KOSPI','KOSDAQ')}}
+    seg={'markets':{market:{'cohorts':{'full_history_ready':ref(0),'recovered_segments':ref(25 if market=='KOSPI' else 0)}} for market in ('KOSPI','KOSDAQ')}}
     empty_trades={k:dict(entries=0,wins=0,clean_wins=0,adverse=0,mean_net_pct=None,hit_pct=None,clean_precision_pct=None) for k in r.RECOVERY_METHODS}
     prior={'markets':{market:dict(ready=0,opportunities={},trades=empty_trades) for market in ('KOSPI','KOSDAQ')}}
     return history,days,[symbol],seg,prior,seen
@@ -46,6 +46,6 @@ def test_segments_keep_global_cutoff_and_do_not_bridge_gap(monkeypatch):
 
 def test_segments_reject_baseline_mismatch(monkeypatch):
     history,days,symbols,seg,prior,seen=setup(monkeypatch)
-    seg['markets']['KOSPI']['recovered_segments']['eligible']=26
+    seg['markets']['KOSPI']['cohorts']['recovered_segments']['eligible']=26
     with pytest.raises(ValueError,match='SEGMENT_OPPORTUNITY_RECONCILIATION'):
         m.compare(history,days,symbols,segment_report=seg,recovery_report=prior)
