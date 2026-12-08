@@ -43,7 +43,9 @@ def post(session,path,body,headers):
         raise ValueError('DAILY_REQUEST_SCOPE')
     if headers.get('api-id')=='ka10047' and (path!=PROGRAM_PATH or body not in ({'stk_cd':'005930'},{'stk_cd':'000660'},{'stk_cd':'247540'}) or headers.get('cont-yn')!='N' or headers.get('next-key')!=''):
         raise ValueError('STRENGTH_REQUEST_SCOPE')
-    if path==INVESTOR_PATH or headers.get('api-id')==INVESTOR_API_ID:
+    if headers.get('api-id')=='ka10025':
+        if path!=INVESTOR_PATH or body!={'mrkt_tp':'001','prps_cnctr_rt':'0','cur_prc_entry':'1','prpscnt':'10','cycle_tp':'50','stex_tp':'1'} or headers.get('cont-yn')!='N' or headers.get('next-key')!='':raise ValueError('PROFILE_REQUEST_SCOPE')
+    elif path==INVESTOR_PATH or headers.get('api-id')==INVESTOR_API_ID:
         if (path!=INVESTOR_PATH or headers.get('api-id')!=INVESTOR_API_ID
             or set(body)!={'stk_cd','dt','amt_qty_tp','trde_tp','unit_tp'}
             or body.get('stk_cd') not in ('005930','000660','247540')
@@ -52,6 +54,7 @@ def post(session,path,body,headers):
             or headers.get('cont-yn')!='N' or headers.get('next-key')!=''):
             raise ValueError('INVESTOR_REQUEST_SCOPE')
         date.fromisoformat(body['dt'])
+    if headers.get('api-id')=='ka10004' and (path!=PROGRAM_PATH or body!={'stk_cd':'005930'} or headers.get('cont-yn')!='N' or headers.get('next-key')!=''):raise ValueError('DEPTH_REQUEST_SCOPE')
     deadline=time.monotonic()+15
     with session.post(BASE_URL+path,json=body,headers={'Content-Type':'application/json;charset=UTF-8',**headers},
                       timeout=(5,8),allow_redirects=False,stream=True) as response:

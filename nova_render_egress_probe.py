@@ -38,7 +38,11 @@ def _run():
         with requests.Session() as session:
             session.trust_env=False
             result=observe(session)
-            if os.getenv("NOVA_KIWOOM_AUTH_PROBE_DATE")==datetime.now(ZoneInfo("Asia/Seoul")).date().isoformat():
+            now=datetime.now(ZoneInfo("Asia/Seoul"))
+            if os.getenv("NOVA_KIWOOM_REMAINING_DATE")==now.date().isoformat():
+                from nova_kiwoom_remaining_pilot import run as remaining
+                emit("kiwoom_remaining_pilot_v1",remaining(session,result,os.environ,now))
+            elif os.getenv("NOVA_KIWOOM_AUTH_PROBE_DATE")==now.date().isoformat():
                 from nova_kiwoom_auth_probe import run
                 emit("kiwoom_auth_probe_v1",run(session,result,os.environ,datetime.now(ZoneInfo("Asia/Seoul"))))
     except Exception:
