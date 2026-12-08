@@ -60,18 +60,21 @@ def read_members(root,manifest):
     if seen['KOSPI']!=seen['KOSDAQ'] or len(days)!=729 or a.sha(','.join(days).encode())!=DATE_SHA:raise ValueError('HISTORY_DATE_HASH')
     return frames,days,chosen
 
+def checked_manifest(db):
+    if db.execute('SELECT current_database(),current_user').fetchone()!=('neondb',ROLE):raise ValueError('SOURCE_IDENTITY')
+    for table in ('nova_energy_pro_archive_read.manifest','nova_energy_pro_archive_read.chunk','nova_energy_pro_archive_read.verified_member','nova_krx_daily_v1.daily'):
+        if db.execute('SELECT has_table_privilege(current_user,%s,%s)',(table,'INSERT,UPDATE,DELETE,TRUNCATE')).fetchone()!=(False,):raise ValueError('SOURCE_WRITE_PRIVILEGE')
+    rows=db.execute('SELECT body,coverage FROM nova_energy_pro_archive_read.manifest LIMIT 2').fetchall()
+    if len(rows)!=1:raise ValueError('MANIFEST_COUNT')
+    proof=db.execute('SELECT name,rows,sha FROM nova_energy_pro_archive_read.verified_member LIMIT 9').fetchall()
+    return decode_manifest(*rows[0],proof)
+
 def restore(dsn,root):
     import psycopg
     with psycopg.connect(dsn,connect_timeout=8) as db:
         db.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
         db.execute("SET LOCAL statement_timeout='25s'")
-        if db.execute('SELECT current_database(),current_user').fetchone()!=('neondb',ROLE):raise ValueError('SOURCE_IDENTITY')
-        for table in ('nova_energy_pro_archive_read.manifest','nova_energy_pro_archive_read.chunk','nova_energy_pro_archive_read.verified_member','nova_krx_daily_v1.daily'):
-            if db.execute('SELECT has_table_privilege(current_user,%s,%s)',(table,'INSERT,UPDATE,DELETE,TRUNCATE')).fetchone()!=(False,):raise ValueError('SOURCE_WRITE_PRIVILEGE')
-        rows=db.execute('SELECT body,coverage FROM nova_energy_pro_archive_read.manifest LIMIT 2').fetchall()
-        if len(rows)!=1:raise ValueError('MANIFEST_COUNT')
-        proof=db.execute('SELECT name,rows,sha FROM nova_energy_pro_archive_read.verified_member LIMIT 9').fetchall()
-        m=decode_manifest(*rows[0],proof)
+        m=checked_manifest(db)
         def fetch(name):return db.execute('SELECT body,rows,raw_sha FROM nova_energy_pro_archive_read.chunk WHERE name=%s',(name,)).fetchone()
         restore_members(m,fetch,root)
     return read_members(root,m)

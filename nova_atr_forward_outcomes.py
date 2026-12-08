@@ -66,7 +66,8 @@ def run(source_dsn,research_dsn):
     with psycopg.connect(source_dsn,connect_timeout=8) as db:
         db.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
         db.execute("SET LOCAL statement_timeout='20s'")
-        if db.execute('SELECT current_database()').fetchone()!=('neondb',):raise ValueError('SOURCE_DATABASE')
+        if db.execute('SELECT current_database(),current_user').fetchone()!=('neondb','nova_atr_source_reader'):raise ValueError('SOURCE_IDENTITY')
+        if db.execute("SELECT has_table_privilege(current_user,'nova_krx_daily_v1.daily','INSERT,UPDATE,DELETE,TRUNCATE')").fetchone()!=(False,):raise ValueError('SOURCE_WRITE_PRIVILEGE')
         now=local(db.execute('SELECT clock_timestamp()').fetchone()[0])
         if any(stored>now for _,stored in batches):raise ValueError('CLOCK_SKEW')
         sessions=list(get_krx_session_dates(src.BASE,now.date()))

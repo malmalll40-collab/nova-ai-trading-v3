@@ -4,7 +4,8 @@ Offline runner only. No collector, provider, server or research DB writes.
 from datetime import date,datetime
 import pandas as pd
 from forward_shadow import daily_archive as d,collector as c
-from krx_calendar_verified import get_krx_session_dates,get_krx_calendar
+from krx_calendar_verified import get_krx_calendar
+from nova_atr_reviewed_calendar import reviewed_sessions
 from krx_publication import local,latest_published
 import nova_atr_reversal_research as a
 import nova_atr_forward_contract as f
@@ -41,10 +42,14 @@ def unpack(row,day,prior,observed_at):
         parts[m]=q
     return parts,manifest['market_counts'],h
 
-def prepare(root,source_dsn):
+def prepare(root,source_dsn,*,cache_dir=None):
     """Return an unpersisted observation batch; XKRX opening is not independently certified."""
     import psycopg
-    if root is None:
+    if root is not None and cache_dir is not None:raise ValueError('HISTORY_MODE')
+    if cache_dir is not None:
+        from nova_atr_history_cache import load
+        frames,old_days,chosen=load(source_dsn,cache_dir)
+    elif root is None:
         import tempfile
         from pathlib import Path
         from nova_atr_history_restore import restore
@@ -54,9 +59,10 @@ def prepare(root,source_dsn):
     with psycopg.connect(source_dsn,connect_timeout=8) as db:
         db.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
         db.execute("SET LOCAL statement_timeout='20s'")
-        if db.execute('SELECT current_database()').fetchone()!=('neondb',):raise ValueError('SOURCE_DATABASE')
+        if db.execute('SELECT current_database(),current_user').fetchone()!=('neondb','nova_atr_source_reader'):raise ValueError('SOURCE_IDENTITY')
+        if db.execute("SELECT has_table_privilege(current_user,'nova_krx_daily_v1.daily','INSERT,UPDATE,DELETE,TRUNCATE')").fetchone()!=(False,):raise ValueError('SOURCE_WRITE_PRIVILEGE')
         now=local(db.execute('SELECT clock_timestamp()').fetchone()[0])
-        sessions=list(get_krx_session_dates(FIRST,now.date()))
+        sessions=list(reviewed_sessions(FIRST,now.date()))
         published=latest_published(now,sessions)
         if published is None or published<f.FIRST_ANCHOR or now.date() not in sessions:raise ValueError('NOT_READY')
         opening=local(get_krx_calendar(now.date()).session_open(now.date().isoformat()).to_pydatetime())
@@ -74,4 +80,4 @@ def prepare(root,source_dsn):
         now=local(db.execute('SELECT clock_timestamp()').fetchone()[0])
         if now>=opening:raise ValueError('LATE_OR_UNPUBLISHED')
         reports={m:f.observe(frames[m],sessions,now,opening,m,chosen[m],archive_sha) for m in a.MARKETS}
-        return dict(state='ATR_PREPARED_RESEARCH_ONLY',policy_sha256=f.POLICY_SHA,prepared_at=now.isoformat(),entry_open=opening.isoformat(),entry_day=opening.date().isoformat(),asof=published.isoformat(),archive_sha256=archive_sha,source_days=hashes,reports=reports,calendar_basis='XKRX_NOT_INDEPENDENTLY_CERTIFIED',independent_observation_verified=False,signal_authorized=False,orders_enabled=False)
+        return dict(state='ATR_PREPARED_RESEARCH_ONLY',policy_sha256=f.POLICY_SHA,prepared_at=now.isoformat(),entry_open=opening.isoformat(),entry_day=opening.date().isoformat(),asof=published.isoformat(),archive_sha256=archive_sha,source_days=hashes,reports=reports,calendar_basis='XKRX_ATR_REVIEWED_HISTORICAL_EXCEPTIONS_NOT_FULLY_CERTIFIED',independent_observation_verified=False,signal_authorized=False,orders_enabled=False)
