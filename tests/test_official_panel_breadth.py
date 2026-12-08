@@ -62,10 +62,11 @@ def test_unavailable_context_excluded_from_both_research_filters():
 def test_temporal_blocks_partition_mature_global_dates():
     _,days=data(650)
     lookup,bounds=m.periods(days)
-    assert list(lookup)==days[455:-5]
+    assert m.historical_cutoff(days)==int(len(days)*.7)==454
+    assert list(lookup)==days[454:-5]
     assert len(bounds)==3
-    assert [sum(x==i for x in lookup.values()) for i in range(3)]==[63,63,64]
-    assert bounds[0]['first_day']==days[455] and bounds[-1]['last_day']==days[-6]
+    assert [sum(x==i for x in lookup.values()) for i in range(3)]==[63,64,64]
+    assert bounds[0]['first_day']==days[454] and bounds[-1]['last_day']==days[-6]
 
 def test_period_attribution_preserves_open_position_across_boundary():
     stats={k:m.empty() for k in m.POLICIES}
