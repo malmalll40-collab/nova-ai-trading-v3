@@ -55,3 +55,19 @@ def test_run_explicit_two_symbol_scope_and_one_token(monkeypatch):
     assert q['stored_symbols']==2 and q['quote_calls']==8 and q['token_calls']==1 and len(calls)==8
     assert m.run(None,o,env,NOW,scope=lambda *a:MEMBERS,claim_once=lambda *a:False)['state']=='ALREADY_CLAIMED'
     assert not q['orders_enabled']
+
+
+def test_verified_archive_keeps_supported_codes_and_reconciles_total(monkeypatch):
+    from forward_shadow import daily_archive,collector
+    day='20261207'
+    obj={'stk_bydd_trd':{'OutBlock_1':[{'ISU_CD':'000660'},{'ISU_CD':'00104K'}]},
+         'ksq_bydd_trd':{'OutBlock_1':[{'ISU_CD':'247540'}]},
+         'kospi_dd_trd':{},'kosdaq_dd_trd':{}}
+    summary=dict(source='KRX_OFFICIAL',complete=True,day=day,market_counts={'KOSPI':2,'KOSDAQ':1},
+                 sha256='a',response_sha256={},index_close={})
+    monkeypatch.setattr(daily_archive,'verify',lambda *a:obj)
+    monkeypatch.setattr(collector,'convert',lambda *a:(b'',summary))
+    record=(b'x','digest',summary,3)
+    assert set(m.archive_members(record,day))=={'000660.KS','247540.KQ'}
+    obj['ksq_bydd_trd']['OutBlock_1'][0]['ISU_CD']='000660'
+    with pytest.raises(ValueError,match='UNIVERSE_IDENTITY'):m.archive_members(record,day)

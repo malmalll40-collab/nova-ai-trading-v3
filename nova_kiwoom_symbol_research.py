@@ -41,9 +41,13 @@ def archive_members(record,day):
         if kind!='sto':continue
         for row in obj[service]['OutBlock_1']:
             code=row['ISU_CD'];symbol=code+('.KS' if market=='KOSPI' else '.KQ')
-            if not symbol_ok(symbol) or code in codes:raise ValueError('UNIVERSE_IDENTITY')
-            codes.add(code);members[symbol]=row
-    if len(members)!=n:raise ValueError('UNIVERSE_COUNT')
+            if not isinstance(code,str) or not re.fullmatch(r'[0-9A-Z]{6}',code) or code in codes:raise ValueError('UNIVERSE_IDENTITY')
+            codes.add(code)
+            # The existing NOVA search and these Kiwoom adapters support
+            # six-digit codes only. Preserve total archive reconciliation
+            # while excluding other code formats from network admission.
+            if symbol_ok(symbol):members[symbol]=row
+    if len(codes)!=n or not members:raise ValueError('UNIVERSE_COUNT')
     return members
 
 def sessions(now):
@@ -131,7 +135,7 @@ def capture(session,token,kind,symbol,days,members,now,credentials,kis=None):
     elif kind=='program':q=dict(native_summary(obj,days),state='PROGRAM_NATIVE_RESEARCH_ONLY')
     else:q=daily_compare(obj,symbol,days[-1],members[symbol],kis)
     return dict({**q,**META},kind=kind,symbol=symbol,api_id=api,asof=days[-1].isoformat(),
-                observed_at=finish.isoformat(),response_sha256=hashlib.sha256(raw).hexdigest(),response_bytes=len(raw))
+                observed_at=finish.isoformat(),response_symbol_verified=kind=='daily',response_sha256=hashlib.sha256(raw).hexdigest(),response_bytes=len(raw))
 
 def eligible(now):
     now=local(now)
@@ -178,7 +182,7 @@ def run(session,observed,env,now,*,scope=load_scope,claim_once=claim,save_once=s
         days=sessions(now);members=scope(dsn,days);symbols=select_symbols(env.get('NOVA_KIWOOM_UNIVERSE_SYMBOLS'),members)
         if not claim_once(dsn,now,symbols,days[-1]):return dict(q,state='ALREADY_CLAIMED')
     except Exception:return dict(q,state='SCOPE_OR_CLAIM_UNAVAILABLE')
-    q.update(token_calls=1,archive_day=days[-1].isoformat(),universe_count=len(members),selected_symbols=list(symbols),results={})
+    q.update(token_calls=1,archive_day=days[-1].isoformat(),universe_count=len(members),six_digit_codes_only=True,selected_symbols=list(symbols),results={})
     try:token=issue_token(session,key,secret)
     except Exception:return dict(q,state='AUTH_FAILED')
     creds=(key,secret,token)
