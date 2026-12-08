@@ -56,3 +56,11 @@ def test_private_output_no_overwrite(tmp_path):
     f=tmp_path/'receipt.json';r=capture(Session());m.save_new(f,r)
     assert json.loads(f.read_text())==r
     with pytest.raises(FileExistsError):m.save_new(f,r)
+
+def test_double_negative_net_only_and_accounting():
+    p=payload();r=p['stk_daly_prm_trde_trnsn'][0]
+    r.update(prm_buy_qty='100',prm_sell_qty='120',prm_netprps_qty='--20')
+    assert capture(Session(p))['report']['positive_native_net_days']==4
+    for k,v in [('prm_netprps_qty','--21'),('prm_netprps_qty','---20'),('prm_buy_qty','--100')]:
+        q=payload();q['stk_daly_prm_trde_trnsn'][0].update(r);q['stk_daly_prm_trde_trnsn'][0][k]=v
+        with pytest.raises(ValueError):capture(Session(q))

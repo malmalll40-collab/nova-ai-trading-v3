@@ -35,3 +35,15 @@ def test_disabled_default_conflict_and_date():
     assert not m.enabled(dict(e,NOVA_KIWOOM_REMAINING_DATE='2026-12-09'),NOW)
     assert not m.enabled(dict(e,NOVA_KIWOOM_ON_DEMAND_ENABLED='1'),NOW)
     assert not m.enabled(e,NOW.replace(day=10))
+
+def test_durable_admission_denial_precedes_provider(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    sent=[]
+    async def send(q):sent.append(q)
+    monkeypatch.setattr(m,'status',lambda *a:{'enabled':True})
+    monkeypatch.setattr(m,'LAST_ATTEMPT',0.)
+    monkeypatch.setattr(m,'admit',lambda *a:(None,'DAILY_BUDGET'))
+    monkeypatch.setattr(m,'preflight',lambda *a:(_ for _ in ()).throw(AssertionError('no provider')))
+    asyncio.run(m.relay(SimpleNamespace(send_json=send),SYMBOL))
+    assert sent==[{'type':'unavailable','reason':'DAILY_BUDGET'}] and not m.BUSY.locked()
