@@ -53,6 +53,11 @@ def observation_progress(window,by_day,now):
                 stored_dates=stored,missing_dates=missing,awaiting_open_dates=awaiting,
                 next_unopened_date=(awaiting+future)[0] if awaiting or future else None)
 
+def validate_stored_clock(prepared,opened,stored,now):
+    # A valid pre-open observation is already auditable before the opening bell.
+    require(prepared<=stored<=now and stored<opened and
+            (stored-prepared).total_seconds()<=120,'STORED_CLOCK')
+
 def audit(observations,*,sessions,now,load):
     now=local(now);sessions=list(sessions)
     require(sessions==sorted(set(sessions)),'CALENDAR')
@@ -64,6 +69,9 @@ def audit(observations,*,sessions,now,load):
     missing_dates=set(progress['missing_dates'])
     published=set(split_sessions(now,sessions)[0])
     coverage=Counter();totals={m:{p:stats() for p in POLICIES} for m in ('KOSPI','KOSDAQ')}
+    panel_coverage={market:dict(panel_symbols=sum(s.endswith(suffix) for s in snap.PANEL),
+                                evaluated=0,unavailable=0)
+                    for market,suffix in (('KOSPI','.KS'),('KOSDAQ','.KQ'))}
     last={}
     for d in window:
         if d>now.date():continue
@@ -83,6 +91,7 @@ def audit(observations,*,sessions,now,load):
             require(row['state'] in ('EVALUATED','UNAVAILABLE') and all(type(row[p]) is bool for p in POLICIES),'DECISION_STATE')
             require(not row['exclude_weak'] or row['baseline'],'POLICY_ORDER')
             require(not row['mixed_only'] or row['exclude_weak'],'POLICY_ORDER')
+            panel_coverage[market][row['state'].lower()]+=1
             if row['state']=='UNAVAILABLE':
                 require(not any(row[p] for p in POLICIES),'UNAVAILABLE_SELECTED')
                 coverage['unavailable_symbol_decision']+=1;continue
@@ -118,7 +127,13 @@ def audit(observations,*,sessions,now,load):
                      hit_pct=round(100*q['wins']/n,2) if n>=MIN_TRADES else None,
                      clean_capture_pct=round(100*q['clean_captured']/q['clean_opportunities'],2) if q['clean_opportunities'] else None,
                      sufficient_for_descriptive_rates=n>=MIN_TRADES)
-    return dict(state='FORWARD_DESCRIPTIVE_ONLY' if observations else 'NO_EVIDENCE',coverage=dict(coverage),observation_progress=progress,markets=totals,
+    for q in panel_coverage.values():
+        expected=progress['due_sessions']*q['panel_symbols']
+        missing=progress['missing_sessions']*q['panel_symbols']
+        require(q['evaluated']+q['unavailable']+missing==expected,'PANEL_COVERAGE_RECONCILIATION')
+        q.update(expected_decisions=expected,missing_session_decisions=missing,
+                 evaluated_pct=round(100*q['evaluated']/expected,2) if expected else None)
+    return dict(state='FORWARD_DESCRIPTIVE_ONLY' if observations else 'NO_EVIDENCE',coverage=dict(coverage),observation_progress=progress,panel_coverage=panel_coverage,markets=totals,
                 horizon=HORIZON,min_matured_per_policy_market=MIN_TRADES,observed_paths_only=True,
                 missing_observations_can_change_paths=True,independent_holdout=False,prospective_qualified=False,
                 performance_established=False,signal_authorized=False,orders_enabled=False,db_write=False,provider_calls=0)
@@ -134,7 +149,7 @@ def read(source_dsn,writer_dsn,*,now):
         records=c.execute(f'SELECT entry_day,prepared_at,entry_open,digest,packed,stored_at FROM {store.TABLE} ORDER BY entry_day LIMIT 61').fetchall()
         require(len(records)<=60,'CAP')
         for day,prepared,opened,digest,packed,stored in records:
-            require(prepared<=stored<opened<=now and (stored-prepared).total_seconds()<=120,'STORED_CLOCK')
+            validate_stored_clock(prepared,opened,stored,now)
             packed=bytes(packed);evidence.verify(packed,digest);obj=evidence.unpack(packed,digest)
             d=obj['decision']
             require(d['entry_day']==day.isoformat() and local(datetime.fromisoformat(d['prepared_at']))==prepared
