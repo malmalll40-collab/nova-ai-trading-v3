@@ -189,11 +189,13 @@ def recovery_candidate(v,d,strict):
     if ret5<-.03 and ret20>=-.20:return 'rebound'
     return None
 
-def recovery_replay(frame,*,observe=None):
+def recovery_replay(frame,*,observe=None,decision_start=None):
     cfg=Config.for_mode('스윙');f=feature_frame(frame,'스윙')
     if len(f)!=len(frame) or not f.index.is_unique or not f.index.is_monotonic_increasing:raise ValueError('FRAME')
     stats={m:empty() for m in RECOVERY_METHODS};last={m:-1 for m in RECOVERY_METHODS};op=Counter()
-    for i in range(max(WARMUP-1,int(len(f)*.7)),len(f)-HORIZON):
+    start=int(len(f)*.7) if decision_start is None else decision_start
+    if type(start) is not int or not 0<=start<=len(f):raise ValueError('DECISION_START')
+    for i in range(max(WARMUP-1,start),len(f)-HORIZON):
         v=f.iloc[:i+1];d=decide(v,cfg);q=quality_gate(v,cfg,raw_signal=d.signal)
         b=q['strict_signal']=='BUY';c=recovery_candidate(v,d,q['strict_signal'])
         net,mae=outcome(f,i,cfg);clean=net>=3 and mae>-5
