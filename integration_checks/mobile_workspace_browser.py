@@ -185,9 +185,11 @@ def independent_searches(page):
     expect(page.locator('#ppsChartStatus')).to_contain_text('PPS 날짜 신호 1건')
     expect(page.locator('#ppsChartStatus')).to_contain_text('일부 날짜 미확인')
     expect(page.locator('#candleDetails')).to_contain_text('120일 위치 55.00%')
-    page.locator('#ppsChartOverlay').uncheck(force=True)
+    page.locator('label:has(#ppsChartOverlay)').click()
+    expect(page.locator('#ppsChartOverlay')).not_to_be_checked()
     expect(page.locator('#ppsChartStatus')).to_have_text('PPS 표시 꺼짐')
-    page.locator('#ppsChartOverlay').check(force=True)
+    page.locator('label:has(#ppsChartOverlay)').click()
+    expect(page.locator('#ppsChartOverlay')).to_be_checked()
     expect(page.locator('#ppsChartStatus')).to_contain_text('PPS 날짜 신호 1건')
     # CDP dispatches native trusted touch input (not JS synthetic events).
     canvas.scroll_into_view_if_needed()
@@ -568,39 +570,6 @@ def connected_chart(page, url, sample):
     expect(page.locator('#chartKiwoomSummary')).to_contain_text('투자자 수급')
     assert strength_requests[-2:]==['247540.KQ','247540.KQ'] and len(decisions)==1
     page.evaluate("window.NOVAFlow.chartSymbolChanged('005930.KS')")
-    from datetime import datetime,timedelta,timezone
-    from zoneinfo import ZoneInfo
-    # Pin a date after the fixture's latest completed candle, independent of CI date.
-    kst=ZoneInfo('Asia/Seoul')
-    fixture_day=max(datetime.now(kst).date(),datetime.fromisoformat(str(base_chart['dates'][-1])[:10]).date())+timedelta(days=1)
-    fixed=datetime.combine(fixture_day,datetime.min.time(),tzinfo=kst).replace(hour=11,second=3)
-    page.clock.set_fixed_time(fixed)
-    assert not sockets and not status_requests, 'Closed market must not request a socket'
-    session_fixture.update(is_open=True,status='OPEN',day=fixture_day.isoformat(),as_of=fixed.isoformat())
-    page.evaluate("window.NOVACandles.selectPeriod(true)")
-    expect(page.locator('#kiwoomChartState')).to_contain_text('구독 승인')
-    expect(page.locator('#kiwoomChartToggle')).to_have_count(0)
-    assert len(sockets)==1 and len(status_requests)==1
-    prior_prices=list(period_requests)
-    old_price=page.locator('#terminalPrice').inner_text()
-    event=dict(type='daily_partial',symbol='000660.KS',day=fixture_day.isoformat(),
-        trade_time=(fixed-timedelta(seconds=1)).isoformat(),observed_at=fixed.isoformat(),
-        bar=dict(open=1234000,high=1235000,low=1233000,close=1234567,volume=10000),
-        source='KIWOOM_0B_KRX',partial=True,display_only=True,orders_enabled=False,signal_authorized=False)
-    sockets[0].send(json.dumps(event))
-    expect(page.locator('#terminalPrice')).to_have_text(old_price)
-    event['symbol']=symbol
-    sockets[0].send(json.dumps(event))
-    expect(page.locator('#terminalPrice')).to_have_text('1,234,567원')
-    expect(page.locator('#terminalSource')).to_have_text('키움 KRX · 미완성 봉')
-    expect(page.locator('#kiwoomChartState')).to_contain_text('분석 미반영')
-    assert len(decisions)==1 and prior_prices==period_requests
-    sockets[0].send(json.dumps({'type':'complete'}))
-    expect(page.locator('#terminalPrice')).to_have_text(old_price)
-    expect(page.locator('#kiwoomChartState')).to_contain_text('KIS REST 유지')
-    assert len(sockets)==1, 'No automatic reconnect after bounded trial'
-    session_fixture.update(is_open=False,status='CLOSED')
-    page.clock.set_fixed_time(datetime.now(timezone.utc))
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     page.locator('#ppsChartOverlay').uncheck(force=True)
     expect(page.locator('#ppsChartStatus')).to_have_text('PPS 표시 꺼짐')
@@ -631,6 +600,46 @@ def connected_chart(page, url, sample):
     expect(page.locator('#terminalNotice')).to_contain_text('초 후')
     assert before==period_requests, 'Retry-After must suppress duplicate manual calls'
     assert len(decisions)==1, 'Display period controls must not run a new stock decision'
+
+    # Run the virtual-time/automatic stream scenario last, so its mocked
+    # open-session state cannot interfere with existing chart controls.
+    from datetime import datetime,timedelta,timezone
+    from zoneinfo import ZoneInfo
+    # Pin a date after the fixture's latest completed candle, independent of CI date.
+    kst=ZoneInfo('Asia/Seoul')
+    fixture_day=max(datetime.now(kst).date(),datetime.fromisoformat(str(base_chart['dates'][-1])[:10]).date())+timedelta(days=1)
+    fixed=datetime.combine(fixture_day,datetime.min.time(),tzinfo=kst).replace(hour=11,second=3)
+    minute_throttle['value']=False
+    page.locator('[data-terminal-period="1d"]').click()
+    expect(page.locator('#terminalTicker')).to_contain_text('일봉')
+    expect(page.locator('#ppsChartStatus')).to_contain_text('PPS 날짜 신호 1건')
+    page.clock.set_fixed_time(fixed)
+    assert not sockets and not status_requests, 'Closed market must not request a socket'
+    session_fixture.update(is_open=True,status='OPEN',day=fixture_day.isoformat(),as_of=fixed.isoformat())
+    page.evaluate("window.NOVACandles.selectPeriod(true)")
+    expect(page.locator('#kiwoomChartState')).to_contain_text('구독 승인')
+    expect(page.locator('#kiwoomChartToggle')).to_have_count(0)
+    assert len(sockets)==1 and len(status_requests)==1
+    prior_prices=list(period_requests)
+    old_price=page.locator('#terminalPrice').inner_text()
+    event=dict(type='daily_partial',symbol='000660.KS',day=fixture_day.isoformat(),
+        trade_time=(fixed-timedelta(seconds=1)).isoformat(),observed_at=fixed.isoformat(),
+        bar=dict(open=1234000,high=1235000,low=1233000,close=1234567,volume=10000),
+        source='KIWOOM_0B_KRX',partial=True,display_only=True,orders_enabled=False,signal_authorized=False)
+    sockets[0].send(json.dumps(event))
+    expect(page.locator('#terminalPrice')).to_have_text(old_price)
+    event['symbol']=symbol
+    sockets[0].send(json.dumps(event))
+    expect(page.locator('#terminalPrice')).to_have_text('1,234,567원')
+    expect(page.locator('#terminalSource')).to_have_text('키움 KRX · 미완성 봉')
+    expect(page.locator('#kiwoomChartState')).to_contain_text('분석 미반영')
+    assert len(decisions)==1 and prior_prices==period_requests
+    sockets[0].send(json.dumps({'type':'complete'}))
+    expect(page.locator('#terminalPrice')).to_have_text(old_price)
+    expect(page.locator('#kiwoomChartState')).to_contain_text('KIS REST 유지')
+    assert len(sockets)==1, 'No automatic reconnect after bounded trial'
+    session_fixture.update(is_open=False,status='CLOSED')
+    page.clock.set_fixed_time(datetime.now(timezone.utc))
 
 def assert_dialog_fits(page, selector):
     # A viewport change can be delivered one animation frame after set_viewport_size.
