@@ -6,10 +6,10 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Read-only outcome audit or pre-open observation'
+        description: 'Read-only activation check, outcome audit or pre-open observation'
         type: choice
-        options: [audit, observe]
-        default: audit
+        options: [preflight, audit, observe]
+        default: preflight
 permissions:
   contents: read
 concurrency:
@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   research:
-    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && vars.NOVA_BREADTH_FORWARD_ENABLED == '1'
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && (vars.NOVA_BREADTH_FORWARD_ENABLED == '1' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'preflight'))
     environment: nova-collection
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -31,6 +31,12 @@ jobs:
       - name: Install isolated frozen research dependencies
         run: python -m pip install -r requirements.txt numpy==2.5.5 pandas==2.3.3 exchange-calendars==4.13.4 korean-lunar-calendar==0.4.0 python-dateutil==4.0.0 pytz==2026.6 tzdata==2026.6 pyluach==2.3.0 toolz==1.2.0
       - run: python -m nova_breadth_frozen_policy
+      - name: Read-only activation preflight
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'preflight'
+        env:
+          NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
+          NOVA_BREADTH_WRITER_DSN: ${{ secrets.NOVA_BREADTH_WRITER_DSN }}
+        run: python -m nova_breadth_activation_preflight
       - name: Pre-open observation
         if: (github.event_name == 'schedule' && github.event.schedule == '35 23 * * 0-4') || inputs.mode == 'observe'
         env:
