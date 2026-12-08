@@ -15,16 +15,19 @@ MIN_PEERS=15
 BUCKETS=('LOW_BREADTH','MIXED_BREADTH','HIGH_BREADTH','UNAVAILABLE')
 POLICIES=('baseline','exclude_weak','mixed_only')
 
-def policy_step(stats,last,i,state,buy,net,mae):
+def policy_step(stats,last,i,state,buy,net,mae,*,period=None):
     clean=net>=3 and mae>-5
     allowed=(True,state in ('MIXED_BREADTH','HIGH_BREADTH'),state=='MIXED_BREADTH')
     for name,permit in zip(POLICIES,allowed):
-        q=stats[name];q['eligible']+=1;q['clean_opportunities']+=int(clean)
         selected=buy and permit
-        q['buys']+=int(selected);q['clean_captured']+=int(selected and clean)
+        destinations=[stats[name]] if period is None else [stats[name],period[name]]
+        for q in destinations:
+            q['eligible']+=1;q['clean_opportunities']+=int(clean)
+            q['buys']+=int(selected);q['clean_captured']+=int(selected and clean)
         if not selected or i<=last[name]:continue
-        q['entries']+=1;q['wins']+=int(net>0);q['clean_wins']+=int(clean)
-        q['adverse']+=int(mae<=-5);q['net_sum']+=net
+        for q in destinations:
+            q['entries']+=1;q['wins']+=int(net>0);q['clean_wins']+=int(clean)
+            q['adverse']+=int(mae<=-5);q['net_sum']+=net
         last[name]=i+HORIZON
 
 
@@ -47,7 +50,15 @@ def bucket(count,rising):
     if rising*3>count*2:return 'HIGH_BREADTH'
     return 'MIXED_BREADTH'
 
-def replay(rows,days,contexts,*,policies=None):
+def periods(days):
+    # Fixed equal-size session blocks of the mature global evaluation window.
+    eligible=days[int(len(days)*.7):-HORIZON]
+    if len(eligible)<3:raise ValueError('PERIOD_WINDOW')
+    n=len(eligible)
+    chunks=[eligible[n*i//3:n*(i+1)//3] for i in range(3)]
+    return {d:i for i,g in enumerate(chunks) for d in g},[dict(first_day=g[0],last_day=g[-1]) for g in chunks]
+
+def replay(rows,days,contexts,*,policies=None,period_totals=None,period_lookup=None):
     cfg=Config.for_mode('스윙');cutoff=days[int(len(days)*.7)]
     stats={k:empty() for k in BUCKETS}
     for g in segments(rows,days):
@@ -64,7 +75,9 @@ def replay(rows,days,contexts,*,policies=None):
             st=stats[state];v=f.iloc[:i+1]
             raw=decide(v,cfg);buy=quality_gate(v,cfg,raw_signal=raw.signal)['strict_signal']=='BUY'
             net,mae=outcome(f,i,cfg);clean=net>=3 and mae>-5
-            if policies is not None:policy_step(policies,policy_last,i,state,buy,net,mae)
+            if policies is not None:
+                period=period_totals[period_lookup[d]] if period_totals is not None else None
+                policy_step(policies,policy_last,i,state,buy,net,mae,period=period)
             st['eligible']+=1;st['clean_opportunities']+=int(clean)
             st['buys']+=int(buy);st['clean_captured']+=int(buy and clean)
             if not buy or i<=last:continue
@@ -74,12 +87,14 @@ def replay(rows,days,contexts,*,policies=None):
     return stats
 
 def summarize(history,days,symbols,*,segment_report):
-    contexts=breadth(history,days,symbols);markets={};policy_markets={}
+    contexts=breadth(history,days,symbols);markets={};policy_markets={};stability={}
+    lookup,bounds=periods(days)
     for market,suffix in (('KOSPI','.KS'),('KOSDAQ','.KQ')):
         totals={k:empty() for k in BUCKETS};policies={k:empty() for k in POLICIES}
+        blocks=[{k:empty() for k in POLICIES} for _ in bounds]
         for s in symbols:
             if not s.endswith(suffix):continue
-            q=replay(history[s],days,contexts[suffix],policies=policies)
+            q=replay(history[s],days,contexts[suffix],policies=policies,period_totals=blocks,period_lookup=lookup)
             for k in BUCKETS:
                 for name in totals[k]:totals[k][name]+=q[k][name]
         cohorts=segment_report['markets'][market]['cohorts']
@@ -92,6 +107,16 @@ def summarize(history,days,symbols,*,segment_report):
             if abs(policies['baseline'][name]-expected)>1e-7:raise ValueError('POLICY_BASELINE_RECONCILIATION')
         for q in policies.values():
             if q['eligible']!=policies['baseline']['eligible'] or q['clean_opportunities']!=policies['baseline']['clean_opportunities'] or q['buys']>policies['baseline']['buys'] or q['clean_captured']>policies['baseline']['clean_captured']:raise ValueError('POLICY_OPPORTUNITY_RECONCILIATION')
+        for name,q in policies.items():
+            for metric in empty():
+                if abs(q[metric]-sum(b[name][metric] for b in blocks))>1e-7:raise ValueError('PERIOD_RECONCILIATION')
+        for block in blocks:
+            for q in block.values():
+                n=q['entries'];net=q.pop('net_sum')
+                q.update(mean_net_pct=round(net/n,4) if n>=10 else None,
+                         hit_pct=round(100*q['wins']/n,2) if n>=10 else None,
+                         capture_pct=round(100*q['clean_captured']/q['clean_opportunities'],2) if q['clean_opportunities'] else None)
+        stability[market]=[dict(b,policies=p) for b,p in zip(bounds,blocks)]
         for name,q in policies.items():
             q['withheld_buys']=policies['baseline']['buys']-q['buys']
             q['withheld_clean']=policies['baseline']['clean_captured']-q['clean_captured']
@@ -109,6 +134,8 @@ def summarize(history,days,symbols,*,segment_report):
         markets[market]=totals
     return dict(state='PANEL_BREADTH_ATTRIBUTION_ONLY',markets=markets,
                 filter_replay=dict(state='EXPLORATORY_BREADTH_FILTER_REPLAY_ONLY',markets=policy_markets,
+                    temporal_stability=dict(markets=stability,block_count=3,entry_paths_not_reset=True,
+                        outcome_can_cross_block=True,independent_holdout=False,minimum_entries_for_rates=10),
                     separate_entry_paths=True,thresholds_selected_after_review=True,
                     same_baseline_reconciled=True,unavailable_excluded_by_filters=True,
                     independent_holdout=False,signal_authorized=False,orders_enabled=False),
