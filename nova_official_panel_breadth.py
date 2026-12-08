@@ -50,16 +50,22 @@ def bucket(count,rising):
     if rising*3>count*2:return 'HIGH_BREADTH'
     return 'MIXED_BREADTH'
 
+def historical_cutoff(days):
+    # Preserve the exact already-replayed baseline expression. For 650 days,
+    # binary floating point yields int(650*.7)==454, not 455. Do not silently
+    # change the historical population while attributing existing trades.
+    return int(len(days)*.7)
+
 def periods(days):
-    # Fixed equal-size session blocks of the mature global evaluation window.
-    eligible=days[int(len(days)*.7):-HORIZON]
+    # Fixed near-equal session blocks of the existing mature evaluation window.
+    eligible=days[historical_cutoff(days):-HORIZON]
     if len(eligible)<3:raise ValueError('PERIOD_WINDOW')
     n=len(eligible)
     chunks=[eligible[n*i//3:n*(i+1)//3] for i in range(3)]
     return {d:i for i,g in enumerate(chunks) for d in g},[dict(first_day=g[0],last_day=g[-1]) for g in chunks]
 
 def replay(rows,days,contexts,*,policies=None,period_totals=None,period_lookup=None):
-    cfg=Config.for_mode('스윙');cutoff=days[int(len(days)*.7)]
+    cfg=Config.for_mode('스윙');cutoff=days[historical_cutoff(days)]
     stats={k:empty() for k in BUCKETS}
     for g in segments(rows,days):
         if len(g)<WARMUP+HORIZON:continue
