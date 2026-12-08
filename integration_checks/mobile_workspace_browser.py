@@ -476,6 +476,9 @@ def connected_chart(page, url, sample):
                      observed_at='2026-11-11T08:00:00+09:00',stored_at='2026-11-11T08:00:01+09:00',
                      series=[dict(day=f'2026-11-{d:02}',native_strength=str(100+i)) for i,d in enumerate((4,5,6,9,10))])
             if strength_state['value']=='bad':q['symbol']='000660.KS'
+            if strength_state['value']=='kq_ready':
+                q['symbol']='247540.KQ'
+                q['supplement']=[dict(kind='investor',text='투자자 수급 · 2026-11-10 · 원천 수량')]
         route.fulfill(json=q)
     page.route('**/api/research/kiwoom-strength-chart?**',strength_chart)
     # Isolate existing periodic REST quote from local server's shared limit.
@@ -539,6 +542,20 @@ def connected_chart(page, url, sample):
     expect(page.locator('#chartStrengthStatus')).to_contain_text('저장 증거 미확인')
     expect(page.locator('#chartStrengthGraph circle')).to_have_count(0)
     assert strength_requests==['005930']*3 and period_requests==prior_prices and len(decisions)==1
+    # Run in the fixture owning the route, not the unrelated independent-search test.
+    page.evaluate("window.NOVAFlow.chartSymbolChanged('247540.KQ')")
+    expect(page.locator('#chartLoadStrength')).to_be_enabled()
+    strength_state['value']='ready'
+    page.evaluate("window.NOVAFlow.loadStrength('247540.KQ')")
+    expect(page.locator('#chartStrengthStatus')).to_contain_text('저장 증거 미확인')
+    assert strength_requests[-1]=='247540.KQ' and len(decisions)==1
+    strength_state['value']='kq_ready'
+    page.evaluate("window.NOVAFlow.loadStrength('247540.KQ')")
+    expect(page.locator('#chartStrengthStatus')).to_contain_text('247540')
+    expect(page.locator('#chartStrengthGraph circle')).to_have_count(5)
+    expect(page.locator('#chartKiwoomSummary')).to_contain_text('투자자 수급')
+    assert strength_requests[-2:]==['247540.KQ','247540.KQ'] and len(decisions)==1
+    page.evaluate("window.NOVAFlow.chartSymbolChanged('005930.KS')")
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     page.locator('#ppsChartOverlay').uncheck(force=True)
     expect(page.locator('#ppsChartStatus')).to_have_text('PPS 표시 꺼짐')

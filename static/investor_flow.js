@@ -36,19 +36,32 @@
   function chartSymbolChanged(symbol){
     const next=!preview&&/^\d{6}\.K[SQ]$/.test(String(symbol||''))?symbol:'';
     if(next!==chartContext){clearChartFlow();clearStrength();chartContext=next;}
-    if($('chartLoadStrength'))$('chartLoadStrength').disabled=next!=='005930.KS'||!!strengthPending;
+    if($('chartLoadStrength'))$('chartLoadStrength').disabled=!next||!!strengthPending;
     if($('chartLoadFlowGraph'))$('chartLoadFlowGraph').disabled=!next||!!chartFlowPending;
   }
   function clearStrength(){
     if(strengthPending){strengthPending.abort();strengthPending=null;}
     if($('chartStrengthPanel'))$('chartStrengthPanel').hidden=true;
-    if($('chartLoadStrength'))$('chartLoadStrength').disabled=chartContext!=='005930.KS';
+    if($('chartLoadStrength'))$('chartLoadStrength').disabled=!chartContext;
     $('chartStrengthGraph')?.replaceChildren();
+    $('chartKiwoomSummary')?.replaceChildren();if($('chartKiwoomSummary'))$('chartKiwoomSummary').hidden=true;
     if($('chartStrengthStatus'))$('chartStrengthStatus').textContent='저장 증거 조회 대기';
   }
-  function renderStrength(res){
+  function renderSupplement(items){
+    const el=$('chartKiwoomSummary');if(!el)return;
+    el.replaceChildren();el.hidden=true;
+    if(items===undefined)return;
+    if(!Array.isArray(items)||items.length>3)throw Error('연구 요약 불일치');
+    for(const r of items){
+      if(!r||!['investor','program','daily'].includes(r.kind)||typeof r.text!=='string'||r.text.length>320)throw Error('연구 요약 불일치');
+      const li=document.createElement('li');li.textContent=r.text;el.append(li);
+    }
+    el.hidden=!items.length;
+  }
+  function renderStrength(res,symbol){
     const status=$('chartStrengthStatus'),svg=$('chartStrengthGraph');
-    if(res?.symbol!=='005930.KS'||res.provider!=='KIWOOM'||res.research_only!==true||res.signal_authorized!==false||res.orders_enabled!==false||res.provider_calls!==0)throw Error('연구 자료 검증 실패');
+    if(res?.symbol!==symbol||res.provider!=='KIWOOM'||res.research_only!==true||res.signal_authorized!==false||res.orders_enabled!==false||res.provider_calls!==0)throw Error('연구 자료 검증 실패');
+    renderSupplement(res.supplement);
     if(res.state==='NO_EVIDENCE'){status.textContent='실제 저장 증거 없음 · 키움 API 추가 호출 없음';return;}
     if(res.state!=='STORED_RESEARCH_ONLY'||res.integrity_verified!==true||!Array.isArray(res.series)||res.series.length!==5)throw Error('저장 증거 미확인');
     const today=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
@@ -72,21 +85,21 @@
       add('text',{x:r.x,y:r.y-9,fill:'#aebed4','text-anchor':'middle','font-size':14},String(r.v));
       add('text',{x:r.x,y:165,fill:'#aebed4','text-anchor':'middle','font-size':13},r.day.slice(5));
     }
-    status.textContent='005930 · 키움 저장 증거 · 기준 '+res.asof+' · 관측 '+res.observed_at+' · 원천 단위 미검증';
+    status.textContent=symbol.slice(0,6)+' · 키움 저장 증거 · 기준 '+res.asof+' · 관측 '+res.observed_at+' · 원천 단위 미검증';
   }
   async function loadStrength(symbol){
-    if(preview||!analyzeVisible()||symbol!=='005930.KS'||symbol!==chartContext||strengthPending)return;
+    if(preview||!analyzeVisible()||!/^\d{6}\.K[SQ]$/.test(symbol)||symbol!==chartContext||strengthPending)return;
     clearStrength();
     const controller=new AbortController();strengthPending=controller;
     $('chartStrengthPanel').hidden=false;$('chartLoadStrength').disabled=true;
     $('chartStrengthStatus').textContent='저장 증거 조회 중';
     try{
-      const res=await request('/api/research/kiwoom-strength-chart','005930',controller.signal);
+      const res=await request('/api/research/kiwoom-strength-chart',symbol==='005930.KS'?'005930':symbol,controller.signal);
       if(strengthPending!==controller||chartContext!==symbol||!analyzeVisible())return;
-      renderStrength(res);
+      renderStrength(res,symbol);
     }catch(e){
       if(strengthPending!==controller||controller.signal.aborted)return;
-      $('chartStrengthGraph')?.replaceChildren();
+      $('chartStrengthGraph')?.replaceChildren();$('chartKiwoomSummary')?.replaceChildren();if($('chartKiwoomSummary'))$('chartKiwoomSummary').hidden=true;
       $('chartStrengthStatus').textContent='저장 증거 미확인 · '+e.message;
     }finally{
       if(strengthPending===controller){strengthPending=null;chartSymbolChanged(chartContext);}
