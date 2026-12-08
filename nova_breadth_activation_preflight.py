@@ -5,16 +5,40 @@ import nova_breadth_dedicated_store as store
 import nova_breadth_verified_input as source
 import nova_breadth_forward_evidence as evidence
 
+def connect_checked(dsn,kind):
+    import psycopg
+    from psycopg.conninfo import conninfo_to_dict
+    p=conninfo_to_dict(dsn)
+    if not p.get('password'):
+        raise ValueError(kind+'_PASSWORD_MISSING')
+    try:
+        return psycopg.connect(dsn,connect_timeout=10)
+    except psycopg.OperationalError as exc:
+        # Classify locally; never emit server or libpq messages.
+        msg=str(exc).lower()
+        if 'password authentication failed' in msg or 'invalid password' in msg or 'authentication failed' in msg:
+            code='AUTH_FAILED'
+        elif 'no password supplied' in msg or 'required password' in msg:
+            code='PASSWORD_MISSING'
+        elif 'channel binding' in msg:
+            code='CHANNEL_BINDING_FAILED'
+        elif 'timeout' in msg or 'timed out' in msg:
+            code='TIMEOUT'
+        elif 'does not exist' in msg and 'database' in msg:
+            code='DATABASE_NOT_FOUND'
+        else:code='CONNECT_FAILED'
+        raise ValueError(kind+'_'+code) from None
+
 def run(source_dsn,writer_dsn):
     import psycopg
     if not source_dsn or not writer_dsn:raise ValueError('NOT_CONFIGURED')
     source.options(source_dsn);store.options(writer_dsn)
     ident=evidence.identity()
-    with psycopg.connect(source_dsn,connect_timeout=5) as c:
+    with connect_checked(source_dsn,'SOURCE') as c:
         source.scope(c,'nova_research')
         latest=c.execute('SELECT max(day) FROM nova_volume_stage.snapshot').fetchone()[0]
         if latest is None:raise ValueError('STAGE_EMPTY')
-    with psycopg.connect(writer_dsn,connect_timeout=5) as c:
+    with connect_checked(writer_dsn,'WRITER') as c:
         c.execute('SET TRANSACTION READ ONLY')
         store.scope(c)
         if c.execute("SELECT has_column_privilege(current_user,%s,'packed','INSERT')",(store.TABLE,)).fetchone()!=(True,):
@@ -29,9 +53,19 @@ def run(source_dsn,writer_dsn):
                 writer_permissions_verified=True,db_write=False,provider_calls=0,
                 prospective_qualified=False,signal_authorized=False,orders_enabled=False)
 
+SAFE_CODES=frozenset(('NOT_CONFIGURED','DSN_SCOPE','WRITER_DSN_SCOPE','IDENTITY','STAGE_EMPTY',
+    'WRITER_IDENTITY','STORE_NOT_PROVISIONED','WRITER_ROLE','WRITER_PRIVILEGES',
+    'INSERT_DENIED','CAP_OR_STORAGE','FROZEN_PYTHON_MISMATCH')) | frozenset(kind+'_'+code for kind in ('SOURCE','WRITER') for code in ('AUTH_FAILED','PASSWORD_MISSING','CHANNEL_BINDING_FAILED','TIMEOUT','DATABASE_NOT_FOUND','CONNECT_FAILED'))
+def safe_error(exc):
+    # Never print arbitrary exception text, connection strings or passwords.
+    code=str(exc) if isinstance(exc,ValueError) else ''
+    return dict(state='ACTIVATION_PREFLIGHT_BLOCKED',
+                error_type=type(exc).__name__,reason=code if code in SAFE_CODES else 'DETAIL_WITHHELD',
+                db_write=False,orders_enabled=False)
+
 if __name__=='__main__':
     import json,os
     try:print(json.dumps(run(os.getenv('NOVA_VOLUME_RESEARCH_DSN'),os.getenv('NOVA_BREADTH_WRITER_DSN')),allow_nan=False))
     except Exception as exc:
-        print(json.dumps(dict(state='ACTIVATION_PREFLIGHT_BLOCKED',error_type=type(exc).__name__,db_write=False,orders_enabled=False)))
+        print(json.dumps(safe_error(exc)))
         raise SystemExit(1) from None
