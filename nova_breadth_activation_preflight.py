@@ -29,10 +29,25 @@ def connect_checked(dsn,kind):
         else:code='CONNECT_FAILED'
         raise ValueError(kind+'_'+code) from None
 
+def check_writer_options(dsn):
+    from psycopg.conninfo import conninfo_to_dict
+    try:
+        store.options(dsn)
+    except ValueError as exc:
+        if str(exc)!='WRITER_DSN_SCOPE':raise
+        p=conninfo_to_dict(dsn)
+        if p.get('dbname')!='nova_research':code='DATABASE'
+        elif p.get('user')!=store.ROLE:code='ROLE'
+        elif not p.get('host','').endswith('.neon.tech') or ',' in p['host']:code='HOST'
+        elif p.get('sslmode') not in ('require','verify-ca','verify-full'):code='TLS'
+        elif any(p.get(k) for k in ('hostaddr','service','options')):code='EXTRA_OPTIONS'
+        else:raise
+        raise ValueError('WRITER_DSN_SCOPE_'+code) from None
+
 def run(source_dsn,writer_dsn):
     import psycopg
     if not source_dsn or not writer_dsn:raise ValueError('NOT_CONFIGURED')
-    source.options(source_dsn);store.options(writer_dsn)
+    source.options(source_dsn);check_writer_options(writer_dsn)
     ident=evidence.identity()
     with connect_checked(source_dsn,'SOURCE') as c:
         source.scope(c,'nova_research')
@@ -56,6 +71,7 @@ def run(source_dsn,writer_dsn):
 SAFE_CODES=frozenset(('NOT_CONFIGURED','DSN_SCOPE','WRITER_DSN_SCOPE','IDENTITY','STAGE_EMPTY',
     'WRITER_IDENTITY','STORE_NOT_PROVISIONED','WRITER_ROLE','WRITER_PRIVILEGES',
     'INSERT_DENIED','CAP_OR_STORAGE','FROZEN_PYTHON_MISMATCH')) | frozenset(kind+'_'+code for kind in ('SOURCE','WRITER') for code in ('AUTH_FAILED','PASSWORD_MISSING','CHANNEL_BINDING_FAILED','TIMEOUT','DATABASE_NOT_FOUND','CONNECT_FAILED'))
+SAFE_CODES |= frozenset('WRITER_DSN_SCOPE_'+code for code in ('DATABASE','ROLE','HOST','TLS','EXTRA_OPTIONS'))
 def safe_error(exc):
     # Never print arbitrary exception text, connection strings or passwords.
     code=str(exc) if isinstance(exc,ValueError) else ''

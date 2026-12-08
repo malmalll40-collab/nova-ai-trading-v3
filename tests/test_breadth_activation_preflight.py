@@ -26,3 +26,16 @@ def test_connect_diagnostics_missing_password_and_auth_failure(monkeypatch):
     with pytest.raises(ValueError,match='WRITER_AUTH_FAILED') as exc:
         m.connect_checked('postgresql://writer:dummy@localhost/db','WRITER')
     assert m.safe_error(exc.value)['reason']=='WRITER_AUTH_FAILED'
+
+
+def test_scope_diagnostics_are_field_only():
+    good='postgresql://nova_breadth_writer:dummy@unit.neon.tech/nova_research?sslmode=require'
+    m.check_writer_options(good)
+    for bad,code in ((good.replace('/nova_research','/neondb'),'DATABASE'),
+                     (good.replace('nova_breadth_writer','wrong'),'ROLE'),
+                     (good.replace('unit.neon.tech','localhost'),'HOST'),
+                     (good.replace('sslmode=require','sslmode=disable'),'TLS'),
+                     (good+'&options=-c%20search_path%3Dpublic','EXTRA_OPTIONS')):
+        with pytest.raises(ValueError) as exc:m.check_writer_options(bad)
+        q=m.safe_error(exc.value)
+        assert q['reason']=='WRITER_DSN_SCOPE_'+code and 'dummy' not in str(q)
