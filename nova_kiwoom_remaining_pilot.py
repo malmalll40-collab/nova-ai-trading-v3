@@ -22,7 +22,8 @@ def eligible(phase,now):
     now=local(now)
     if PHASES.get(phase)!=now.date():return False
     if phase=='daily':return time(16)<=now.time()<time(23,30)
-    if not time(10,40)<=now.time()<time(11,30):return False
+    # Owner rescheduled the one-time Dec 9 observation to 09:10 KST.
+    if not time(9,10)<=now.time()<time(9,40):return False
     cal=get_krx_calendar(now.date());d=now.date().isoformat()
     return cal.is_session(d) and cal.session_open(d).to_pydatetime()<=now<cal.session_close(d).to_pydatetime()
 
