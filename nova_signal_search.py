@@ -147,6 +147,7 @@ def search(dsn,keys,mode,market,day,lookback):
                     if k!="ai" or AI_START<=d<=AI_END:covered.add((d,k))
                 for d,s in lanes[k]:
                     if d in old:events.setdefault((d,s),set()).add(k)
+        projection_scope=[]
         fresh=[d for d in eligible_window if d>CUTOFF]
         if fresh and any(k in LEGACY_LANES for k in keys):
             try:
@@ -155,6 +156,8 @@ def search(dsn,keys,mode,market,day,lookback):
                     projections=[checked_projection(b,h,d.strftime("%Y%m%d")) for d,b,h in cur.fetchall()]
                 for p in projections:
                     d=p["day"]
+                    projection_scope.append(dict(day=d,eligible=p['eligible_count'],scope=p['scope_count'],
+                                                 stored_candidates=len(p['rows'])))
                     covered.update((d,k) for k in ("atr","energy","pro"))
                     for r in p["rows"]:events.setdefault((d,r["symbol"]),set()).update(r["signals"])
             except Exception:
@@ -170,6 +173,14 @@ def search(dsn,keys,mode,market,day,lookback):
             research_only=True,orders_enabled=False,inventory_verified=False,**dates,**combine(window,keys,mode,market,covered,events))
         result['publication_pending_days']=[d for d in window if d not in days]
         result['latest_price_preview_available_to_request']=bool(end==dates['latest_completed'] and any(x['day']==end for x in result['missing']))
+        result['projection_scope']=projection_scope
+        result['market_gate_diagnostic']={'state':'UNAVAILABLE','days':[]}
+        if projection_scope:
+            try:
+                from nova_signal_gate_diagnostics import read
+                with cur.connection.transaction():
+                    result['market_gate_diagnostic']=read(cur,days,[p['day'] for p in projection_scope])
+            except Exception:pass
         annotate(result['rows'],pp)
         from nova_pps_return_order import order_rows
         result['return_order']=order_rows(result['rows'],pp)

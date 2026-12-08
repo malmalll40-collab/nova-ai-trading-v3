@@ -43,6 +43,21 @@
      const usable=Array.isArray(p.usable_days)?p.usable_days.filter(d=>/^\d{8}$/.test(d)):[];
      box.append(node('p','선택 신호 전체 검증 최신일 '+(verified.length?fmt(verified[verified.length-1]):'없음')+' / 검색 가능 최신일 '+(usable.length?fmt(usable[usable.length-1]):'없음')+' (요청 기간 내)','note'));
      const previewAvailable=p.latest_price_preview_available_to_request===true&&p.day===p.latest_completed;
+     const scope=Array.isArray(p.projection_scope)?p.projection_scope.find(x=>x.day===p.day):null;
+     if(scope&&[scope.eligible,scope.scope,scope.stored_candidates].every(Number.isSafeInteger)){
+       box.append(node('p','기준일 ATR·ENERGY·PRO 연구: 적격 '+scope.eligible+'종목 / 거래대금 상위 '+scope.scope+'종목 검토 / 저장 후보 '+scope.stored_candidates+'건 (전체시장 아님)','note'));
+       const gate=p.market_gate_diagnostic;
+       const row=gate?.state==='STORED_INDEX_METADATA_DIAGNOSTIC'&&Array.isArray(gate.days)?gate.days.find(x=>x.day===p.day):null;
+       if(row&&row.markets){
+         const reasons={INDEX_BELOW_MA20:'지수 ≤ 20일선',MA20_BELOW_MA50:'20일선 ≤ 50일선',NEGATIVE_RET20:'20일 수익률 음수',HIGH_VOL20:'20일 변동성 4% 초과'};
+         for(const market of ['KOSPI','KOSDAQ']){
+           if(p.market!=='all'&&p.market!==market.toLowerCase())continue;
+           const g=row.markets[market];
+           if(!g||typeof g.passed!=='boolean'||!Array.isArray(g.reasons)||!g.reasons.every(x=>Object.hasOwn(reasons,x)))continue;
+           box.append(node('p',(market==='KOSPI'?'코스피':'코스닥')+' 전일 시장 필터: '+(g.passed?'통과':'차단 · '+g.reasons.map(x=>reasons[x]).join(' / '))+' (저장 지수 메타데이터 진단, 별도 실시간 신호 아님)','note'));
+         }
+       }
+     }
      if(p.status==='INCOMPLETE'||p.status==='PARTIAL'){
        $('signalSearchStatus').textContent='선택 신호의 검증 자료 부족 · 0건으로 해석하지 마세요.';
        box.append(node('p','미확인: '+p.missing.map(x=>x.day+' '+(labels[x.signal]||x.signal)).join(' · '),'note'));
