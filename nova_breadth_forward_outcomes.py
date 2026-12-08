@@ -8,7 +8,7 @@ from collections import Counter
 import pandas as pd
 from engine import Config
 from krx_publication import local,split_sessions,KST
-from krx_calendar_verified import get_krx_session_dates
+from krx_calendar_verified import get_krx_session_dates,get_krx_calendar
 from nova_official_contiguous_segments import segments
 from nova_official_market_nonoverlap import outcome,HORIZON
 from nova_official_swing_input import FIELDS
@@ -33,6 +33,26 @@ def result_for(rows,days):
     require(isfinite(net) and isfinite(mae),'OUTCOME_INVALID')
     return net,mae
 
+def session_open(day):
+    return local(get_krx_calendar(day).session_open(day.isoformat()).to_pydatetime())
+
+def observation_progress(window,by_day,now):
+    stored=[];missing=[];awaiting=[];future=[]
+    for d in window:
+        label=d.isoformat()
+        if d in by_day:
+            require(d<=now.date(),'FUTURE_OBSERVATION')
+            stored.append(label)
+        elif d>now.date():future.append(label)
+        elif d==now.date() and now<session_open(d):awaiting.append(label)
+        else:missing.append(label)
+    due=len(stored)+len(missing)
+    return dict(planned_sessions=len(window),due_sessions=due,stored_sessions=len(stored),
+                missing_sessions=len(missing),awaiting_open_sessions=len(awaiting),future_sessions=len(future),
+                observation_coverage_pct=round(100*len(stored)/due,2) if due else None,
+                stored_dates=stored,missing_dates=missing,awaiting_open_dates=awaiting,
+                next_unopened_date=(awaiting+future)[0] if awaiting or future else None)
+
 def audit(observations,*,sessions,now,load):
     now=local(now);sessions=list(sessions)
     require(sessions==sorted(set(sessions)),'CALENDAR')
@@ -40,6 +60,8 @@ def audit(observations,*,sessions,now,load):
     require(len(window)==snap.MAX_SESSIONS,'WINDOW')
     by_day={d:obj for d,obj in observations}
     require(len(by_day)==len(observations) and set(by_day)<=set(window),'OBSERVATION_SCOPE')
+    progress=observation_progress(window,by_day,now)
+    missing_dates=set(progress['missing_dates'])
     published=set(split_sessions(now,sessions)[0])
     coverage=Counter();totals={m:{p:stats() for p in POLICIES} for m in ('KOSPI','KOSDAQ')}
     last={}
@@ -47,7 +69,7 @@ def audit(observations,*,sessions,now,load):
         if d>now.date():continue
         obj=by_day.get(d)
         if obj is None:
-            coverage['missing_observation']+=1
+            if d.isoformat() in missing_dates:coverage['missing_observation']+=1
             continue
         coverage['stored_observation']+=1
         i=sessions.index(d)
@@ -96,7 +118,7 @@ def audit(observations,*,sessions,now,load):
                      hit_pct=round(100*q['wins']/n,2) if n>=MIN_TRADES else None,
                      clean_capture_pct=round(100*q['clean_captured']/q['clean_opportunities'],2) if q['clean_opportunities'] else None,
                      sufficient_for_descriptive_rates=n>=MIN_TRADES)
-    return dict(state='FORWARD_DESCRIPTIVE_ONLY' if observations else 'NO_EVIDENCE',coverage=dict(coverage),markets=totals,
+    return dict(state='FORWARD_DESCRIPTIVE_ONLY' if observations else 'NO_EVIDENCE',coverage=dict(coverage),observation_progress=progress,markets=totals,
                 horizon=HORIZON,min_matured_per_policy_market=MIN_TRADES,observed_paths_only=True,
                 missing_observations_can_change_paths=True,independent_holdout=False,prospective_qualified=False,
                 performance_established=False,signal_authorized=False,orders_enabled=False,db_write=False,provider_calls=0)
