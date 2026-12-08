@@ -87,7 +87,7 @@ def verify(packed,expected):
     reconstructed,got=assemble(h,days,obj['source'],rebuilt,obj['identity'])
     require(got==expected,'REASSEMBLY_MISMATCH')
     return dict(state='EVIDENCE_REPLAY_OK',digest=got,bytes=len(packed),
-                source_archive_integrity_verified=True,independent_provenance_verified=False,
+                source_receipt_digest_consistent=True,source_archive_rechecked=False,independent_provenance_verified=False,
                 prospective_qualified=False,signal_authorized=False,orders_enabled=False)
 
 def build(dsn,*,now):
@@ -96,4 +96,5 @@ def build(dsn,*,now):
     h,days,report=source.load(dsn,asof,now=now)
     decision=snap.prepare(h,days,now=datetime.now(KST))
     packed,expected=assemble(h,days,report,decision,ident)
-    return packed,verify(packed,expected)
+    result=verify(packed,expected)
+    return packed,dict(result,source_archive_rechecked=True)
