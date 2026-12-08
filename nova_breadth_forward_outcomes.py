@@ -58,6 +58,34 @@ def validate_stored_clock(prepared,opened,stored,now):
     require(prepared<=stored<=now and stored<opened and
             (stored-prepared).total_seconds()<=120,'STORED_CLOCK')
 
+def policy_tradeoffs(market):
+    baseline=market['baseline']
+    out={}
+    for name,q in market.items():
+        require(q['decisions']==baseline['decisions'] and
+                q['eligible_opportunities']==baseline['eligible_opportunities'] and
+                q['clean_opportunities']==baseline['clean_opportunities'] and
+                0<=q['selected']<=baseline['selected'] and
+                0<=q['clean_captured']<=baseline['clean_captured'],'POLICY_OPPORTUNITY_RECONCILIATION')
+        # Matched decision opportunities, not differences between independent entry paths.
+        withheld=baseline['selected']-q['selected']
+        missed=baseline['clean_captured']-q['clean_captured']
+        require(0<=missed<=withheld,'WITHHELD_RECONCILIATION')
+        out[name]=dict(withheld_decisions=withheld,withheld_clean_opportunities=missed,
+            retained_clean_pct=round(100*q['clean_captured']/baseline['clean_captured'],2)
+                if baseline['clean_captured'] else None,
+            withheld_clean_pct=round(100*missed/baseline['clean_captured'],2)
+                if baseline['clean_captured'] else None,
+            descriptive_only=True)
+    return out
+
+def outcome_failure(exc):
+    if isinstance(exc,KeyError):return 'MISSING_FIELD_OR_BAR'
+    if isinstance(exc,TypeError):return 'INVALID_FIELD_TYPE'
+    code=str(exc)
+    return code if code in ('OUTCOME_GAP_OR_BREAK','OUTCOME_INVALID','PRIOR_BAR_CHANGED',
+                            'OUTCOME_UNAVAILABLE') else 'OTHER_VALIDATION_FAILURE'
+
 def audit(observations,*,sessions,now,load):
     now=local(now);sessions=list(sessions)
     require(sessions==sorted(set(sessions)),'CALENDAR')
@@ -72,6 +100,7 @@ def audit(observations,*,sessions,now,load):
     panel_coverage={market:dict(panel_symbols=sum(s.endswith(suffix) for s in snap.PANEL),
                                 evaluated=0,unavailable=0)
                     for market,suffix in (('KOSPI','.KS'),('KOSDAQ','.KQ'))}
+    outcome_coverage={m:Counter() for m in totals}
     last={}
     for d in window:
         if d>now.date():continue
@@ -102,7 +131,10 @@ def audit(observations,*,sessions,now,load):
                     seed=obj['inputs'][s][-1]
                     require(seed is not None and list(bars[labels[0]])==list(seed),'PRIOR_BAR_CHANGED')
                     net,mae=result_for(bars,labels);state='MATURED'
-                except (ValueError,KeyError,TypeError):state='UNAVAILABLE'
+                except (ValueError,KeyError,TypeError) as exc:
+                    state='UNAVAILABLE'
+                    outcome_coverage[market]['reason_'+outcome_failure(exc)]+=1
+            outcome_coverage[market][state.lower()]+=1
             clean=state=='MATURED' and net>=3 and mae>-5
             for p in POLICIES:
                 q=totals[market][p];q['decisions']+=1
@@ -125,15 +157,24 @@ def audit(observations,*,sessions,now,load):
             require(q['entries']==n+q['pending']+q['unavailable'],'ENTRY_RECONCILIATION')
             q.update(mean_net_pct=round(net/n,4) if n>=MIN_TRADES else None,
                      hit_pct=round(100*q['wins']/n,2) if n>=MIN_TRADES else None,
+                     clean_precision_pct=round(100*q['clean']/n,2) if n>=MIN_TRADES else None,
+                     adverse_pct=round(100*q['adverse']/n,2) if n>=MIN_TRADES else None,
                      clean_capture_pct=round(100*q['clean_captured']/q['clean_opportunities'],2) if q['clean_opportunities'] else None,
                      sufficient_for_descriptive_rates=n>=MIN_TRADES)
+    tradeoffs={m:policy_tradeoffs(q) for m,q in totals.items()}
+    for m,q in outcome_coverage.items():
+        require(sum(q[k] for k in ('matured','pending','unavailable'))==panel_coverage[m]['evaluated'],
+                'OUTCOME_COVERAGE_RECONCILIATION')
+        require(sum(v for k,v in q.items() if k.startswith('reason_'))==q['unavailable'],
+                'OUTCOME_REASON_RECONCILIATION')
     for q in panel_coverage.values():
         expected=progress['due_sessions']*q['panel_symbols']
         missing=progress['missing_sessions']*q['panel_symbols']
         require(q['evaluated']+q['unavailable']+missing==expected,'PANEL_COVERAGE_RECONCILIATION')
         q.update(expected_decisions=expected,missing_session_decisions=missing,
                  evaluated_pct=round(100*q['evaluated']/expected,2) if expected else None)
-    return dict(state='FORWARD_DESCRIPTIVE_ONLY' if observations else 'NO_EVIDENCE',coverage=dict(coverage),observation_progress=progress,panel_coverage=panel_coverage,markets=totals,
+    return dict(state='FORWARD_DESCRIPTIVE_ONLY' if observations else 'NO_EVIDENCE',coverage=dict(coverage),observation_progress=progress,panel_coverage=panel_coverage,markets=totals,policy_tradeoffs=tradeoffs,
+                outcome_coverage={m:dict(q) for m,q in outcome_coverage.items()},
                 horizon=HORIZON,min_matured_per_policy_market=MIN_TRADES,observed_paths_only=True,
                 missing_observations_can_change_paths=True,independent_holdout=False,prospective_qualified=False,
                 performance_established=False,signal_authorized=False,orders_enabled=False,db_write=False,provider_calls=0)
