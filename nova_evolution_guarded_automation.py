@@ -1,0 +1,38 @@
+"""Guarded automation, no production signal changes or broker/provider calls."""
+from datetime import datetime,time
+from pathlib import Path
+import json,os,tempfile,argparse
+from krx_publication import local,KST
+from nova_atr_history_cache import prewarm
+from nova_evolution_connection_preflight import run as preflight
+from nova_evolution_forward_runner import run as runner
+
+BASE=dict(provider_calls=0,orders_enabled=False,signal_authorized=False,independent_observation_verified=False)
+def run(mode,*,env=None,now=None):
+    if mode not in ("preflight","observe","outcomes"):raise ValueError("MODE")
+    env=os.environ if env is None else env
+    if mode!="preflight" and env.get("NOVA_EVOLUTION_FORWARD_ENABLED")!="1":return dict(BASE,state="DISABLED")
+    now=local(now or datetime.now(KST))
+    if mode=="observe" and now.time()<time(8,35):return dict(BASE,state="OUTSIDE_OBSERVATION_WINDOW")
+    if mode=="outcomes" and now.time()<time(20,30):return dict(BASE,state="OUTSIDE_AUDIT_WINDOW")
+    source=env.get("NOVA_ATR_SOURCE_READ_DSN","").strip()
+    writer=env.get("NOVA_EVOLUTION_WRITER_DSN","").strip()
+    if not source or not writer:raise ValueError("CONFIGURATION")
+    q=preflight(source,writer)
+    if mode=="preflight":return q
+    if mode=="observe" and not q["source"]["observation_window_ready"]:return dict(BASE,state="NOT_OBSERVATION_WINDOW")
+    if not q["source"]["source_metadata_ready"]:return dict(BASE,state="SOURCE_NOT_READY",source=q["source"])
+    if mode=="observe" and not q["writer_capacity_ready"]:return dict(BASE,state="CAPACITY_BLOCKED")
+    if mode=="outcomes" and q["writer_batch_count"]==0:return dict(BASE,state="NO_OBSERVATION_BATCHES")
+    with tempfile.TemporaryDirectory(prefix="nova-evolution-") as tmp:
+        path=Path(tmp)
+        warm=prewarm(source,path)
+        if warm["state"] not in ("VERIFIED_CACHE_CREATED","VERIFIED_CACHE_REUSED") or warm["observed_sessions"]!=729 or warm["panel_sizes"]!={"KOSPI":400,"KOSDAQ":400}:raise ValueError("CACHE_VERIFICATION")
+        return runner(path,apply=mode=="observe",env=env,mode=mode)
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser();p.add_argument("mode",choices=("preflight","observe","outcomes"));a=p.parse_args()
+    try:print(json.dumps(run(a.mode),allow_nan=False),flush=True)
+    except Exception as exc:
+        print(json.dumps(dict(BASE,state="EVOLUTION_AUTOMATION_BLOCKED",error_type=type(exc).__name__)),flush=True)
+        raise SystemExit(1) from None
