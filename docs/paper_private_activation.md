@@ -11,3 +11,5 @@ Keep `NOVA_PAPER_CLOUD_ENABLED=0`. Configure a separately generated owner token 
 
 ## Render runtime diagnostic
 On configured startup the server runs the same permission and table-read checks once in a daemon thread, reporting only `paper_runtime_preflight` state and whether enablement was requested. No secret, DSN, UUID, account data, environment mutation, provider call or database write is emitted. The CLI still requires disabled mode. Runtime `READ_ONLY_READY` is not authenticated HTTP proof. Keep disabled until actual runtime readiness is verified; a successful authenticated owner GET is separately required after enabling. No new paid service or recurring job is created.
+
+The runtime probe is intentionally informational; it does not modify the enable flag or authenticate a browser session. A production owner GET must still demonstrate the intended account boundary.
