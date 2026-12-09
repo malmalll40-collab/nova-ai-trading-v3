@@ -528,9 +528,14 @@ def _payload(symbol:str,mode:str,source:str,cost_bps:int,asof_date:str|None=None
     fgate, fnote, fyear = _get_financial_state(market.symbol, mode) if not market.synthetic else ('NOT_APPLIED', '가상 데이터', None)
     if scan_profile is not None:
         from nova_v588_scan_projection import project
+        scan_stats=signal_performance
+        # Disabled by default; manual full-scan completed swing path only.
+        if scan_profile=='full' and os.environ.get('NOVA_SCAN_FAST_STATS')=='1':
+            from nova_scan_stats_fast import signal_performance_fast
+            scan_stats=signal_performance_fast
         return project(f,cfg,market=market,source=resolved_source,stale=stale,asof=asof_date,
             financial_gate=fgate,finance_note=fnote,scan_freshness=scan_freshness,profile=scan_profile,
-            decision=decide,quality=quality_gate,stats=signal_performance,policy=resolve_final_signal,
+            decision=decide,quality=quality_gate,stats=scan_stats,policy=resolve_final_signal,
             safe_float=_safe_float)
     policy = resolve_final_signal(q['strict_signal'], mode=mode, symbol=market.symbol,
                                   financial_gate=fgate, finance_reason=fnote,
