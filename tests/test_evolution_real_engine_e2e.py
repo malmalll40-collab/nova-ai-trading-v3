@@ -167,3 +167,60 @@ def test_paper_bridge_no_observations_no_fake_candidates(monkeypatch):
     prefix,idx,ds,now,opening,chosen,source,frames,hashes,times,after=scenario(monkeypatch)
     r=p.build([],ds,after,hashes,times)
     assert r["state"]=="NO_OBSERVATION_BATCHES" and r["rounds"]==[] and not r["ranking_authorized"]
+
+def _paper_portfolio_fixture(monkeypatch,fill=False,complete=True):
+    prefix,idx,ds,now,opening,chosen,source,frames,hashes,times,after=scenario(monkeypatch,fill=fill)
+    if complete:
+        for m in chosen:chosen[m]=chosen[m][:2]
+    q=b.prepare(prefix,idx,ds,now,opening,chosen,source)
+    _,_,raw,h=b.validate(q)
+    row=(opening.date(),now,opening,h,raw,now)
+    return row,frames,ds,now,after,source,hashes,times
+
+@pytest.mark.parametrize("fill",[False,True])
+def test_paper_portfolio_uses_persisted_preopen_receipts_whole_shares(monkeypatch,fill):
+    import nova_paper_evolution_portfolio as p
+    from nova_paper_league_rounds import _quantity
+    from nova_paper_cloud_ledger import fee
+    row,frames,ds,now,after,source,hashes,times=_paper_portfolio_fixture(monkeypatch,fill=fill)
+    r=p.evaluate([row],frames,ds,after,hashes,times)
+    assert r["state"]=="COMPLETE_RESEARCH" and r["rounds"][0]["state"]=="SETTLED_RESEARCH"
+    n=_quantity(2000000,104,30);pnl=n*(107-104)-fee(n*104,30)-fee(n*107,30)
+    assert r["arms"]["breakout_next_open"]["cash"]==10000000+2*pnl
+    assert r["arms"]["side_release_next_open"]["cash"]==10000000+2*pnl
+    l=r["arms"]["breakout_limit_half_atr"]
+    if fill:assert l["filled"]==2 and l["cash"]>r["arms"]["breakout_next_open"]["cash"]
+    else:assert l["no_fill"]==2 and l["cash"]==10000000
+    assert not r["orders_enabled"] and not r["ranking_authorized"] and not r["independent_performance_verified"]
+
+def test_paper_portfolio_pending_and_empty_have_no_performance(monkeypatch):
+    import nova_paper_evolution_portfolio as p
+    row,frames,ds,now,after,source,hashes,times=_paper_portfolio_fixture(monkeypatch)
+    r=p.evaluate([row],frames,ds,now,hashes,times)
+    assert r["rounds"][0]["state"]=="PENDING" and r["comparison_order"]==[]
+    assert all(x["net_pct"] is None for x in r["arms"].values())
+    r=p.evaluate([],frames,ds,now,hashes,times)
+    assert r["state"]=="NO_OBSERVATION_BATCHES" and r["comparison_order"]==[]
+
+def test_paper_portfolio_incomplete_panel_blocks_all_accounts(monkeypatch):
+    import nova_paper_evolution_portfolio as p
+    row,frames,ds,now,after,source,hashes,times=_paper_portfolio_fixture(monkeypatch,complete=False)
+    r=p.evaluate([row],frames,ds,after,hashes,times)
+    assert r["rounds"][0]["state"]=="UNAVAILABLE_PANEL" and r["comparison_order"]==[]
+    assert all(x["cash"]==10000000 and x["net_pct"] is None for x in r["arms"].values())
+
+def test_paper_portfolio_missing_archive_or_path_blocks_comparison(monkeypatch):
+    import nova_paper_evolution_portfolio as p
+    row,frames,ds,now,after,source,hashes,times=_paper_portfolio_fixture(monkeypatch)
+    day=hashes[-1][0]
+    r=p.evaluate([row],frames,ds,after,hashes[:-1],{k:v for k,v in times.items() if k!=day})
+    assert r["rounds"][0]["state"]=="MISSING_OUTCOME_ARCHIVE"
+    frames["KOSPI"]=frames["KOSPI"][frames["KOSPI"].day!=day]
+    r=p.evaluate([row],frames,ds,after,hashes,times)
+    assert r["rounds"][0]["state"]=="UNKNOWN_SELECTED_PATH" and r["comparison_order"]==[]
+
+def test_paper_portfolio_rounding_does_not_credit_limit_touch():
+    import nova_paper_evolution_portfolio as p
+    g=pd.DataFrame(dict(code=["A"],day=["20261211"],open=[104.],low=[101.],close=[107.]))
+    q=dict(code="A",arm="breakout_limit_half_atr",reference=103.,atr=3.)
+    assert p.selected_fill(q,dict(status="resolved"),g,["20261211"])=={"status":"no_fill_rounded"}
