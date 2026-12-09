@@ -4,3 +4,6 @@ Existing guarded evolution outcome audit reuses its verified archive, calendar a
 
 ## Selected-outcome regime attribution
 The report adds `regime_attribution` and `regime_basis` using frozen observation-time classifications. These are selected-trade counts, realized KRW PnL, fees and conditional win rates, not separate regime portfolios or regime returns. Counts, costs and PnL must reconcile to the whole-arm ledger. Empty, pending or unavailable rounds do not contribute. The current import viewer remains aggregate-only; the additional fields are in the research artifact. No new data provider, scheduler, database write, signal authorization or live ranking is introduced.
+
+## Regime viewer
+The local scorecard viewer accepts legacy aggregate files and validates newer regime attribution against aggregate selected counts, realized PnL and fees before displaying it. All imported files remain explicitly unverified as to origin. No server upload, credential storage or operational strategy ranking.
