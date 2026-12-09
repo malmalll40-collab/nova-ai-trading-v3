@@ -253,3 +253,34 @@ def test_paper_league_replay_selected_receipts_matches_full(monkeypatch):
     selected=o.replay(q,frames,ds,after,hashes,times,now,selected_receipts=chosen)
     assert selected==[v for v in full if v["receipt_sha256"] in chosen]
     assert o.replay(q,frames,ds,after,hashes,times,now,selected_receipts=set())==[]
+
+
+def test_paper_regime_attribution_reconciles_real_replay(monkeypatch):
+    import nova_paper_league_report as report
+    row,frames,ds,now,after,source,hashes,times=_paper_portfolio_fixture(monkeypatch,fill=True)
+    got=report.evaluate([row],frames,ds,after,hashes,times)
+    assert got["state"]=="COMPLETE_RESEARCH"
+    for arm,values in got["regime_attribution"].items():
+        assert sum(v["pnl_krw"] for v in values.values())==got["arms"][arm]["cash"]-10000000
+        assert sum(v["filled"] for v in values.values())==got["arms"][arm]["filled"]
+        assert sum(v["fees_krw"] for v in values.values())==got["arms"][arm]["fees"]
+        assert all(v["win_pct"] is None for v in values.values() if not v["filled"])
+
+
+def test_paper_regime_attribution_empty_pending_and_incomplete(monkeypatch):
+    import nova_paper_league_report as report
+    row,frames,ds,now,after,source,hashes,times=_paper_portfolio_fixture(monkeypatch,complete=False)
+    for got in (report.empty(),report.evaluate([row],frames,ds,now,hashes,times),
+                report.evaluate([row],frames,ds,after,hashes,times)):
+        assert all(v["selected"]==0 and v["win_pct"] is None
+                   for arm in got["regime_attribution"].values() for v in arm.values())
+
+
+def test_paper_regime_attribution_rejects_inconsistent_pnl(monkeypatch):
+    import nova_paper_evolution_portfolio as p
+    import nova_paper_league_report as report
+    row,frames,ds,now,after,source,hashes,times=_paper_portfolio_fixture(monkeypatch)
+    result=p.evaluate([row],frames,ds,after,hashes,times)
+    result["arms"]["breakout_next_open"]["cash"]+=1
+    with pytest.raises(ValueError,match="ATTRIBUTION_PNL"):
+        report.compact(result)
