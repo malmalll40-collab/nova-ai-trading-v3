@@ -25,8 +25,15 @@ SELECT current_user='nova_paper_depth_writer'
  AND NOT has_table_privilege(current_user,'nova_paper_depth_v1.entry_evidence','DELETE,TRUNCATE,TRIGGER')
  AND NOT has_any_column_privilege(current_user,'nova_evolution_forward_v1.evidence','INSERT,UPDATE')
  AND NOT has_table_privilege(current_user,'nova_evolution_forward_v1.evidence','DELETE,TRUNCATE,TRIGGER')
- AND NOT has_table_privilege(current_user,'nova_atr_forward_v1.evidence','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER')
- AND NOT has_table_privilege(current_user,'nova_atr_down_v1.evidence','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER')
+ -- Resolve forbidden tables through catalog OIDs, not schema-qualified name
+ -- lookup: the restricted writer intentionally has no USAGE on ATR schemas.
+ AND (SELECT count(*)=2 AND bool_and(
+       NOT has_schema_privilege(current_user,n.oid,'USAGE,CREATE')
+       AND NOT has_table_privilege(current_user,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER')
+       AND NOT has_any_column_privilege(current_user,c.oid,'SELECT,INSERT,UPDATE,REFERENCES'))
+      FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+      WHERE n.nspname IN ('nova_atr_forward_v1','nova_atr_down_v1')
+        AND c.relname='evidence' AND c.relkind='r')
  AND (SELECT array_agg(a.attname::text ORDER BY a.attname::text)
       FROM pg_attribute a WHERE a.attrelid='nova_paper_depth_v1.entry_evidence'::regclass
       AND a.attnum>0 AND NOT a.attisdropped
