@@ -55,3 +55,18 @@ def test_bounded_owner_reads_and_empty_account(monkeypatch):
     assert c.get("/api/paper-cloud/account",headers=headers()).status_code==404
     for _ in range(23):assert c.get("/api/paper-cloud/account",headers=headers()).status_code==404
     assert c.get("/api/paper-cloud/account",headers=headers()).status_code==429
+
+
+def test_scorecard_requires_dual_owner_auth_and_no_store(monkeypatch):
+    import nova_paper_scorecard_sync as s
+    c=client(monkeypatch)
+    calls=[]
+    def fetch():
+        calls.append(True)
+        return s.result("NO_RESEARCH_ARTIFACT")
+    monkeypatch.setattr(s,"fetch",fetch)
+    assert c.get("/api/paper-cloud/scorecard",headers={"Authorization":"Bearer "+ACCESS}).status_code==401
+    assert not calls
+    got=c.get("/api/paper-cloud/scorecard",headers=headers())
+    assert got.status_code==200 and got.headers["Cache-Control"]=="no-store"
+    assert got.json()["state"]=="NO_RESEARCH_ARTIFACT" and calls==[True]

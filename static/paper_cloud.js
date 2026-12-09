@@ -14,6 +14,7 @@
     $('paperCloudOpen').disabled=busy||!!pending||!!window.NOVA_PREVIEW_DATA;
     $('paperCloudLock').hidden=!secret;
     $('paperCloudRefresh').disabled=busy||!!pending;
+    if($('paperLeagueSync'))$('paperLeagueSync').disabled=busy||!!pending||!secret||!!window.NOVA_PREVIEW_DATA;
     $('paperCloudSubmit').disabled=busy||!!pending||!state;
     $('paperCloudRetry').hidden=!pending;
     $('paperCloudRetry').disabled=busy;
@@ -25,6 +26,7 @@
     $('paperCloudCreate').hidden=true;$('paperCloudAccount').hidden=true;
     $('paperCloudPositions').replaceChildren();$('paperCloudHistory').replaceChildren();
     for(const id of ['paperCloudCash','paperCloudEquity','paperCloudReturn','paperCloudRealized','paperCloudUnrealized','paperCloudFees','paperCloudVersion'])text(id,'—');
+    window.dispatchEvent(new Event('nova-paper-scorecard-clear'));
     controls();
   }
   function valid(s){return s&&s.virtual_only===true&&s.orders_enabled===false&&Number.isSafeInteger(s.version)&&['cash','equity','realized','unrealized','fees','return_pct'].every(k=>Number.isFinite(s[k]))&&s.positions&&typeof s.positions==='object';}
@@ -104,6 +106,20 @@
     pending={expected_version:state.version,event_id:crypto.randomUUID(),kind,symbol,qty,price};controls();void submit();
   });
   $('paperCloudRetry').onclick=()=>void submit();
+  if($('paperLeagueSync'))$('paperLeagueSync').onclick=async()=>{
+    if(!secret||busy||pending)return;
+    const status=$('paperLeagueSyncStatus'),generation=rev;
+    status.textContent='서버 연구 결과 조회 중';
+    const r=await request('scorecard');if(generation!==rev)return;
+    if(!r){status.textContent='조회 실패';return;}
+    if(!r.ok){reject(r);status.textContent='소유자 인증 또는 연결 확인 필요';return;}
+    if(r.data?.state==='ARTIFACT_READY'&&r.data.virtual_only===true&&r.data.orders_enabled===false){
+      window.dispatchEvent(new CustomEvent('nova-paper-scorecard',{detail:r.data}));
+    }else{
+      status.textContent=({SYNC_DISABLED:'자동 연구 결과 연결 미활성화',SYNC_NOT_CONFIGURED:'서버 연구 조회 인증 설정 필요',NO_RESEARCH_ARTIFACT:'사용 가능한 연구 결과 없음',SYNC_UNAVAILABLE:'연구 결과 조회 실패'})[r.data?.state]||'응답 검증 실패';
+    }
+  };
+
   // Clear private information when leaving the page or logging out. No background requests.
   window.addEventListener('pagehide',clear);
   $('logoutButton')?.addEventListener('click',()=>{clear();msg('클라우드 계좌 잠금');});
