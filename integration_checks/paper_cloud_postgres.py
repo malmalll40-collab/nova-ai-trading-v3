@@ -16,7 +16,7 @@ def main():
         db.execute("CREATE DATABASE nova_paper_ci")
         db.execute("REVOKE ALL ON DATABASE nova_paper_ci FROM PUBLIC")
         db.execute("GRANT CONNECT ON DATABASE nova_paper_ci TO nova_paper_writer")
-    with psycopg.connect(ADMIN.replace("/nova_ci","/nova_paper_ci")) as db:
+    with psycopg.connect(ADMIN.rsplit("/",1)[0]+"/nova_paper_ci") as db:
         db.execute("REVOKE CREATE ON SCHEMA public FROM PUBLIC")
         db.execute(Path("research_paper_cloud_v1.sql").read_text())
     reject(lambda:s.create(ADMIN,A,"manual",10000000,15,15),"WRITER_IDENTITY")
