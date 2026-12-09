@@ -1,0 +1,132 @@
+"""Exercise real candidate masks, segments, publication and maturity paths.
+Synthetic OHLCV only: no provider, archive connection, future receipt write or evidence.
+"""
+from datetime import date,datetime,time
+from zoneinfo import ZoneInfo
+import pandas as pd
+import pytest
+import nova_evolution_forward_batch as b
+import nova_evolution_forward_contract as f
+import nova_evolution_forward_outcomes as o
+from nova_atr_reviewed_calendar import reviewed_sessions
+KST=ZoneInfo("Asia/Seoul")
+
+def scenario(monkeypatch,*,fill=False):
+    ds=list(reviewed_sessions(date(2026,7,1),date(2026,12,23)))
+    j=ds.index(f.ANCHOR)
+    days=[d.strftime("%Y%m%d") for d in ds]
+    assert j>=66 and j+5<len(days)
+    chosen={m:[m+"A",m+"B",m+"C"] for m in b.PANEL_SHA}
+    def verify(m,codes):
+        assert sorted(codes)==sorted(chosen[m])
+    # Only panel identity is synthetic. No patch of actual masks, segment logic,
+    # calendar, publication, entry/exit calculation or batch validation.
+    monkeypatch.setattr(b,"verify_panel",verify)
+    monkeypatch.setattr(f,"verify_panel",verify)
+    frames={}
+    for m in chosen:
+        parts=[]
+        for code in chosen[m][:2]:
+            g=pd.DataFrame(dict(day=days,code=code,open=100.,high=101.,low=99.,close=100.,vol=1000.,shares=10000.))
+            if code.endswith("A"):
+                g.loc[j-1,["open","high","low","close","vol"]]=[100.,104.,99.,103.,1500.]
+                g.loc[j:j+4,["open","high","low","close"]]=[104.,108.,103.,107.]
+                if fill:g.loc[j,"low"]=100.
+            g["delta"]=g.close.diff().fillna(0.)
+            g["cap"]=g.close*g.shares
+            parts.append(g.iloc[:j+5].copy())
+        frames[m]=pd.concat(parts,ignore_index=True)
+    prefix={m:g[g.day.isin(days[:j])].copy() for m,g in frames.items()}
+    idx={m:dict.fromkeys(days[:j],100.) for m in chosen}
+    now=datetime.combine(ds[j],time(8,40),KST)
+    opening=datetime.combine(ds[j],time(9),KST)
+    source=[[d,"a"*64] for d in days[:j] if d>"20261125"]
+    hashes=source+[[d,"b"*64] for d in days[j:j+5]]
+    after=datetime.combine(ds[j+5],time(8,45),KST)
+    times={d:(now if d in {x[0] for x in source} else after) for d,h in hashes}
+    return prefix,idx,ds,now,opening,chosen,source,frames,hashes,times,after
+
+@pytest.mark.parametrize("fill",[False,True])
+def test_real_engine_panel_observation_and_mature_outcome(monkeypatch,fill):
+    prefix,idx,ds,now,opening,chosen,source,frames,hashes,times,after=scenario(monkeypatch,fill=fill)
+    q=b.prepare(prefix,idx,ds,now,opening,chosen,source)
+    _,_,raw,h=b.validate(q)
+    assert o.read_batch((opening.date(),now,opening,h,raw,now))==q
+    for m,r in q["reports"].items():
+        assert r["panel_count"]==3 and r["unavailable"]==[m+"C"]
+        a,z=r["receipts"]
+        assert a["code"]==m+"A" and a["arms"]==f.POLICY["arms"] and a["regime"]=="S"
+        assert z["code"]==m+"B" and z["arms"]==[]
+        assert a["atr"]==pytest.approx(31/14)
+    pending=o.replay(q,frames,ds,now,hashes,times,now)
+    assert len(pending)==6 and all(v["status"]=="pending" for v in pending)
+    rows=o.replay(q,frames,ds,after,hashes,times,now)
+    s=o.summarize(rows)
+    assert len(rows)==6
+    want=100*(107*.997/(104*1.003)-1)
+    for arm in ("breakout_next_open","side_release_next_open"):
+        assert s[arm]["resolved"]==2 and s[arm]["mean_net_pct"]==pytest.approx(want)
+    limit=s["breakout_limit_half_atr"]
+    if fill:
+        assert limit["resolved"]==2 and limit["mean_net_pct"]==pytest.approx(100*(107*.997/((103-.5*31/14)*1.003)-1))
+    else:
+        assert limit["no_fill"]==2 and limit["resolved"]==0 and limit["mean_net_pct"] is None
+
+def test_real_engine_bear_regime_and_changed_source_block(monkeypatch):
+    prefix,idx,ds,now,opening,chosen,source,frames,hashes,times,after=scenario(monkeypatch)
+    # Lagged index decline changes the actual regime classification without
+    # changing the price breakout. A sideways-only signal must disappear.
+    for m,v in idx.items():
+        for i,d in enumerate(v):v[d]=100.-.3*i
+    q=b.prepare(prefix,idx,ds,now,opening,chosen,source)
+    for m,r in q["reports"].items():
+        a=r["receipts"][0]
+        assert a["regime"]=="D" and a["arms"]==f.POLICY["arms"][:2]
+    revised=[*hashes];revised[0]=[revised[0][0],"c"*64]
+    with pytest.raises(ValueError,match="SOURCE_REVISION_OR_LATE"):
+        o.replay(q,frames,ds,after,revised,times,now)
+
+
+def test_regime_audit_coverage_and_paired_no_fill(monkeypatch):
+    prefix,idx,ds,now,opening,chosen,source,frames,hashes,times,after=scenario(monkeypatch)
+    q=b.prepare(prefix,idx,ds,now,opening,chosen,source)
+    rows=o.replay(q,frames,ds,after,hashes,times,now)
+    audit=o.regime_summary(rows,[q])
+    for m,c in audit["coverage"].items():
+        assert c["panel_slots"]==3 and c["unavailable"]==1
+        assert c["regimes"]["S"]=={"covered":2,"signal_slots":1}
+        assert audit["by_market_regime"][m]["S"]["paired_entry"]["limit_no_fill"]==1
+    p=audit["paired_entry_all"]
+    assert p["events"]==2 and p["complete_pairs"]==2 and p["both_filled"]==0 and p["limit_no_fill"]==2
+    assert p["limit_minus_open_complete_opportunity_mean_pp"]==pytest.approx(-100*(107*.997/(104*1.003)-1))
+    assert p["limit_minus_open_filled_mean_pp"] is None
+    assert not audit["signal_authorized"]
+
+def test_regime_audit_pending_and_filled(monkeypatch):
+    prefix,idx,ds,now,opening,chosen,source,frames,hashes,times,after=scenario(monkeypatch,fill=True)
+    q=b.prepare(prefix,idx,ds,now,opening,chosen,source)
+    z=o.replay(q,frames,ds,now,hashes,times,now)
+    p=o.regime_summary(z,[q])["paired_entry_all"]
+    assert p["pending"]==2 and p["complete_pairs"]==0
+    assert p["limit_minus_open_complete_opportunity_mean_pp"] is None
+    z=o.replay(q,frames,ds,after,hashes,times,now)
+    p=o.regime_summary(z,[q])["paired_entry_all"]
+    assert p["both_filled"]==2 and p["limit_minus_open_filled_mean_pp"]>0
+    assert p["limit_minus_open_complete_opportunity_mean_pp"]==p["limit_minus_open_filled_mean_pp"]
+
+def test_regime_audit_unknown_and_missing_row_block(monkeypatch):
+    prefix,idx,ds,now,opening,chosen,source,frames,hashes,times,after=scenario(monkeypatch)
+    q=b.prepare(prefix,idx,ds,now,opening,chosen,source)
+    frames["KOSPI"]=frames["KOSPI"][frames["KOSPI"].day!=max(frames["KOSPI"].day)]
+    rows=o.replay(q,frames,ds,after,hashes,times,now)
+    p=o.regime_summary(rows,[q])["paired_entry_all"]
+    assert p["unknown_pairs"]==1 and p["complete_pairs"]==1
+    with pytest.raises(ValueError,match="OUTCOME_COVERAGE"):o.regime_summary(rows[:-1],[q])
+    rows[0]=dict(rows[0],regime="D")
+    with pytest.raises(ValueError,match="OUTCOME_COVERAGE"):o.regime_summary(rows,[q])
+
+def test_regime_audit_empty():
+    audit=o.regime_summary([],[])
+    assert all(x["panel_slots"]==0 for x in audit["coverage"].values())
+    assert audit["paired_entry_all"]["events"]==0
+    assert audit["paired_entry_all"]["limit_minus_open_complete_opportunity_mean_pp"] is None
