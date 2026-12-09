@@ -160,6 +160,8 @@ jobs:
         run: python integration_checks/evolution_forward_store_postgres.py
       - name: Verify dedicated paper depth evidence storage
         run: python integration_checks/paper_depth_store_postgres.py
+      - name: Verify isolated challenger registry
+        run: python integration_checks/paper_challenger_registry_postgres.py
 
       - name: Verify dedicated paper cloud account storage
         run: python integration_checks/paper_cloud_postgres.py
