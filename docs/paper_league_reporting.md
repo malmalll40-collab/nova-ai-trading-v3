@@ -7,3 +7,6 @@ The report adds `regime_attribution` and `regime_basis` using frozen observation
 
 ## Regime viewer
 The local scorecard viewer accepts legacy aggregate files and validates newer regime attribution against aggregate selected counts, realized PnL and fees before displaying it. All imported files remain explicitly unverified as to origin. No server upload, credential storage or operational strategy ranking.
+
+## Owner-requested server scorecard retrieval
+Opt-in `NOVA_PAPER_SCORECARD_SYNC_ENABLED=1` with a separate fine-grained token `NOVA_PAPER_SCORECARD_GITHUB_TOKEN` limited to Actions read access on this repository. Keep disabled until reviewed. The existing paper owner and NOVA login gates protect the read-only endpoint. It reads only bounded artifacts from the fixed successful main research workflow, allows only HTTPS GitHub Actions storage redirects without forwarding the API credential, rejects oversized or unexpected archive contents, and returns only the scorecard. The user requests refresh manually; no polling, scheduled job, market provider calls, persistent storage, strategy promotion or actual orders. The browser validates the report and clears server-derived results on lock/logout. No artifact or invalid report is not proof of zero returns.
