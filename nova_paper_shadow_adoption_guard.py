@@ -25,7 +25,7 @@ POLICY_SHA=digest(POLICY)
 
 def base(state,**extra):
     return dict(state=state,policy_sha256=POLICY_SHA,adoption="HOLD",
-        production_strategy=feedback.BASELINE,auto_apply=False,
+        fallback_research_arm=feedback.BASELINE,production_policy_unchanged=True,auto_apply=False,
         signal_authorized=False,orders_enabled=False,virtual_only=True,
         db_write=False,provider_calls=0,production_mutation=False,
         independent_performance_verified=False,shadow_execution_authorized=False,**extra)
@@ -41,6 +41,7 @@ def check_cadence(report,sessions,now):
          if i+H-1<len(ds) and published is not None and ds[i+H-1]<=published]
     actual={date.fromisoformat(x["entry_day"]):x["state"] for x in report["rounds"]}
     require(set(actual)<=set(expected),"OFF_CADENCE")
+    require({d for d,state in actual.items() if state=="SETTLED_RESEARCH_ONLY"}<=set(due),"IMMATURE_SETTLEMENT")
     missing=[d.isoformat() for d in due if actual.get(d)!="SETTLED_RESEARCH_ONLY"]
     return missing
 
