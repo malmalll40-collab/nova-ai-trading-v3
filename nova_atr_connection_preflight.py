@@ -22,7 +22,7 @@ def archive_scope(now,sessions,rows):
 def run(source_dsn,writer_dsn):
     import psycopg
     with psycopg.connect(source_dsn,connect_timeout=8) as db:
-        db.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
+        h.begin_read_only_snapshot(db)
         db.execute("SET LOCAL statement_timeout='15s'")
         m=h.checked_manifest(db)
         now=local(db.execute('SELECT clock_timestamp()').fetchone()[0])
@@ -34,7 +34,7 @@ def run(source_dsn,writer_dsn):
         expected={x['file']:(x['rows'],x['raw_sha256'],x['compressed_bytes']) for x in m['chunks']}
         if len(meta)!=len(expected) or {n:(r,d,b) for n,r,d,b in meta}!=expected:raise ValueError('CHUNK_METADATA')
     with psycopg.connect(writer_dsn,connect_timeout=5) as db:
-        db.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ ONLY')
+        h.begin_read_only_snapshot(db)
         db.execute("SET LOCAL statement_timeout='10s'")
         if db.execute('SELECT current_database(),current_user').fetchone()!=('nova_research','nova_atr_writer'):raise ValueError('WRITER_IDENTITY')
         row=db.execute("""SELECT has_table_privilege(current_user,%s,'SELECT'),

@@ -23,7 +23,7 @@ def load(dsn,root):
     import psycopg
     p=checked_files(private_dir(root)/a.MANIFEST_SHA)
     with psycopg.connect(dsn,connect_timeout=8) as db:
-        db.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ ONLY')
+        h.begin_read_only_snapshot(db)
         db.execute("SET LOCAL statement_timeout='20s'")
         m=h.checked_manifest(db)
     return h.read_members(p,m)

@@ -60,6 +60,10 @@ def read_members(root,manifest):
     if seen['KOSPI']!=seen['KOSDAQ'] or len(days)!=729 or a.sha(','.join(days).encode())!=DATE_SHA:raise ValueError('HISTORY_DATE_HASH')
     return frames,days,chosen
 
+def begin_read_only_snapshot(db):
+    db.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
+
+
 def checked_manifest(db):
     if db.execute('SELECT current_database(),current_user').fetchone()!=('neondb',ROLE):raise ValueError('SOURCE_IDENTITY')
     for table in ('nova_energy_pro_archive_read.manifest','nova_energy_pro_archive_read.chunk','nova_energy_pro_archive_read.verified_member','nova_krx_daily_v1.daily'):
@@ -72,7 +76,7 @@ def checked_manifest(db):
 def restore(dsn,root):
     import psycopg
     with psycopg.connect(dsn,connect_timeout=8) as db:
-        db.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
+        begin_read_only_snapshot(db)
         db.execute("SET LOCAL statement_timeout='25s'")
         m=checked_manifest(db)
         def fetch(name):return db.execute('SELECT body,rows,raw_sha FROM nova_energy_pro_archive_read.chunk WHERE name=%s',(name,)).fetchone()

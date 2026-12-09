@@ -3,6 +3,7 @@ from pathlib import Path
 from datetime import datetime,timedelta
 import psycopg
 from krx_publication import KST
+from nova_atr_history_restore import begin_read_only_snapshot
 import nova_atr_forward_store as s
 import nova_atr_forward_contract as f
 ADMIN='postgresql://nova_ci:local_ci_only@127.0.0.1:5432/nova_research'
@@ -11,6 +12,12 @@ def main():
     with psycopg.connect(ADMIN,autocommit=True) as db:
         db.execute("CREATE ROLE nova_atr_writer LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD 'local_ci_atr_only'")
         db.execute(Path('research_atr_forward_store_v1.sql').read_text())
+    with psycopg.connect(WRITER) as db:
+        begin_read_only_snapshot(db)
+        settings = db.execute(
+            "SELECT current_setting('transaction_isolation'), current_setting('transaction_read_only')"
+        ).fetchone()
+        assert settings == ('repeatable read', 'on'), settings
     now=datetime.now(KST);op=now+timedelta(minutes=5)
     # CI clock can precede the prospective start; simulate the policy cutoff only.
     from unittest.mock import patch
