@@ -38,3 +38,16 @@ def test_intraday_fallback_and_missing_columns():
     f=fixture(250,6,"5분");cfg=Config.for_mode("5분")
     assert signal_performance_fast(f,cfg)==signal_performance(f,cfg)
     assert technical_buy_matrix(f.drop(columns=["ema12"])) is None
+
+
+def test_sixty_symbol_batch_parity_and_timing():
+    # Same feature inputs for both paths. Synthetic data only, no provider calls.
+    frames=[fixture(729,1000+i) for i in range(60)]
+    cfg=Config.for_mode("스윙")
+    a=time.perf_counter()
+    old=[signal_performance(f,cfg) for f in frames]
+    b=time.perf_counter()
+    new=[signal_performance_fast(f,cfg) for f in frames]
+    c=time.perf_counter()
+    assert new==old
+    print(f"SCAN_STATS_BATCH_OFFLINE symbols=60 bars=729 legacy={b-a:.6f} fast={c-b:.6f}")
