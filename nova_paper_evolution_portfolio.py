@@ -68,7 +68,8 @@ def evaluate(rows,frames,sessions,now,source_days,source_times,*,capital=1000000
         # No outcome from an unpublished or unverified archive day.
         if any(d not in hash_keys or not stored<local(source_times[d])<=now for d in days):
             info["state"]="MISSING_OUTCOME_ARCHIVE";blocked=True;continue
-        outcomes=o.replay(q,frames,ds,now,source_days,source_times,stored)
+        selected={x['receipt_sha256'] for a in arms for x in rd['arms'][a]['candidates']}
+        outcomes=o.replay(q,frames,ds,now,source_days,source_times,stored,selected_receipts=selected)
         by={(x["receipt_sha256"],x["arm"]):x for x in outcomes}
         require(len(by)==len(outcomes),"OUTCOME_IDENTITY")
         fills={}

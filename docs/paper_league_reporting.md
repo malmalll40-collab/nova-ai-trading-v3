@@ -1,0 +1,3 @@
+# Read-only paper strategy scorecard
+
+Existing guarded evolution outcome audit reuses its verified archive, calendar and immutable DB receipts to compute a compact paper_league report. No new schedule, credentials, provider calls or database writes. Three strategies, 10m KRW initial capital, same fixed five-session horizon. No return/drawdown before settlement. No operational rank or strategy promotion. Report errors are isolated and sanitized. The report is workflow output only; no public dashboard or persistence is enabled. Existing activation flag is unchanged and real data verification remains pending.

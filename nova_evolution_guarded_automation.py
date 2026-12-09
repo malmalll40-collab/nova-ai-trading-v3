@@ -23,7 +23,9 @@ def run(mode,*,env=None,now=None):
     if mode=="observe" and not q["source"]["observation_window_ready"]:return dict(BASE,state="NOT_OBSERVATION_WINDOW")
     if not q["source"]["source_metadata_ready"]:return dict(BASE,state="SOURCE_NOT_READY",source=q["source"])
     if mode=="observe" and not q["writer_capacity_ready"]:return dict(BASE,state="CAPACITY_BLOCKED")
-    if mode=="outcomes" and q["writer_batch_count"]==0:return dict(BASE,state="NO_OBSERVATION_BATCHES")
+    if mode=="outcomes" and q["writer_batch_count"]==0:
+        from nova_paper_league_report import empty
+        return dict(BASE,state="NO_OBSERVATION_BATCHES",paper_league=empty())
     with tempfile.TemporaryDirectory(prefix="nova-evolution-") as tmp:
         path=Path(tmp)
         warm=prewarm(source,path)
