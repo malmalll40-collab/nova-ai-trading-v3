@@ -79,7 +79,7 @@ def evaluate(rows,frames,sessions,now,source_days,source_times,*,capital=1000000
                 key=(x["receipt_sha256"],a)
                 require(key in by and by[key]["market"]==x["market"] and by[key]["code"]==x["code"],"OUTCOME_IDENTITY")
                 v=selected_fill(x,by[key],frames[x["market"]],days)
-                fills[a].append(dict(market=x["market"],code=x["code"],receipt_sha256=x["receipt_sha256"],**v))
+                fills[a].append(dict(market=x["market"],code=x["code"],receipt_sha256=x["receipt_sha256"],regime=x["regime"],**v))
             info["arms"][a]["outcomes"]=fills[a]
         if any(v["status"]=="unknown" for vs in fills.values() for v in vs):
             info["state"]="UNKNOWN_SELECTED_PATH";blocked=True;continue
