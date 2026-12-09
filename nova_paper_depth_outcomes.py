@@ -8,6 +8,7 @@ from math import isfinite
 from krx_publication import local,latest_published
 from nova_paper_cloud_ledger import require,integer
 import nova_evolution_forward_contract as f
+from nova_evolution_forward_outcomes import read_batch as read_parent
 import nova_paper_depth_store as store
 import nova_paper_depth_preflight as preflight
 import nova_paper_depth_exit_replay as exit_
@@ -48,11 +49,11 @@ def evaluate(entries,parents,frames,sessions,now,hashes,times):
                   missing_entry_rounds=0)
     if not parents:return report
     ds=f.days_checked(sessions)
-    pub=latest_published(now,ds)
     by={x[0]:x for x in entries}
     for i,parent in enumerate(parents):
         day=parent[0]
         require(day in ds and local(parent[-1])<=now,"PARENT_CLOCK")
+        read_parent(parent)
         info=dict(entry_day=day.isoformat(),state="PENDING_ENTRY_WINDOW")
         report["rounds"].append(info)
         if day not in by:
