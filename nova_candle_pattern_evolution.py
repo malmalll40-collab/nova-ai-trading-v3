@@ -60,7 +60,7 @@ def audit_segment(g,states):
     Unknown outcomes count separately; no selection on future availability.
     """
     m=masks(g);n=len(g);report=[]
-    if len(states)!=n or any(s not in ("A","D","S","V") for s in states):raise ValueError("REGIME_SCOPE")
+    if len(states)!=n or any(s not in ("A","D","S","V","U") for s in states):raise ValueError("REGIME_SCOPE")
     opens=g.open.to_numpy(float);closes=g.close.to_numpy(float);lows=g.low.to_numpy(float)
     for j,name in enumerate(PATTERNS):
         direction="up" if j%2==0 else "down"
@@ -83,3 +83,62 @@ def audit_segment(g,states):
             for group,q in bins.items():
                 report.append(dict(pattern=name,direction=direction,horizon=h,regime=group,**q))
     return report
+
+def audit(stock_zip,index_csv,panel_offset=100):
+    """Fixed 200-stock recent archive replay. U denotes unknown market regime.
+    Same pinned source/panel as the resumed missed-winner research.
+    Counts aggregate per segment; no portfolio or independent validation claim.
+    """
+    import zipfile
+    from nova_rebound_entry_research import STOCK_SHA,INDEX_SHA,MARKETS,COLS,NAMES,file_sha,panel,segments,require
+    from nova_regime_breakout_research import regimes
+    require(file_sha(stock_zip)==STOCK_SHA and file_sha(index_csv)==INDEX_SHA,"SOURCE_HASH")
+    index=pd.read_csv(index_csv,dtype={"day":str})
+    days=sorted(index.day.unique())
+    require(len(days)==729 and days[0]=="20231127" and days[-1]=="20261125","CALENDAR")
+    states=regimes(index,days)
+    report={}
+    with zipfile.ZipFile(stock_zip) as z:
+        for market in MARKETS:
+            files=sorted(n for n in z.namelist() if n.startswith(market+"_") and n.endswith(".csv"))
+            require(len(files)==4,"ARCHIVE_SCOPE")
+            dtype={"BAS_DD":str,"ISU_CD":str}
+            first=pd.read_csv(z.open(files[0]),usecols=COLS,dtype=dtype)
+            codes=panel(first.loc[first.BAS_DD.eq(days[0]),"ISU_CD"],100,panel_offset)
+            require(len(codes)==100,"PANEL")
+            frames=[];seen=set()
+            for name in files:
+                for chunk in pd.read_csv(z.open(name),usecols=COLS,dtype=dtype,chunksize=100000):
+                    seen.update(chunk.BAS_DD.unique())
+                    frames.append(chunk[chunk.ISU_CD.isin(codes)].rename(columns=dict(zip(COLS,NAMES))))
+            require(sorted(seen)==days,"STOCK_CALENDAR")
+            bins={};count=0
+            fields=("events","resolved","unknown","directional_hits","net_sum","stress_sum","adverse")
+            for g in segments(pd.concat(frames,ignore_index=True),days):
+                if len(g)<7:continue
+                count+=1
+                for row in audit_segment(g,g.day.map(states[market]).tolist()):
+                    key=(row["pattern"],row["direction"],row["horizon"],row["regime"])
+                    q=bins.setdefault(key,{k:0 for k in fields})
+                    for k in fields:q[k]+=row[k]
+            results=[]
+            for key,q in sorted(bins.items()):
+                n=q["resolved"];total=q["events"]
+                require(total==n+q["unknown"],"DENOMINATOR")
+                results.append(dict(zip(("pattern","direction","horizon","regime"),key),**q,
+                    directional_hit_pct=100*q["directional_hits"]/n if n>=30 else None,
+                    directional_hit_lower_pct=100*q["directional_hits"]/total if total>=30 else None,
+                    hypothetical_long_mean_stress_pct=q["stress_sum"]/n if n>=30 else None,
+                    adverse_long_pct=100*q["adverse"]/n if n>=30 else None))
+            report[market]=dict(panel_symbols=len(codes),segments=count,results=results)
+    return dict(state="CANDLE_PATTERN_EXPLORATORY_ONLY",markets=report,panel_offset=panel_offset,
+        historical_reuse=True,independent_holdout=False,production_parity=False,
+        overlap_across_patterns=True,segment_only_dedup=True,signal_authorized=False,orders_enabled=False,provider_calls=0,db_write=False)
+
+if __name__=="__main__":
+    import argparse,json
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--stock-zip",required=True);p.add_argument("--index-csv",required=True)
+    p.add_argument("--panel-offset",type=int,choices=(0,100),default=100)
+    a=p.parse_args()
+    print(json.dumps(audit(a.stock_zip,a.index_csv,a.panel_offset),allow_nan=False))
