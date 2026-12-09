@@ -120,11 +120,18 @@ def sync(source_dsn,depth_dsn,registry_dsn,*,connect=None,register=False):
         current=[row for row in rows(db) if row[0]==validation.POLICY_SHA]
         require(set(added)<={row[2] for row in current},"REGISTRY_READBACK")
         reviewed=[]
+        if current:
+            from nova_atr_reviewed_calendar import reviewed_sessions
+            from nova_atr_forward_source import FIRST
+            from nova_paper_shadow_adoption_guard import safe_review as shadow_review
+            sessions=list(reviewed_sessions(FIRST,now.date()))
         for row in current:
             p=decode(row,now)
             review=validation.safe_review(p["freeze"],p["discovery"],latest,now)
+            guard=shadow_review(p["freeze"],p["discovery"],latest,sessions,now)
             reviewed.append(dict(challenger=row[1],freeze_sha256=row[2],
-                stored_at=local(row[-1]).isoformat(),registry_readback_verified=True,review=review))
+                stored_at=local(row[-1]).isoformat(),registry_readback_verified=True,
+                review=review,shadow_guard=guard))
     return base("REGISTRY_REVIEW_ONLY",db_write=bool(added),registered=len(added),
         registered_total=len(current),feedback_state=feedback["state"],reviews=reviewed)
 
