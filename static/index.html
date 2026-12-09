@@ -184,6 +184,8 @@
           <label class="field-label" for="paperEvolutionFile">자기진화 피드백 또는 등록 전략 보고서 JSON (최대 512KB)</label>
           <input id="paperEvolutionFile" type="file" class="field-input" accept=".json,application/json">
           <button id="paperEvolutionClear" class="secondary-button" type="button">연구 결과 초기화</button>
+          <label for="paperEvolutionKind">서버 연구 자료</label><select id="paperEvolutionKind" class="field-input"><option value="feedback">성과 분석 및 개선 후보</option><option value="registry">등록 전략 검증 및 복귀 판단</option></select>
+          <button id="paperEvolutionSync" class="secondary-button" type="button" disabled>서버 연구 결과 조회</button><p id="paperEvolutionSyncStatus" class="note" role="status">소유자 연결 후 조회 가능</p>
           <p id="paperEvolutionStatus" class="note" role="status" aria-live="polite">자료 미연결 · 실제 성과 확인 불가</p>
           <div id="paperEvolutionCards" class="paper-league-cards"></div>
           <p class="note">파일은 기기에서만 읽습니다. 출처 및 실제 체결은 미검증이며 운영 신호를 변경하지 않습니다. 표시 수익률은 회차별 초기 원금 기준, 복리 수익률 아님.</p>
