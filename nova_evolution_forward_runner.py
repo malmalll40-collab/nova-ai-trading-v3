@@ -2,13 +2,17 @@
 No scheduler, no provider calls, no runtime DDL. Writer credentials separate.
 """
 import os
-def run(cache_dir,*,apply=False,env=None):
+def run(cache_dir,*,apply=False,env=None,mode="observe"):
+    if mode not in ("observe","outcomes") or (mode=="outcomes" and apply):raise ValueError("MODE")
     env=os.environ if env is None else env
     if env.get("NOVA_EVOLUTION_FORWARD_ENABLED")!="1":
         return dict(state="DISABLED",provider_calls=0,orders_enabled=False,signal_authorized=False)
     source=env.get("NOVA_ATR_SOURCE_READ_DSN","").strip()
     writer=env.get("NOVA_EVOLUTION_WRITER_DSN","").strip()
-    if not source or cache_dir is None or (apply and not writer):raise ValueError("CONFIGURATION")
+    if not source or cache_dir is None or ((apply or mode=="outcomes") and not writer):raise ValueError("CONFIGURATION")
+    if mode=="outcomes":
+        from nova_evolution_forward_outcomes import run as evaluate
+        return evaluate(source,writer,cache_dir)
     from nova_evolution_forward_source import prepare
     q=prepare(source,cache_dir)
     if apply:
@@ -24,9 +28,9 @@ def run(cache_dir,*,apply=False,env=None):
 if __name__=="__main__":
     import argparse,json
     from pathlib import Path
-    p=argparse.ArgumentParser();p.add_argument("--cache-dir",type=Path,required=True);p.add_argument("--apply",action="store_true")
+    p=argparse.ArgumentParser();p.add_argument("--mode",choices=["observe","outcomes"],default="observe");p.add_argument("--cache-dir",type=Path,required=True);p.add_argument("--apply",action="store_true")
     a=p.parse_args()
-    try:print(json.dumps(run(a.cache_dir,apply=a.apply),allow_nan=False))
+    try:print(json.dumps(run(a.cache_dir,apply=a.apply,mode=a.mode),allow_nan=False))
     except Exception as e:
         print(json.dumps(dict(state="EVOLUTION_BLOCKED",error_type=type(e).__name__,orders_enabled=False)))
         raise SystemExit(1) from None
