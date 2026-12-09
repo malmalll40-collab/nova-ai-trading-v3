@@ -1,0 +1,58 @@
+name: NOVA ATR connection preflight
+on:
+  workflow_dispatch:
+    inputs:
+      verify_history:
+        description: Verify a cold archive restore and private cache reuse on this runner
+        type: boolean
+        required: false
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: nova-atr-forward-research
+  cancel-in-progress: false
+jobs:
+  preflight:
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: nova-atr-research
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - name: Read-only connection and archive metadata
+        env:
+          NOVA_ATR_SOURCE_READ_DSN: ${{ secrets.NOVA_ATR_SOURCE_READ_DSN }}
+          NOVA_ATR_WRITER_DSN: ${{ secrets.NOVA_ATR_WRITER_DSN }}
+        run: python -m nova_atr_forward_runner preflight
+      - name: Verify cold restore and private cache reuse
+        if: inputs.verify_history
+        env:
+          NOVA_ATR_SOURCE_READ_DSN: ${{ secrets.NOVA_ATR_SOURCE_READ_DSN }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import tempfile
+
+          from nova_atr_history_cache import prewarm
+
+          try:
+              source = os.environ["NOVA_ATR_SOURCE_READ_DSN"]
+              with tempfile.TemporaryDirectory(prefix="nova-atr-history-") as cache:
+                  for expected in ("VERIFIED_CACHE_CREATED", "VERIFIED_CACHE_REUSED"):
+                      result = prewarm(source, cache)
+                      if (result["state"] != expected or result["observed_sessions"] != 729
+                              or result["panel_sizes"] != {"KOSPI": 400, "KOSDAQ": 400}):
+                          raise ValueError("Unverified archive or cache")
+                      print(json.dumps(result), flush=True)
+          except Exception as error:
+              print(f"Archive verification failed ({type(error).__name__})", flush=True)
+              raise SystemExit(1) from None
+          PY
