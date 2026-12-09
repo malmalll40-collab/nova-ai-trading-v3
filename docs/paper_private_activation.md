@@ -8,3 +8,6 @@
 
 ## Read-only preflight (Phase 10)
 Keep `NOVA_PAPER_CLOUD_ENABLED=0`. Configure a separately generated owner token and fixed UUID, and a password-bearing TLS DSN for the dedicated writer. Do not paste secrets into issues, chat, logs or source control. From a trusted environment with those variables and the existing shared access token, run `python -m nova_paper_cloud_preflight`. The command checks identity, append-only privileges and readable tables using a read-only transaction and prints a sanitized state only. `READ_ONLY_READY` is not permission to activate: an authenticated endpoint smoke test and explicit owner activation remain required. No production connections are reset or settings changed by this command.
+
+## Render runtime diagnostic
+On configured startup the server runs the same permission and table-read checks once in a daemon thread, reporting only `paper_runtime_preflight` state and whether enablement was requested. No secret, DSN, UUID, account data, environment mutation, provider call or database write is emitted. The CLI still requires disabled mode. Runtime `READ_ONLY_READY` is not authenticated HTTP proof. Keep disabled until actual runtime readiness is verified; a successful authenticated owner GET is separately required after enabling. No new paid service or recurring job is created.
