@@ -69,6 +69,24 @@ jobs:
         run: |
           set -o pipefail
           python -m nova_paper_depth_outcomes | tee "$RUNNER_TEMP/nova-paper-depth-report.json"
+      - name: Evaluate paper research feedback
+        run: |
+          python -m nova_paper_self_evolution_feedback "$RUNNER_TEMP/nova-paper-depth-report.json" > "$RUNNER_TEMP/nova-paper-feedback-report.json"
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          p=json.loads((Path(os.environ['RUNNER_TEMP'])/'nova-paper-feedback-report.json').read_text())
+          assert p['orders_enabled'] is False and p['auto_apply'] is False and p['adoption']=='HOLD'
+          print(json.dumps({k:p.get(k) for k in ('state','settled_rounds','pending_rounds','missing_rounds','blocked_rounds','adoption','proposals')},allow_nan=False))
+          PY
+      - name: Save separate self-evolution feedback
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-paper-feedback
+          path: ${{ runner.temp }}/nova-paper-feedback-report.json
+          retention-days: 14
+          if-no-files-found: error
       - name: Save separate depth research scorecard
         if: success()
         uses: actions/upload-artifact@v4
