@@ -2,7 +2,7 @@
 No provider, database, scheduler, orders or retrospective observation.
 Caller must independently verify official archive, calendar and actual clock.
 """
-from datetime import date,datetime
+from datetime import date
 import hashlib,json
 import math
 import pandas as pd
@@ -27,15 +27,19 @@ def days_checked(sessions):
     ds=list(sessions)
     if not ds or any(type(x) is not date for x in ds) or ds!=sorted(set(ds)) or ANCHOR not in ds:raise ValueError("CALENDAR")
     return ds
+def prefix_hash(g):
+    return digest([[str(r[0]),*map(float,r[1:])] for r in g[["day","open","high","low","close","vol"]].itertuples(index=False,name=None)])
 def scope(g,days,code):
-    if len(g)<66 or g.code.nunique()!=1 or str(g.code.iloc[0])!=code:raise ValueError("SEGMENT")
+    if len(g)<66 or not g.index.is_unique or g.code.nunique()!=1 or str(g.code.iloc[0])!=code:raise ValueError("SEGMENT")
     actual=list(g.day)
     if actual!=days[-len(g):] or len(g)>len(days):raise ValueError("CONTINUITY")
     a=g[["open","high","low","close","vol"]].astype(float)
     import numpy as np
     if not np.isfinite(a.to_numpy()).all() or not a.gt(0).all().all() or not (a.low<=a[["open","close"]].min(axis=1)).all() or not (a.high>=a[["open","close"]].max(axis=1)).all():raise ValueError("OHLCV")
 def observe(g,idx,sessions,now,next_open,market,allowed_codes,archive_sha):
-    ds=days_checked(sessions);now=local(now);op=local(next_open)
+    ds=days_checked(sessions)
+    if now.utcoffset() is None or next_open.utcoffset() is None:raise ValueError("CLOCK")
+    now=local(now);op=local(next_open)
     verify_panel(market,allowed_codes)
     if not valid_hash(archive_sha):raise ValueError("ARCHIVE_DIGEST")
     if now.date()!=op.date() or now>=op or op.date() not in ds:raise ValueError("OBSERVATION_WINDOW")
@@ -56,12 +60,14 @@ def observe(g,idx,sessions,now,next_open,market,allowed_codes,archive_sha):
     q=dict(policy_sha256=POLICY_SHA,archive_sha256=archive_sha,market=market,code=code,
            signal_day=days[-1],entry_day=op.date().strftime("%Y%m%d"),observed_at=now.isoformat(),
            next_open_at=op.isoformat(),close=float(g.close.iloc[i]),atr=float(atr.iloc[i]),
-           regime=str(state.iloc[i]),arms=arms,signal_authorized=False,orders_enabled=False,
+           regime=str(state.iloc[i]),arms=arms,prefix_rows=len(g),prefix_sha256=prefix_hash(g),signal_authorized=False,orders_enabled=False,
            caller_clock_and_archive_verified_here=False)
     if not math.isfinite(q["atr"]) or q["atr"]<=0:raise ValueError("ATR")
     return dict(q,receipt_sha256=receipt_hash(q))
 def settle(receipt,g,sessions,now,settlement_archive_sha):
-    ds=days_checked(sessions);now=local(now)
+    ds=days_checked(sessions)
+    if now.utcoffset() is None:raise ValueError("CLOCK")
+    now=local(now)
     if receipt.get("policy_sha256")!=POLICY_SHA or receipt.get("receipt_sha256")!=receipt_hash(receipt) or not valid_hash(settlement_archive_sha):raise ValueError("RECEIPT")
     if receipt.get("signal_authorized") is not False or receipt.get("orders_enabled") is not False:raise ValueError("SCOPE")
     j=ds.index(date.fromisoformat(receipt["entry_day"]))
@@ -70,11 +76,11 @@ def settle(receipt,g,sessions,now,settlement_archive_sha):
     if published is None or published<end:raise ValueError("NOT_MATURE")
     days=[d.strftime("%Y%m%d") for d in ds[:j+H]]
     if receipt["signal_day"]!=days[-H-1]:raise ValueError("SIGNAL_DAY")
-    if g.empty or list(g.day)!=days[-len(g):] or len(g)<H+66:
-        return dict(state="UNKNOWN_CONTINUITY",receipt_sha256=receipt["receipt_sha256"],settlement_archive_sha256=settlement_archive_sha,results=[])
+    if g.empty or list(g.day)!=days[-len(g):] or len(g)<H+receipt["prefix_rows"]:
+        return dict(state="UNKNOWN_CONTINUITY",receipt_sha256=receipt["receipt_sha256"],settlement_archive_sha256=settlement_archive_sha,results=[dict(arm=arm,status="unknown",net_pct=None) for arm in receipt["arms"]],signal_authorized=False,orders_enabled=False)
     scope(g,days,receipt["code"])
     i=len(g)-H-1
-    if float(g.close.iloc[i])!=receipt["close"]:raise ValueError("ANCHOR_CHANGED")
+    if float(g.close.iloc[i])!=receipt["close"] or prefix_hash(g.iloc[i+1-receipt["prefix_rows"]:i+1])!=receipt["prefix_sha256"]:raise ValueError("ANCHOR_CHANGED")
     results=[]
     for arm in receipt["arms"]:
         if arm not in POLICY["arms"]:raise ValueError("ARM")
