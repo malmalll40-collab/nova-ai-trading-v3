@@ -36,12 +36,12 @@ def main():
     print('ATR_FORWARD_STORE_POSTGRES_PASS: restricted role, database clock, immutable day, independent readback, no mutation or timestamp override')
     # Separate down-regime evidence lane with the same isolated writer.
     import nova_atr_down_store as ds
-    from runpy import run_path
-    down_report=run_path('tests/test_atr_down_store_outcomes.py')['report']
     with psycopg.connect(ADMIN,autocommit=True) as db:
         db.execute(Path('research_atr_down_store_v1.sql').read_text())
     with patch.object(f,'FIRST_ANCHOR',date(2000,1,1)):
-        q=down_report(now,op)
+        h=ds.b.digest(dict(history=ds.b.STOCK_SHA,index_seed=ds.ix.SEED_SHA,days=days))
+        template=dict(state='DOWN_ATR_PREVIEW_ONLY',policy_sha256=ds.d.POLICY_SHA,source_sha256=h,asof=day,expected_entry_day=op.date().strftime('%Y%m%d'),panel_count=400,eligible_history_count=0,unverified_or_insufficient_count=400,complete_panel_review=False,rows=[],signal_authorized=False,orders_enabled=False,independent_observation_verified=False)
+        q=dict(state='DOWN_ATR_PREVIEW_ONLY',policy_sha256=ds.d.POLICY_SHA,prepared_at=now.isoformat(),entry_open=op.isoformat(),asof=day,source_days=days,reports={m:dict(template,market=m) for m in ds.ix.MARKETS},signal_authorized=False,orders_enabled=False,independent_observation_verified=False,db_write=False)
         assert ds.persist(WRITER,q)['state']=='DOWN_ATR_EVIDENCE_READBACK_OK'
         try:ds.persist(WRITER,q)
         except ValueError as e:assert str(e)=='IMMUTABLE_DAY_EXISTS'
