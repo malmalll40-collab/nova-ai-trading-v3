@@ -4,7 +4,7 @@ Not production ranking, actual published recommendations, or an adoption decisio
 import numpy as np
 import pandas as pd
 
-GATES=("market","trend","strength_or_entry","risk")
+GATES=("market_gate","trend","strength_or_entry","risk")
 H=5
 
 def audit(q,depth=2):
