@@ -10,3 +10,15 @@ test('registry view remains review only',()=>{const q=validate(rg());assert.equa
 test('reject unobserved performance and enabled flags',()=>{const x=fb();x.diagnostics[ids[0]].mean_round_return_pct=0;assert.throws(()=>validate(x));for(const k of ['auto_apply','orders_enabled','signal_authorized'])assert.throws(()=>validate({...fb(),[k]:true}));});
 test('reject unsafe guard and duplicate challengers',()=>{let x=rg();x.reviews[0].shadow_guard.auto_apply=true;assert.throws(()=>validate(x));x=rg();x.registered_total=2;x.reviews.push(x.reviews[0]);assert.throws(()=>validate(x));});
 test('show blocked status without results and reject unknown report',()=>{assert.equal(validate({...scope(),state:'FEEDBACK_BLOCKED',proposals:[]}).cards.length,0);assert.throws(()=>validate({state:'FAKE'}));});
+
+test('server research is owner-only, explicit and invalidated on local selection or lock',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
+ const cloud=read('static/paper_cloud.js'),ui=read('static/paper_evolution_ui.js');
+ assert.match(cloud,/request\('evolution\/'\+kind\)/);
+ assert.match(cloud,/if\(!secret\|\|busy\|\|pending/);
+ assert.match(ui,/d\?\.requestId!==pendingRequest/);
+ assert.match(ui,/pendingRequest=null;serverSource=false/);
+ assert.match(ui,/nova-paper-evolution-lock/);
+ assert.doesNotMatch(ui,/localStorage|sessionStorage|setInterval|fetch\(/);
+});
