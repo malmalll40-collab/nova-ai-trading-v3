@@ -48,5 +48,10 @@ def main():
             with psycopg.connect(WRITER) as db:db.execute(sql)
         except psycopg.errors.InsufficientPrivilege:pass
         else:raise AssertionError("unexpected privilege")
+    import nova_paper_depth_preflight as preflight
+    # Local CI transport only; configuration identity/TLS parsing remains tested.
+    fixture_dsn=WRITER+"?sslmode=require"
+    report=preflight.run({preflight.KEY:fixture_dsn},connect=lambda *a,**k:psycopg.connect(WRITER,connect_timeout=5))
+    assert report["state"]=="READ_ONLY_READY",report
     print("PAPER_DEPTH_STORE_POSTGRES_PASS: immutable admission, parent linkage, database clock, isolated permissions")
 if __name__=="__main__":main()
