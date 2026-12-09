@@ -13,7 +13,10 @@ def test_disabled_never_runs(monkeypatch):
 def test_calendar_and_clock_gate(monkeypatch):
     from types import SimpleNamespace
     day=date(2026,12,14)
-    monkeypatch.setattr(m,"reviewed_sessions",lambda *a:(day,))
+    def sessions(start,end):
+        assert (end-start).days==7
+        return (day,)
+    monkeypatch.setattr(m,"reviewed_sessions",sessions)
     monkeypatch.setattr(m,"get_krx_calendar",lambda *a:SimpleNamespace(session_open=lambda *a:SimpleNamespace(to_pydatetime=lambda:datetime(2026,12,14,9,tzinfo=KST))))
     assert m.schedule_gate("observe",datetime(2026,12,14,8,39,tzinfo=KST))=="OUTSIDE_OBSERVATION_WINDOW"
     assert m.schedule_gate("observe",datetime(2026,12,14,8,45,tzinfo=KST)) is None
