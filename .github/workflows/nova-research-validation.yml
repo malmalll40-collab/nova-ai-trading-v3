@@ -143,3 +143,5 @@ jobs:
 
       - name: Verify dedicated ATR forward storage
         run: python integration_checks/atr_forward_store_postgres.py
+      - name: Verify dedicated evolution forward storage
+        run: python integration_checks/evolution_forward_store_postgres.py
