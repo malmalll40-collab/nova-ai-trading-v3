@@ -107,7 +107,7 @@
       <section id="backtestWelcome" class="panel workspace-empty" hidden><h1>과거 성과 검증</h1><p>먼저 종목을 선택하세요. 분석이 끝나면 거래 표본, 적중률과 누적 수익 곡선을 확인할 수 있습니다.</p><button type="button" class="primary-button" data-guide-target="analyze" data-focus-symbol>종목 찾아 분석</button></section>
       <div class="screen-message" id="message" role="status" aria-live="polite" hidden></div>
       <section id="view-paper" class="panel-view" hidden aria-labelledby="paperTitle">
-        <section class="panel"><span class="eyebrow">PAPER ACCOUNT · MANUAL ONLY</span><h2 id="paperTitle">모의투자</h2>
+        <section class="panel"><span class="eyebrow">PAPER ACCOUNT · MANUAL ONLY</span><h2 id="paperTitle">모의투자 · 브라우저 계좌</h2>
           <p class="note">실제 주문 없음 · 이 브라우저에만 저장 · 입력한 가격의 가상 체결이며 시세·체결 보장 아님. 공매도·신용·자동매매 없음.</p>
           <p id="paperStatus" role="status" aria-live="polite" class="note"></p>
           <div id="paperSetup"><form id="paperCreateForm" class="paper-form">
@@ -128,7 +128,42 @@
             </form>
             <h3>보유 종목</h3><p id="paperEmptyPositions" class="note"></p><div class="paper-table"><table><thead><tr><th>종목</th><th>수량</th><th>평균 원가</th><th>평가 단가</th><th>평가액</th><th>평가 손익</th><th>가격 출처</th><th>기록 시각</th><th>선택</th></tr></thead><tbody id="paperPositions"></tbody></table></div>
             <h3>최근 기록 (최대 100개)</h3><p class="note" id="paperCount"></p><p class="note" id="paperEmptyHistory"></p><div class="paper-table"><table><thead><tr><th>시각 (KST)</th><th>종목</th><th>구분</th><th>수량</th><th>단가</th><th>가정 비용</th><th>실현 손익</th></tr></thead><tbody id="paperHistory"></tbody></table></div>
-            <button type="button" id="paperExport" class="secondary-button">전체 기록 JSON 백업</button><p class="note">브라우저 데이터 삭제 또는 다른 기기에서는 기록이 사라지거나 보이지 않을 수 있습니다. 파일 백업을 보관하세요. 서버 동기화는 아직 지원하지 않습니다. 다른 기기의 빈 계좌에는 백업을 복원할 수 있습니다.</p>
+            <button type="button" id="paperExport" class="secondary-button">전체 기록 JSON 백업</button><p class="note">브라우저 데이터 삭제 또는 다른 기기에서는 기록이 사라지거나 보이지 않을 수 있습니다. 파일 백업을 보관하세요. 브라우저 계좌는 자동 동기화되지 않습니다. 다른 기기의 빈 브라우저 계좌에는 백업을 복원할 수 있습니다.</p>
+          </div>
+        </section>
+        <section class="panel" aria-labelledby="paperCloudTitle">
+          <span class="eyebrow">PRIVATE CLOUD · VIRTUAL ONLY</span><h2 id="paperCloudTitle">클라우드 모의투자 계좌</h2>
+          <p class="note">브라우저 계좌와 별도입니다. Neon 서버에 저장하며 기기 간 공유할 수 있습니다. 실제 시세 체결이나 증권 주문은 아닙니다. 서버 설정이 완료되어야 사용할 수 있습니다.</p>
+          <form id="paperCloudConnect" class="paper-form" autocomplete="off">
+            <label>모의투자 전용 소유자 토큰<input id="paperCloudToken" class="field-input" type="password" autocomplete="off" minlength="32" maxlength="256" required></label>
+            <button id="paperCloudOpen" type="submit" class="primary-button">클라우드 계좌 연결</button>
+          </form>
+          <button type="button" id="paperCloudLock" class="secondary-button" hidden>클라우드 계좌 잠그기</button>
+          <p id="paperCloudStatus" class="note" role="status" aria-live="polite">연결 전 · 자동 요청 없음</p>
+          <form id="paperCloudCreate" class="paper-form" hidden>
+            <label>초기 원금 (원)<input id="paperCloudCapitalInput" class="field-input" type="number" min="100000" max="1000000000000" step="1" value="10000000" required></label>
+            <label>매수 가정 비용 (bp)<input id="paperCloudBuyBps" class="field-input" type="number" min="0" max="100" step="1" value="15" required></label>
+            <label>매도 가정 비용 (bp)<input id="paperCloudSellBps" class="field-input" type="number" min="0" max="100" step="1" value="15" required></label>
+            <button type="submit" class="primary-button">서버 가상 계좌 생성</button>
+          </form>
+          <div id="paperCloudAccount" hidden>
+            <button type="button" id="paperCloudRefresh" class="secondary-button">서버 기록 새로고침</button>
+            <div class="paper-metrics">
+              <div><small>예수금</small><strong id="paperCloudCash">—</strong></div><div><small>가상 평가 자산</small><strong id="paperCloudEquity">—</strong></div><div><small>누적 수익률</small><strong id="paperCloudReturn">—</strong></div><div><small>실현 손익</small><strong id="paperCloudRealized">—</strong></div><div><small>미실현 손익</small><strong id="paperCloudUnrealized">—</strong></div><div><small>가정 비용</small><strong id="paperCloudFees">—</strong></div>
+            </div>
+            <p id="paperCloudVersion" class="note"></p>
+            <p class="note">가상 평가액은 마지막 입력 가격 기준이며 실시간 시세가 아닙니다.</p>
+            <form id="paperCloudTrade" class="paper-form">
+              <label>구분<select id="paperCloudKind" class="field-input"><option value="buy">가상 매수</option><option value="sell">가상 매도</option><option value="mark">수동 평가</option></select></label>
+              <label>종목 코드<input id="paperCloudSymbol" class="field-input" maxlength="9" placeholder="005930.KS" required></label>
+              <label>가격 (원)<input id="paperCloudPrice" class="field-input" type="number" min="1" max="100000000" step="1" required></label>
+              <label id="paperCloudQtyWrap">수량 (주)<input id="paperCloudQty" class="field-input" type="number" min="1" max="1000000" value="1" step="1" required></label>
+              <button id="paperCloudSubmit" type="submit" class="primary-button">서버 가상 체결 기록</button>
+            </form>
+            <button type="button" id="paperCloudRetry" class="secondary-button" hidden>동일 거래 ID로 결과 확인 / 재시도</button>
+            <p class="note">통신 실패 시 새 거래를 만들지 말고 동일 거래 ID로 재시도하거나 기록을 확인하세요. 잠그거나 페이지를 닫으면 재시도 정보는 사라집니다.</p>
+            <h3>서버 보유 종목</h3><div class="paper-table"><table><thead><tr><th>종목</th><th>수량</th><th>평균 원가</th><th>평가 단가</th><th>평가 손익</th></tr></thead><tbody id="paperCloudPositions"></tbody></table></div>
+            <h3>서버 최근 기록</h3><div class="paper-table"><table><thead><tr><th>시각 (KST)</th><th>종목</th><th>구분</th><th>수량</th><th>가격</th></tr></thead><tbody id="paperCloudHistory"></tbody></table></div>
           </div>
         </section>
       </section>
@@ -831,6 +866,7 @@
   <script src="/static/app.js?v=__NOVA_APP_VERSION__-date6-paper1" defer></script>
   <script src="/static/paper_ledger.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/paper_account.js?v=__NOVA_APP_VERSION__" defer></script>
+  <script src="/static/paper_cloud.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/journal.js" defer></script>
   <script src="/static/monitor.js" defer></script>
   <script src="/static/news.js" defer></script>

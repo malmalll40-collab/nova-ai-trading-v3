@@ -828,6 +828,47 @@ def paper_account(browser,mobile,url,errors):
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     page.close()
 
+
+def paper_cloud_fixture(browser,mobile,url,errors):
+    page=browser.new_page(**mobile)
+    page.add_init_script("localStorage.setItem('nova-onboard-v2-seen','1');localStorage.setItem('nova-token-guide-hidden-until-v1',String(Date.now()+86400000))")
+    page.on('pageerror',lambda exc:errors.append(str(exc)))
+    page.route('**/api/auth/status',lambda route:route.fulfill(json={'authenticated':True,'token_required':False}))
+    page.route('**/api/analysis?**',lambda route:route.fulfill(status=503,json={'detail':'fixture'}))
+    calls=[]
+    owner='fixture-only-owner-secret-0123456789'
+    def state(version=0):
+        return dict(virtual_only=True,orders_enabled=False,version=version,cash=10000000-version*100,positions={},equity=10000000,realized=0,unrealized=0,fees=0,return_pct=0)
+    def route(r):
+        req=r.request
+        assert req.headers.get('x-nova-paper-token')==owner
+        calls.append((req.method,req.url,req.post_data_json if req.method=='POST' else None))
+        if req.method=='GET':r.fulfill(json=dict(virtual_only=True,orders_enabled=False,state=state(),recent_events=[]))
+        elif len(calls)==2:r.fulfill(status=503,json={'detail':'PAPER_STORAGE_UNAVAILABLE'})
+        else:r.fulfill(json=state(1))
+    page.route('**/api/paper-cloud/**',route)
+    page.goto(url,wait_until='domcontentloaded')
+    open_view(page,'paper')
+    assert not calls
+    page.locator('#paperCloudToken').fill(owner)
+    page.locator('#paperCloudOpen').click()
+    expect(page.locator('#paperCloudCash')).to_have_text('10,000,000원')
+    assert page.locator('#paperCloudToken').input_value()==''
+    assert page.evaluate("(s)=>!JSON.stringify(localStorage).includes(s)&&!JSON.stringify(sessionStorage).includes(s)",owner)
+    page.on('dialog',lambda d:d.accept())
+    page.locator('#paperCloudSymbol').fill('005930.KS')
+    page.locator('#paperCloudPrice').fill('100')
+    page.locator('#paperCloudSubmit').click()
+    expect(page.locator('#paperCloudRetry')).to_be_visible()
+    expect(page.locator('#paperCloudSubmit')).to_be_disabled()
+    page.locator('#paperCloudRetry').click()
+    expect(page.locator('#paperCloudCash')).to_have_text('9,999,900원')
+    assert len(calls)==3 and calls[1][2]==calls[2][2]
+    page.locator('#paperCloudLock').click()
+    expect(page.locator('#paperCloudAccount')).to_be_hidden()
+    expect(page.locator('#paperCloudCash')).to_have_text('—')
+    page.close()
+
 def main():
     url = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8765/'
     if urlparse(url).hostname not in ('127.0.0.1', 'localhost', '::1'):
@@ -846,6 +887,7 @@ def main():
         fixture_client.dispose()
         onboarding(browser,mobile,url,errors)
         paper_account(browser,mobile,url,errors)
+        paper_cloud_fixture(browser,mobile,url,errors)
         demo = browser.new_page(**mobile)
         demo.add_init_script("localStorage.setItem('nova-onboard-v2-seen','1');localStorage.setItem('nova-token-guide-hidden-until-v1',String(Date.now()+86400000))")
         demo.on('pageerror', lambda exc: errors.append(str(exc)))

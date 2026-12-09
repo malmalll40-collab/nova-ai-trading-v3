@@ -12,3 +12,5 @@
 #view-paper th:first-child,#view-paper td:first-child{text-align:left}
 #view-paper .paper-error{color:#fda4af}
 @media(min-width:720px){#view-paper .paper-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}#view-paper .paper-form{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+#view-paper .paper-form[hidden],#view-paper [hidden]{display:none!important}
