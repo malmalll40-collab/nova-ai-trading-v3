@@ -317,6 +317,10 @@ def _limit(request: Request):
             RATE.clear()
 
 
+from nova_paper_private_api import router as paper_private_router
+app.include_router(paper_private_router(_authorize))
+
+
 def _limit_manual_minute(request: Request):
     """Bound authenticated manual chart requests independently of background UI reads."""
     ip=request.client.host if request.client else 'unknown'

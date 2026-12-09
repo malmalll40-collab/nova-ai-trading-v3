@@ -11,7 +11,7 @@ def connect(dsn):
     import psycopg
     db=psycopg.connect(dsn,connect_timeout=5)
     try:
-        require(db.execute("SELECT current_user").fetchone()[0]=="nova_paper_writer","WRITER_IDENTITY")
+        require(db.execute("SELECT current_user,current_database()").fetchone()==("nova_paper_writer","nova_paper"),"WRITER_IDENTITY")
         db.execute("SET LOCAL statement_timeout='5s'")
         return db
     except Exception:
@@ -44,6 +44,14 @@ def snapshot(dsn,aid):
     with connect(dsn) as db:
         lock(db,aid)
         return read(db,aid)[2]
+
+def detail(dsn,aid):
+    identity(aid)
+    with connect(dsn) as db:
+        lock(db,aid)
+        a,events,state=read(db,aid)
+        return dict(account=a,state=state,recent_events=events[-100:],event_count=len(events),
+                    virtual_only=True,orders_enabled=False)
 
 def append(dsn,aid,expected_version,eid,kind,symbol,qty,price):
     identity(aid);identity(eid);require(integer(expected_version,0,MAX_EVENTS),"VERSION")
