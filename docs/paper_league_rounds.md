@@ -1,0 +1,5 @@
+# Paper strategy league v1 — offline comparison kernel
+
+The first implementation supports synchronized, non-overlapping rounds on an explicitly supplied calendar. All strategies have identical initial capital, fee rates, horizon and position slots. Every universe slot must be present for every arm: a frozen plan, deliberate no-signal, or unavailable. Whole shares and rounded per-transaction costs are charged. Cash freed during a round is not reused. An unknown result blocks the round for all arms; incomplete/pending cohorts are not ranked.
+
+This is a descriptive offline research model, not a live strategy league, independently verified return, market fill, or actual daily drawdown. No scheduling, live data connection, order transmission, strategy promotion, database writes or cloud activation. Next: bind immutable real NOVA observation receipts and verified exchange calendar/publication evidence, then test real data and integrate isolated virtual-only accounts and dashboard. Production data is unchanged.
