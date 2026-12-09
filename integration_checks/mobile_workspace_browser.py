@@ -789,6 +789,45 @@ def onboarding(browser, mobile, url, errors):
     offline.close()
 
 
+
+def paper_account(browser,mobile,url,errors):
+    page=browser.new_page(**mobile)
+    page.add_init_script("localStorage.setItem('nova-onboard-v2-seen','1');localStorage.setItem('nova-token-guide-hidden-until-v1',String(Date.now()+86400000))")
+    page.on('pageerror',lambda exc:errors.append(str(exc)))
+    page.route('**/api/auth/status',lambda route:route.fulfill(json={'authenticated':True,'token_required':False}))
+    page.route('**/api/analysis?**',lambda route:route.fulfill(status=503,json={'detail':'fixture'}))
+    page.goto(url,wait_until='domcontentloaded')
+    open_view(page,'paper')
+    expect(page.locator('#view-paper')).to_be_visible()
+    expect(page.locator('#results')).to_be_hidden()
+    assert page.evaluate("typeof navigator.locks?.request==='function'")
+    page.locator('#paperCreate').click()
+    expect(page.locator('#paperCash')).to_have_text('10,000,000원')
+    page.on('dialog',lambda d:d.accept())
+    page.locator('#paperSymbol').fill('005930.KS')
+    page.locator('#paperPrice').fill('100000')
+    page.locator('#paperQty').fill('10')
+    page.locator('#paperExecute').click()
+    expect(page.locator('#paperCash')).to_have_text('8,998,500원')
+    expect(page.locator('#paperPositions tr')).to_have_count(1)
+    page.locator('#paperType').select_option('mark')
+    page.locator('#paperPrice').fill('110000')
+    page.locator('#paperExecute').click()
+    expect(page.locator('#paperUnrealized')).to_have_text('98,500원')
+    page.locator('#paperType').select_option('sell')
+    page.locator('#paperQty').fill('10')
+    page.locator('#paperExecute').click()
+    expect(page.locator('#paperRealized')).to_have_text('96,850원')
+    expect(page.locator('#paperPositions tr')).to_have_count(0)
+    page.reload(wait_until='domcontentloaded')
+    open_view(page,'paper')
+    expect(page.locator('#paperEquity')).to_have_text('10,096,850원')
+    expect(page.locator('#paperHistory tr')).to_have_count(3)
+    for width,height in ((320,480),(384,832),(1366,768)):
+        page.set_viewport_size({'width':width,'height':height})
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    page.close()
+
 def main():
     url = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8765/'
     if urlparse(url).hostname not in ('127.0.0.1', 'localhost', '::1'):
@@ -806,6 +845,7 @@ def main():
         assert 'chart' in sample, 'Synthetic analysis schema missing chart'
         fixture_client.dispose()
         onboarding(browser,mobile,url,errors)
+        paper_account(browser,mobile,url,errors)
         demo = browser.new_page(**mobile)
         demo.add_init_script("localStorage.setItem('nova-onboard-v2-seen','1');localStorage.setItem('nova-token-guide-hidden-until-v1',String(Date.now()+86400000))")
         demo.on('pageerror', lambda exc: errors.append(str(exc)))

@@ -10,8 +10,8 @@ def test_six_primary_tabs_and_existing_research_destinations():
     s=html()
     assert [b.get('data-view') or b.get('id') for b in s.select('.terminal-nav > button')]==['home','analyze','recommendations','watchlist','finance','news']
     assert s.select_one('header #v5MoreNav')['aria-controls']=='v5MoreMenu'
-    assert {b['data-view'] for b in s.select('#v5MoreMenu button[data-view]')}=={'guide','backtest','research'}
-    for x in ('home','analyze','recommendations','watchlist','finance','news','guide','backtest','research'):
+    assert {b['data-view'] for b in s.select('#v5MoreMenu button[data-view]')}=={'guide','backtest','research','paper'}
+    for x in ('home','analyze','recommendations','watchlist','finance','news','guide','backtest','research','paper'):
         assert len(s.select('#view-'+x))==1
 
 def test_controls_and_results_are_independently_accessible():
@@ -38,7 +38,7 @@ def test_controls_and_results_are_independently_accessible():
     assert "path==='/static/investor_flow.js'?'-flowlink1-flowgraph1-strength2'" in Path('static/sw.js').read_text()
     assert s.select_one('script[src*="/static/investor_flow.js?"]')['src'].endswith('-flowlink1-flowgraph1-strength2')
     assert "path==='/static/terminal.css'?'-date6-ux1'" in Path('static/sw.js').read_text()
-    assert "path==='/static/app.js'?'-date6'" in Path('static/sw.js').read_text()
+    assert "path==='/static/app.js'?'-date6-paper1'" in Path('static/sw.js').read_text()
     assert [o['value'] for o in s.select('#signalSearchLookback option')]==['1','3','5','10','20','30']
     assert s.select_one('#terminalSettings').name=='section'
     assert s.select_one('#authBadge[data-state="checking"]')
