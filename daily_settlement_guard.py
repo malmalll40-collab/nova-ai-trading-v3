@@ -112,6 +112,31 @@ def independent_quotes(api, code, symbol, date, *, force=False):
     return result
 
 
+def log_scan_hold(symbol,day,state,base):
+    """Allowlisted diagnostics only, never raw response or provider credentials."""
+    import json,logging,re
+    from kis_minute_coverage import CODES,STOPS
+    coverage=base.get('minute_coverage') or {}
+    if not isinstance(coverage,dict):coverage={}
+    reason=coverage.get('reason')
+    stop=coverage.get('stop')
+    states={'FUTURE_DATE','SETTLEMENT_PENDING','UNVERIFIED','PRICE_CONFLICT'}
+    errors=base.get('errors') or []
+    allowed_errors={'KIS_ARCHIVE_READ_FAILED','KIS_REGULAR_QUERY_FAILED','KIS_REGULAR_COVERAGE_INCOMPLETE','KIS_REGULAR_VOLUME_UNVERIFIED','KIS_CHART_REQUERY_FAILED'}
+    event=dict(symbol=symbol if isinstance(symbol,str) and re.fullmatch(r'\\d{6}\\.(KS|KQ)',symbol) else 'UNKNOWN',
+               day=day.isoformat(),state=state if state in states else 'UNKNOWN',
+               minute_reason=reason if isinstance(reason,str) and reason in CODES else 'UNAVAILABLE',
+               minute_stop=stop if isinstance(stop,str) and stop in STOPS else 'UNAVAILABLE',
+               errors=sorted({e for e in errors if isinstance(e,str) and e in allowed_errors}))
+    for k in ('pages','gap_pages','alternate_pages','required','received_required','missing_count','unresolved_count','certified_zero_count'):
+        v=coverage.get(k)
+        if type(v) is int and 0<=v<=1440:event[k]=v
+    for k in ('open_present','close_present'):
+        v=coverage.get(k)
+        if type(v) is bool:event[k]=v
+    logging.getLogger('uvicorn.error').info('NOVA_SCAN_SETTLEMENT_HOLD %s',json.dumps(event,sort_keys=True))
+
+
 def verify_latest_kis_daily(bars, *, api, code, symbol, now=None,
                             yahoo_loader=None, get_requery=None, force=False, scan_fast=False):
     """KIS only; optional legacy yahoo_loader is deliberately never called.
@@ -130,6 +155,7 @@ def verify_latest_kis_daily(bars, *, api, code, symbol, now=None,
     if series.empty:return series,base
     latest=pd.Timestamp(series.index[-1]).date();base['latest_date']=latest.isoformat()
     def reject(state,reason):
+        if scan_fast:log_scan_hold(symbol,latest,state,base)
         return series.iloc[:-1].copy(),{**base,'state':state,'signal_hold':True,'rejected_date':latest.isoformat(),'reason':reason}
     if latest>moment.date():return reject('FUTURE_DATE','미래 거래일 봉을 제외했습니다.')
     if (moment.date()-latest).days>10:return series,{**base,'state':'OLD_DATA','signal_hold':True,'reason':'오래된 봉: 최신 거래일 검증 필요'}

@@ -161,3 +161,39 @@ def test_scan_fast_skips_diagnostic_calls_without_relaxing_guard(monkeypatch):
     safe,meta=guard.verify_latest_kis_daily(bars(),api=api,code='005930',symbol='005930.KS',now=NOW,scan_fast=True)
     assert meta['verified'] and not meta['signal_hold'] and len(safe)==6
     assert api.secondary_count==api.requery_count==0
+
+
+def test_scan_hold_logs_allowlisted_minute_reason_without_extra_calls(monkeypatch,caplog):
+    import json,logging
+    monkeypatch.setattr('kis_daily_archive.load_regular',lambda *a:None)
+    def missing(*a,**k):
+        guard._REGULAR_DIAGNOSTICS[('005930',NOW.date().isoformat())]={
+            'reason':'COVERAGE_MISSING','stop':'REACHED_OPEN','pages':5,'missing_count':3,
+            'open_present':True,'close_present':False,'unresolved_count':3,
+            'missing_minutes':['09:02'],'raw':'PRIVATE_SENTINEL'}
+        return None
+    monkeypatch.setattr(guard,'cached_regular_reference',missing)
+    api=FakeBroker()
+    with caplog.at_level(logging.INFO,logger='uvicorn.error'):
+        safe,meta=guard.verify_latest_kis_daily(bars(),api=api,code='005930',symbol='005930.KS',now=NOW,scan_fast=True)
+    assert meta['signal_hold'] and not meta['verified'] and len(safe)==5
+    assert api.secondary_count==api.requery_count==0
+    line=next(r.message for r in caplog.records if r.message.startswith('NOVA_SCAN_SETTLEMENT_HOLD '))
+    event=json.loads(line.split(' ',1)[1])
+    assert event['minute_reason']=='COVERAGE_MISSING' and event['missing_count']==3
+    assert event['close_present'] is False and 'KIS_REGULAR_COVERAGE_INCOMPLETE' in event['errors']
+    assert 'PRIVATE_SENTINEL' not in line and '09:02' not in line
+
+def test_scan_hold_log_filters_untrusted_values(caplog):
+    import json,logging
+    with caplog.at_level(logging.INFO,logger='uvicorn.error'):
+        guard.log_scan_hold('PRIVATE_SENTINEL',NOW.date(),'PRIVATE_SENTINEL',{
+            'errors':['PRIVATE_SENTINEL','KIS_REGULAR_QUERY_FAILED'],
+            'minute_coverage':{'reason':'PRIVATE_SENTINEL','stop':{},'missing_count':-1,
+                'pages':True,'close_present':'PRIVATE_SENTINEL','required':381}})
+    line=next(r.message for r in caplog.records if r.message.startswith('NOVA_SCAN_SETTLEMENT_HOLD '))
+    q=json.loads(line.split(' ',1)[1])
+    assert 'PRIVATE_SENTINEL' not in line
+    assert q['symbol']==q['state']=='UNKNOWN' and q['minute_reason']==q['minute_stop']=='UNAVAILABLE'
+    assert q['errors']==['KIS_REGULAR_QUERY_FAILED'] and q['required']==381
+    assert not {'pages','missing_count','close_present'} & set(q)
