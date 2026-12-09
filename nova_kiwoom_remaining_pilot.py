@@ -1,5 +1,5 @@
 """Explicit bounded read-only Kiwoom pilot for remaining four features.
-Two fixed date/phase pairs only. Separate immutable claims and summaries,
+Fixed date/phase pairs only, including the Dec 10 intraday recheck. Separate immutable claims and summaries,
 no mutation of prior strength evidence, no automatic retry or orders.
 """
 import hashlib,json,time as clock
@@ -20,9 +20,10 @@ MAX_BODY=200000
 
 def eligible(phase,now):
     now=local(now)
-    if PHASES.get(phase)!=now.date():return False
+    if PHASES.get(phase)!=now.date() and not (phase=='intraday' and now.date()==date(2026,12,10)):return False
     if phase=='daily':return time(16)<=now.time()<time(23,30)
-    # Owner rescheduled the one-time Dec 9 observation to 09:10 KST.
+    # Dec 9 was IP-blocked before any claim; Dec 10 is a separate bounded
+    # observation day, not a retry or backdated sample.
     if not time(9,10)<=now.time()<time(9,40):return False
     cal=get_krx_calendar(now.date());d=now.date().isoformat()
     return cal.is_session(d) and cal.session_open(d).to_pydatetime()<=now<cal.session_close(d).to_pydatetime()
