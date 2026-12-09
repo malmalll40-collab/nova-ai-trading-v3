@@ -49,7 +49,7 @@ function validate(raw){
 }
 if(typeof module!=='undefined'&&module.exports){module.exports={validate};return;}
 const $=id=>document.getElementById(id),el=$('paperLeagueCards');if(!el)return;
-const pct=x=>x==null?'—':x.toFixed(2)+'%';let generation=0;
+const pct=x=>x==null?'—':x.toFixed(2)+'%';let generation=0,serverSource=false;
 function render(r){
  el.replaceChildren();
  for(const id of ids){
@@ -77,14 +77,29 @@ function render(r){
  }
  $('paperLeagueRounds').textContent=r?'가져온 관측 배치 '+r.observed_batches+'건 · 순위 산정 없음':'';
 }
-function clear(){generation++;$('paperLeagueFile').value='';$('paperLeagueStatus').textContent='관측 자료 미연결 · 성과 없음';render(null);}
+function clear(){generation++;serverSource=false;$('paperLeagueFile').value='';$('paperLeagueStatus').textContent='관측 자료 미연결 · 성과 없음';render(null);}
 $('paperLeagueClear').onclick=clear;
 $('paperLeagueFile').onchange=async e=>{
- const file=e.target.files?.[0],id=++generation;render(null);
+ const file=e.target.files?.[0],id=++generation;serverSource=false;render(null);
  if(!file||file.size>262144){$('paperLeagueStatus').textContent='파일 크기 또는 형식을 확인하세요.';return;}
  try{const r=validate(JSON.parse(await file.text()));if(id!==generation)return;render(r);
  $('paperLeagueStatus').textContent='사용자 제공 파일 · 출처 미검증 · '+({NO_OBSERVATION_BATCHES:'미관측',COMPLETE_RESEARCH:'연구 라운드 완료',INCOMPLETE_RESEARCH:'불완전 연구',PAPER_REPORT_BLOCKED:'보고 차단'}[r.state]);
  }catch{if(id===generation)$('paperLeagueStatus').textContent='성적표 검증 실패 · 성과 표시 안 함';}
 };
+window.addEventListener('nova-paper-scorecard-clear',()=>{
+ if(serverSource)clear();
+ const status=$('paperLeagueSyncStatus');if(status)status.textContent='소유자 연결 후 조회 가능';
+});
+window.addEventListener('nova-paper-scorecard',event=>{
+ const status=$('paperLeagueSyncStatus');if(!status)return;
+ generation++;serverSource=false;render(null);
+ try{
+  const d=event.detail;
+  if(d?.state!=='ARTIFACT_READY'||!Number.isSafeInteger(d.workflow_run_id)||d.workflow_run_id<=0||!Number.isSafeInteger(d.artifact_id)||d.artifact_id<=0)throw Error('SOURCE');
+  const r=validate(d);$('paperLeagueFile').value='';render(r);serverSource=true;
+  $('paperLeagueStatus').textContent='서버 조회 연구 결과 · 독립 투자 성과 미검증 · '+({NO_OBSERVATION_BATCHES:'미관측',COMPLETE_RESEARCH:'연구 라운드 완료',INCOMPLETE_RESEARCH:'불완전 연구',PAPER_REPORT_BLOCKED:'보고 차단'}[r.state]);
+  status.textContent='조회 완료 · 연구 실행 '+d.workflow_run_id+' · 수동 갱신 기준';
+ }catch{status.textContent='서버 성적표 검증 실패';$('paperLeagueStatus').textContent='성과 표시 안 함';}
+});
 window.addEventListener('pagehide',clear);render(null);
 })();
