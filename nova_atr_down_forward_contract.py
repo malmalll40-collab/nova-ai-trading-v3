@@ -6,7 +6,7 @@ import nova_atr_reversal_research as a
 import nova_atr_retest_filters as f
 
 RULES=("D1_FIRST_CONFIRM","D2_STRONG_SECOND","D3_STRONG_SECOND_STILL_DOWN")
-POLICY=dict(version="ATR_DOWN_EXPLORATORY_V1",first_anchor="2026-12-10",
+POLICY=dict(version="ATR_DOWN_EXPLORATORY_V2",first_anchor=base.FIRST_ANCHOR.isoformat(),
     parent_policy_sha256=base.POLICY_SHA,regime="prior_completed_20_session_index_return_strictly_below_minus_3pct",
     rules=list(RULES),primary_rule=RULES[1],secondary_rule=RULES[2],
     first_rule_comparator=RULES[0],no_ret20_or_ema_filter=True,

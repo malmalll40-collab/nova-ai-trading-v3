@@ -12,8 +12,9 @@ import nova_atr_reversal_research as a
 import nova_atr_retest_filters as f
 from krx_publication import local,latest_published
 
-VERSION='ATR_FORWARD_V1'
-FIRST_ANCHOR=date(2026,12,10)
+VERSION='ATR_FORWARD_V2'
+# Owner-approved prospective observation re-anchor, before first stored batch.
+FIRST_ANCHOR=date(2026,12,9)
 STOCK_SHA='b3b081c4a934535fa76eef96f88d1960122d74227af01d4e90bdc19835910753'
 RULES=('R1_RET20','R4_EMA20','R3_RET20')
 PANEL_SHA={'KOSPI':'a67552fe01618064dd46e574ba4f967567c0159040ad40ac473e5695335e2c4a','KOSDAQ':'779ec5c9a97bddb1ecc6166d27e97eb5133008deb926d23ed14fc1f5f1c909ef'}
