@@ -31,6 +31,8 @@ def test_fixed_cohort_no_refill_and_unknown(monkeypatch):
 
 def test_real_rule_calls_future_prefix(monkeypatch):
     g=frame(90)
+    # A monotonic RSI=100 fixture cannot pass momentum; exercise a valid pullback instead.
+    g['low']=g.close-3
     from engine import feature_frame,Config,decide
     from core_comparison import _core_at
     f=g[["open","high","low","close","vol"]].copy();f.columns=["Open","High","Low","Close","Volume"]
