@@ -79,6 +79,11 @@ async def _app_lifespan(application):
         _ops_startup()
     except Exception:
         logging.getLogger('uvicorn.error').warning('NOVA_OPS startup diagnostic failed; service remains available')
+    try:
+        from nova_paper_cloud_preflight import start_if_configured as start_paper_preflight
+        start_paper_preflight()
+    except Exception:
+        logging.getLogger('uvicorn.error').warning('NOVA paper preflight unavailable')
     if os.getenv('NOVA_FORWARD_VERIFY_ON_START')=='1':
         def verify_forward_seed():
             from ops_diagnostics import emit

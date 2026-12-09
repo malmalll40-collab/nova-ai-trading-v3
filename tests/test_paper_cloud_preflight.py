@@ -81,3 +81,35 @@ def test_paper_preflight_permission_failure_and_sanitized_db_error():
     got = p.run(env(), connect=fail)
     assert got["state"] == "DATABASE_UNAVAILABLE"
     assert "sentinel" not in str(got)
+
+
+def test_runtime_preflight_unconfigured_skips():
+    assert p.runtime_probe({}) is None
+
+
+def test_runtime_preflight_enabled_is_read_only_and_does_not_change_environment():
+    e = env()
+    e["NOVA_PAPER_CLOUD_ENABLED"] = "1"
+    before = dict(e)
+    db = DB()
+    got = p.runtime_probe(e, connect=lambda *a, **kw: db)
+    assert got["state"] == "READ_ONLY_READY" and got["enabled_requested"] is True
+    assert got["activation_authorized"] is False and got["http_auth_verified"] is False
+    assert got["db_write"] is False and db.queries[0] == "SET TRANSACTION READ ONLY"
+    assert e == before and "sentinel" not in str(got)
+
+
+def test_runtime_preflight_disabled_preserves_disabled_state():
+    e = env()
+    got = p.runtime_probe(e, connect=lambda *a, **kw: DB())
+    assert got["state"] == "READ_ONLY_READY" and got["enabled_requested"] is False
+    assert e["NOVA_PAPER_CLOUD_ENABLED"] == "0"
+
+
+def test_runtime_preflight_bad_flag_and_missing_credentials_block():
+    e = env()
+    e["NOVA_PAPER_CLOUD_ENABLED"] = "invalid"
+    def forbidden(*a, **kw):
+        raise AssertionError("unexpected DB connection")
+    assert p.runtime_probe(e, connect=forbidden)["state"] == "INVALID_ENABLE_FLAG"
+    assert p.runtime_probe({"NOVA_PAPER_CLOUD_ENABLED": "1"}, connect=forbidden)["state"] == "CONFIG_MISSING"
