@@ -25,19 +25,19 @@ def features(g,idx):
     harami=(c.shift(2)>c.shift(7))&((c>o)&(b>=.6*rng)&(rng>0)).shift(1,fill_value=False)&(top<=top.shift())&(bot>=bot.shift())&(b<=.5*b.shift())&(b>.1*rng)&(c<o)
     warning_top=top.where(harami).shift().rolling(5,min_periods=1).max()
     rules=pd.DataFrame(dict(breakout=base,down_reclaim=state.eq("D")&reclaim&(vr>=1.2),side_release=state.eq("S")&quiet&(c>h.shift().rolling(10).max())&(vr>=1.2),transition=state.eq("S")&state.shift().eq("D")&reclaim&(vr>=1.2),failed_bear_reclaim=warning_top.notna()&(p<=warning_top)&(c>warning_top)&(c>ema)&(vr>=1.2),compression_reversal=quiet&reclaim&(c/c.shift(20)-1>ret)&(vr>=1.2)),index=g.index)
-    return rules.fillna(False)&safe.to_numpy()[:,None],state,atr,safe
+    return rules.fillna(False).mul(safe,axis=0).astype(bool),state,atr,safe
 
 def outcome(g,i,atr,state,policy):
     if policy not in POLICIES:raise ValueError("POLICY")
     if i+H>=len(g):return ("unknown",None)
-    a=float(atr);entry=float(g.open.iloc[i+1]);intraday=False
+    a=float(atr);entry=float(g.open.iloc[i+1])
     if not np.isfinite(a) or a<=0:raise ValueError("ATR")
     if policy=="limit_half_atr":
         limit=float(g.close.iloc[i])-.5*a
         if limit<=0:return ("no_fill",None)
         if entry>limit:
             if float(g.low.iloc[i+1])>=limit:return ("no_fill",None)
-            entry=limit;intraday=True
+            entry=limit
     brackets={"atr_2_3":(2,3),"atr_1_5_2_5":(1.5,2.5),"regime_atr":(1.5,2.5) if state in ("D","V") else (2,3)}
     exit_=float(g.close.iloc[i+H])
     if policy in brackets:
