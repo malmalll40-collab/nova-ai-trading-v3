@@ -1,10 +1,11 @@
 """Reuse verified latest KIS regular bars already obtained by user requests.
 Existing archive opt-in and integrity rules still apply; no broker request here.
 """
-from datetime import time
+from datetime import datetime,time
 import re
 from recommendation_freshness import targets,clock
 from kis_daily_archive import save_regular
+from krx_calendar_verified import get_krx_calendar
 
 def capture_latest(symbol,bars,report,now,*,source):
     try:
@@ -14,9 +15,24 @@ def capture_latest(symbol,bars,report,now,*,source):
         moment=clock(now)
         target=targets(moment)
         day=target.get('completed')
-        if not target.get('calendar_verified') or not day or bars.empty or report.get('latest_date','').replace('-','')!=day or bars.index[-1].date().strftime('%Y%m%d')!=day:return 'SKIPPED'
-        if day==moment.strftime('%Y%m%d') and moment.time()<time(18):return 'SKIPPED'
-        if source=='scan' and report.get('scan_asof')!=day:return 'SKIPPED'
+        if not target.get('calendar_verified') or not day or bars.empty:return 'SKIPPED'
+        actual=bars.index[-1].date().strftime('%Y%m%d')
+        if report.get('latest_date','').replace('-','')!=actual:return 'SKIPPED'
+        if source=='scan':
+            if report.get('scan_asof')!=actual:return 'SKIPPED'
+            if actual!=day:
+                # The official as-of scan can still use the preceding session
+                # after today's close. Persist only the already verified regular
+                # bar, not a recommendation or an unverified current-day bar.
+                completed=datetime.strptime(day,'%Y%m%d').date()
+                prior=datetime.strptime(actual,'%Y%m%d').date()
+                raw=report.get('raw_scan_freshness') or {}
+                if not 0<(completed-prior).days<=6 or not 0<=(moment.date()-prior).days<=6:return 'SKIPPED'
+                if raw.get('asof')!=prior.isoformat() or raw.get('state') not in ('ASOF_ALIGNED','T_PLUS_ONE_ALIGNED') or type(raw.get('session_gap')) is not int or raw['session_gap'] not in (0,1):return 'SKIPPED'
+                cal=get_krx_calendar(completed)
+                if not cal.is_session(completed.isoformat()) or cal.previous_session(completed.isoformat()).date()!=prior:return 'SKIPPED'
+        elif actual!=day:return 'SKIPPED'
+        if actual==moment.strftime('%Y%m%d') and moment.time()<time(18):return 'SKIPPED'
         return save_regular(symbol,bars,report)
     except Exception:
         return 'WRITE_FAILED'

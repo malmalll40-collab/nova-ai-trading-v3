@@ -34,3 +34,38 @@ def test_bounded_observation_sample_handles_repeated_fingerprints_without_hiding
     assert len(a)==59 and b==['000000.KS']
     rows.extend([rows[0]]*179)
     with pytest.raises(ValueError,match='OBSERVATION_LIMIT'):p.read_observations(Cur(),'2026-12-04')
+
+
+def test_previous_session_scan_capture_reuses_verified_bar_after_close(monkeypatch):
+    calls=[]
+    monkeypatch.setattr(c,'targets',lambda now:{'calendar_verified':True,'completed':'20261209'})
+    monkeypatch.setattr(c,'save_regular',lambda *a:calls.append(a) or 'SAVED')
+    b=pd.DataFrame({'Close':[100]},index=pd.to_datetime(['2026-12-08']))
+    raw={'stale':False,'state':'T_PLUS_ONE_ALIGNED','asof':'2026-12-08','session_gap':1}
+    g=dict(verified=True,signal_hold=False,regular_volume_verified=True,verification_basis='KIS_REGULAR_MINUTE',
+        latest_date='2026-12-08',raw_scan_freshness=raw,scan_asof='20261208',scan_cache={'state':'MISS'})
+    now=datetime(2026,12,9,21,tzinfo=KST)
+    assert c.capture_latest('005930.KS',b,g,now,source='scan')=='SAVED'
+    assert c.capture_latest('005930.KS',b,g,now,source='chart')=='SKIPPED'
+    assert len(calls)==1
+
+def test_previous_session_capture_blocks_unsafe_or_older_scope(monkeypatch):
+    monkeypatch.setattr(c,'targets',lambda now:{'calendar_verified':True,'completed':'20261209'})
+    def forbidden(*a):raise AssertionError('unsafe archive')
+    monkeypatch.setattr(c,'save_regular',forbidden)
+    b=pd.DataFrame({'Close':[100]},index=pd.to_datetime(['2026-12-08']))
+    raw={'stale':False,'state':'T_PLUS_ONE_ALIGNED','asof':'2026-12-08','session_gap':1}
+    g=dict(verified=True,signal_hold=False,regular_volume_verified=True,verification_basis='KIS_REGULAR_MINUTE',
+        latest_date='2026-12-08',raw_scan_freshness=raw,scan_asof='20261208')
+    now=datetime(2026,12,9,21,tzinfo=KST)
+    for q in (dict(g,verified=False),dict(g,signal_hold=True),dict(g,archive_reused=True),
+              dict(g,regular_volume_verified=False),dict(g,scan_cache={'state':'HIT'}),
+              dict(g,minute_coverage={'zero_proofs':[1]}),dict(g,scan_asof='20261209'),
+              dict(g,raw_scan_freshness=dict(raw,stale=True)),
+              dict(g,raw_scan_freshness=dict(raw,asof='2026-12-07')),
+              dict(g,raw_scan_freshness=dict(raw,session_gap=2)),
+              dict(g,raw_scan_freshness=dict(raw,state='UNKNOWN'))):
+        assert c.capture_latest('005930.KS',b,q,now,source='scan')=='SKIPPED'
+    old=b.copy();old.index=pd.to_datetime(['2026-12-07'])
+    q=dict(g,latest_date='2026-12-07',scan_asof='20261207',raw_scan_freshness=dict(raw,asof='2026-12-07'))
+    assert c.capture_latest('005930.KS',old,q,now,source='scan')=='SKIPPED'
