@@ -178,6 +178,16 @@
           <p class="note">시장 국면별 선택 종목 손익·승률 (개별 국면 수익률 아님)</p><div id="paperLeagueRegimes" class="paper-league-cards" hidden></div>
           <p class="note">동일 초기 원금 1,000만원 · 5종목 · 5거래일 · 편도 비용 0.3% · 낙폭은 라운드 종료 기준이며 일별 최대낙폭이 아닙니다. 실제 주문 없음.</p>
         </section>
+        <section class="panel" aria-labelledby="paperEvolutionTitle">
+          <span class="eyebrow">SELF EVOLUTION · RESEARCH ONLY</span><h2 id="paperEvolutionTitle">AI 자기진화 연구센터</h2>
+          <p class="note">모의투자 연구 → 성과 분석 → 개선 후보 → 미래 비교 → 복귀 판단. 현재 자동 운영 적용은 보류 상태입니다.</p>
+          <label class="field-label" for="paperEvolutionFile">자기진화 피드백 또는 등록 전략 보고서 JSON (최대 512KB)</label>
+          <input id="paperEvolutionFile" type="file" class="field-input" accept=".json,application/json">
+          <button id="paperEvolutionClear" class="secondary-button" type="button">연구 결과 초기화</button>
+          <p id="paperEvolutionStatus" class="note" role="status" aria-live="polite">자료 미연결 · 실제 성과 확인 불가</p>
+          <div id="paperEvolutionCards" class="paper-league-cards"></div>
+          <p class="note">파일은 기기에서만 읽습니다. 출처 및 실제 체결은 미검증이며 운영 신호를 변경하지 않습니다. 표시 수익률은 회차별 초기 원금 기준, 복리 수익률 아님.</p>
+        </section>
       </section>
       <section id="results" aria-live="polite" hidden>
         <div class="result-title-row"><div><span class="eyebrow">MARKET OVERVIEW</span><h2 class="stock-title"><span id="symbolName">—</span> <span id="dataMode" class="tiny-tag">일봉</span></h2></div><button id="watchButton" class="bookmark-button" type="button" aria-label="관심종목 추가">☆ <span>관심</span></button></div>
@@ -880,6 +890,7 @@
   <script src="/static/paper_account.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/paper_cloud.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/paper_league_ui.js?v=__NOVA_APP_VERSION__" defer></script>
+  <script src="/static/paper_evolution_ui.js?v=__NOVA_APP_VERSION__" defer></script>
   <script src="/static/journal.js" defer></script>
   <script src="/static/monitor.js" defer></script>
   <script src="/static/news.js" defer></script>
