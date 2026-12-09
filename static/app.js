@@ -659,7 +659,7 @@ function render(d){
   latest=d;
   window.NOVAWorkspace?.syncDataState(view,true);
   document.body.classList.remove('research-no-stock');
-  $('results').hidden=['home','guide','news','recommendations'].includes(view);
+  $('results').hidden=['home','guide','news','recommendations','paper'].includes(view);
   updateStockIdentity(d.is_demo?'DEMO':d.symbol);
   setText('dataMode',d.mode==='스윙'?'일봉 스윙 분석':d.mode+'봉 분석');
   setText('signalLabel',decisionDisplayLabel(d));

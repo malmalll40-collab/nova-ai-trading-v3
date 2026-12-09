@@ -17,6 +17,7 @@
       const a=L.load(localStorage),s=a?L.replay(a):null;
       by('paperSetup').hidden=!!a;by('paperAccount').hidden=!a;
       by('paperCreate').disabled=busy||!writable();
+      by('paperRestore').disabled=busy||!writable();
       by('paperExecute').disabled=busy||!writable();
       if(!a){if(!writable())status('이 환경에서는 기록을 생성할 수 없습니다.',true);return;}
       set('paperCapital',fmt(a.capital));set('paperCash',fmt(s.cash));set('paperEquity',fmt(s.equity));set('paperReturn',pct(s.returnPct));
@@ -67,6 +68,16 @@
     try{const a=L.load(localStorage);if(!a)throw Error('NO_ACCOUNT');
       const url=URL.createObjectURL(new Blob([JSON.stringify(a,null,2)],{type:'application/json'}));
       const link=document.createElement('a');link.href=url;link.download='nova-paper-account-v1.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }catch(e){err(e);}
+  });
+  by('paperRestore').addEventListener('change',async()=>{
+    const field=by('paperRestore'),file=field.files?.[0];field.value='';
+    if(!file||busy||!writable())return;
+    try{
+      if(file.size>1000000)throw Error('LEDGER');
+      const candidate=L.restore(await file.text());
+      if(!window.confirm('백업 기록 '+candidate.events.length+'개를 빈 가상 계좌에 복원할까요? 기존 계좌는 덮어쓰지 않습니다.'))return;
+      void change(old=>{if(old)throw Error('ACCOUNT_EXISTS');return candidate;},'가상 계좌 백업을 복원했습니다.');
     }catch(e){err(e);}
   });
   window.addEventListener('storage',e=>{if(e.key===L.KEY||e.key===null)render();});

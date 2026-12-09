@@ -39,3 +39,26 @@ test('storage failure never returns a successful transaction',async()=>{
  const store={getItem:()=>null,setItem:()=>{throw Error('quota');}};
  await assert.rejects(L.transact(store,{request:(k,o,fn)=>fn()},()=>a()),/quota/);
 });
+
+test('restore checks ledger and strips foreign metadata, empty-account only',async()=>{
+ const original=L.append(a(),e('buy',100,1));
+ const restored=L.restore(JSON.stringify({...original,unexpected:'private',events:original.events.map(x=>({...x,unexpected:'private'}))}));
+ assert.deepEqual(restored,original);
+ assert.throws(()=>L.restore(JSON.stringify({...original,events:[e('sell',100,1)]})),/SHARES/);
+ const map=new Map(),store={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)},locks={request:(k,o,fn)=>fn()};
+ const restore=old=>{if(old)throw Error('ACCOUNT_EXISTS');return restored;};
+ await L.transact(store,locks,restore);await assert.rejects(L.transact(store,locks,restore),/ACCOUNT_EXISTS/);
+ assert.deepEqual(L.load(store),original);
+});
+test('paper navigation is independent of stock analysis, PWA assets and no broker calls',()=>{
+ const fs=require('node:fs'),read=p=>fs.readFileSync(require('node:path').join(__dirname,'..',p),'utf8');
+ const html=read('static/index.html'),app=read('static/app.js'),sw=read('static/sw.js');
+ assert.ok(html.includes('data-view="paper"')&&html.includes('data-guide-target="paper"'));
+ assert.ok(html.indexOf('id="view-paper"')<html.indexOf('id="results"'));
+ assert.ok(app.includes("next==='paper'||!latest")&&app.includes("'recommendations','paper'].includes(view)"));
+ assert.ok(html.indexOf('/static/paper_ledger.js')<html.indexOf('/static/paper_account.js'));
+ for(const asset of ['paper_ledger.js','paper_account.js','paper_account.css'])assert.ok(sw.includes('/static/'+asset));
+ for(const path of ['static/paper_ledger.js','static/paper_account.js']){
+  const code=read(path);assert.doesNotMatch(code,/\bfetch\s*\(|XMLHttpRequest|WebSocket|\/api\//);
+ }
+});

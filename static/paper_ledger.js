@@ -78,6 +78,14 @@
     need(typeof raw==='string'&&raw.length<=1000000,'LEDGER');
     const a=JSON.parse(raw);replay(a);return a;
   }
+  function restore(raw){
+    need(typeof raw==='string'&&raw.length<=1000000,'LEDGER');
+    const parsed=JSON.parse(raw);replay(parsed);
+    // Canonical allowlist: never copy arbitrary extra fields from a backup.
+    const a=account(parsed.capital,parsed.buyBps,parsed.sellBps,parsed.createdAt);
+    a.events=parsed.events.map(({id,at,type,symbol,qty,price})=>({id,at,type,symbol,qty,price}));
+    replay(a);return a;
+  }
   async function transact(storage,locks,change){
     need(locks&&typeof locks.request==='function','LOCK_UNAVAILABLE');
     return locks.request(KEY,{mode:'exclusive'},()=>{
@@ -90,5 +98,5 @@
       return next;
     });
   }
-  return {KEY,MAX_EVENTS,account,replay,append,load,transact,symbolOk};
+  return {KEY,MAX_EVENTS,account,replay,append,load,restore,transact,symbolOk};
 });
