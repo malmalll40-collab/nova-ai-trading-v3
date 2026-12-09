@@ -35,7 +35,7 @@ def test_real_rule_calls_future_prefix(monkeypatch):
     from core_comparison import _core_at
     f=g[["open","high","low","close","vol"]].copy();f.columns=["Open","High","Low","Close","Volume"]
     f.index=pd.to_datetime(g.day,format="%Y%m%d")
-    m=dict(zip(f.index.strftime("%Y-%m-%d"),np.linspace(100,130,len(f))))
+    m=dict(zip(f.index.strftime("%Y-%m-%d"),np.linspace(100,102,len(f))))
     full=feature_frame(f,"스윙");prefix=feature_frame(f.iloc[:76],"스윙")
     assert decide(full,Config.for_mode("스윙"),75).signal==decide(prefix,Config.for_mode("스윙"),75).signal
     assert _core_at(full,75,m)==_core_at(prefix,75,m)
