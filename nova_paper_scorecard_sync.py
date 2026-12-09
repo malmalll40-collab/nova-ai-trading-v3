@@ -64,10 +64,10 @@ def allowed_storage(url):
         return False
 
 
-def unpack(raw):
+def unpack_document(raw, filename):
     with zipfile.ZipFile(io.BytesIO(raw)) as z:
         items = z.infolist()
-        if len(items)!=1 or items[0].filename!=FILE or items[0].file_size>MAX_JSON or items[0].is_dir():
+        if len(items)!=1 or items[0].filename!=filename or items[0].file_size>MAX_JSON or items[0].is_dir():
             raise ValueError("ZIP_SCOPE")
         with z.open(items[0]) as f:
             data=f.read(MAX_JSON+1)
@@ -76,6 +76,11 @@ def unpack(raw):
     root=json.loads(data)
     if not isinstance(root,dict):
         raise ValueError("REPORT")
+    return root
+
+
+def unpack(raw):
+    root=unpack_document(raw, FILE)
     report=root.get("paper_league")
     if not isinstance(report,dict) or any(report.get(k) is not v for k,v in {
         "virtual_only":True,"orders_enabled":False,"signal_authorized":False,
@@ -87,6 +92,10 @@ def unpack(raw):
 
 
 def fetch(env=None, *, session_factory=None):
+    return _fetch(NAME, unpack, 'paper_league', env, session_factory=session_factory)
+
+
+def _fetch(name, decoder, field, env=None, *, session_factory=None):
     env=os.environ if env is None else env
     if env.get("NOVA_PAPER_SCORECARD_SYNC_ENABLED")!="1":
         return result("SYNC_DISABLED")
@@ -100,13 +109,13 @@ def fetch(env=None, *, session_factory=None):
         factory=session_factory or requests.Session
         with factory() as session:
             session.trust_env=False
-            data=read_json(session,"/actions/artifacts?name="+NAME+"&per_page=10",headers)
+            data=read_json(session,"/actions/artifacts?name="+name+"&per_page=10",headers)
             items=data.get("artifacts")
             if not isinstance(items,list) or len(items)>10:
                 raise ValueError("ARTIFACTS")
             # Repository list is newest first; never claim that missing data is zero.
             for a in items:
-                if not isinstance(a,dict) or a.get("name")!=NAME or a.get("expired") is not False:
+                if not isinstance(a,dict) or a.get("name")!=name or a.get("expired") is not False:
                     continue
                 run=a.get("workflow_run")
                 aid=a.get("id")
@@ -138,9 +147,8 @@ def fetch(env=None, *, session_factory=None):
                     with storage.get(location,headers={"Accept":"application/zip"},
                                      timeout=(3,5),stream=True,allow_redirects=False) as response:
                         raw=bounded(response,MAX_ZIP)
-                report=unpack(raw)
-                return result("ARTIFACT_READY",paper_league=report,workflow_run_id=rid,
-                              artifact_id=aid)
+                report=decoder(raw)
+                return result("ARTIFACT_READY",workflow_run_id=rid,artifact_id=aid,**{field:report})
             return result("NO_RESEARCH_ARTIFACT")
     except Exception:
         return result("SYNC_UNAVAILABLE")
