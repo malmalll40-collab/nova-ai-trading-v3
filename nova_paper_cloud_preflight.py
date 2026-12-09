@@ -86,6 +86,50 @@ def run(env=None, *, connect=None):
         return result("DATABASE_UNAVAILABLE")
 
 
+PAPER_KEYS = ("NOVA_PAPER_CLOUD_ENABLED", "NOVA_PAPER_OWNER_TOKEN",
+              "NOVA_PAPER_OWNER_ACCOUNT_ID", "NOVA_PAPER_CLOUD_DSN")
+
+
+def runtime_probe(env=None, *, connect=None):
+    """Inspect actual server configuration once; never change process env.
+
+    Disabled and enabled configurations use the same read-only SQL checks.
+    The explicit CLI retains its disabled-before-preflight requirement.
+    This result does not prove authenticated HTTP access or authorize activation.
+    """
+    source = os.environ if env is None else env
+    if not any(k in source for k in PAPER_KEYS):
+        return None
+    flag = source.get("NOVA_PAPER_CLOUD_ENABLED", "0")
+    if flag not in ("0", "1"):
+        return dict(result("INVALID_ENABLE_FLAG"), enabled_requested=False,
+                    http_auth_verified=False)
+    snapshot = {k: source.get(k, "") for k in (*PAPER_KEYS, "NOVA_ACCESS_TOKEN")}
+    snapshot["NOVA_PAPER_CLOUD_ENABLED"] = "0"
+    try:
+        report = run(snapshot, connect=connect)
+    except Exception:
+        report = result("PROBE_UNAVAILABLE")
+    return dict(report, enabled_requested=flag == "1", http_auth_verified=False)
+
+
+def start_if_configured():
+    """Bounded, daemon startup probe, no scheduler and no public endpoint."""
+    if not any(k in os.environ for k in PAPER_KEYS):
+        return False
+    from threading import Thread
+    def worker():
+        from ops_diagnostics import emit
+        try:
+            report = runtime_probe()
+            if report is not None:
+                emit("paper_runtime_preflight", report)
+        except Exception:
+            emit("paper_runtime_preflight", result("PROBE_UNAVAILABLE"))
+    Thread(target=worker, daemon=True, name="nova-paper-preflight").start()
+    return True
+
+
 if __name__ == "__main__":
     report = run()
     print(json.dumps(report, sort_keys=True))
