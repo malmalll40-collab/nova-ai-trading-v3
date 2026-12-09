@@ -24,7 +24,7 @@ def read_batch(row):
     if canonical!=raw or digest!=h or now!=prepared or op!=opening or day!=op.date() or not now<=local(stored)<op or (stored-now).total_seconds()>120:raise ValueError("BATCH_RECEIPT")
     return q
 
-def replay(q,frames,sessions,now,hashes,times,stored):
+def replay(q,frames,sessions,now,hashes,times,stored,*,selected_receipts=None):
     validate(q);ds=f.days_checked(sessions)
     pub=latest_published(now,ds)
     entry=date.fromisoformat(q["entry_day"])
@@ -39,7 +39,7 @@ def replay(q,frames,sessions,now,hashes,times,stored):
     sh=f.digest(dict(history=STOCK_SHA,days=[x for x in hashes if x[0]<=days[-1]]))
     rows=[]
     for m,report in q["reports"].items():
-        targets={x["code"]:x for x in report["receipts"] if x["arms"]}
+        targets={x["code"]:x for x in report["receipts"] if x["arms"] and (selected_receipts is None or x["receipt_sha256"] in selected_receipts)}
         ends={}
         if mature and targets:
             g=frames[m];g=g[g.code.isin(targets)&g.day.isin(days)]
@@ -142,16 +142,17 @@ def paired_entry(rows):
 
 def run(source_dsn,writer_dsn,cache_dir):
     import psycopg
-    batches=[]
+    from nova_paper_league_report import evaluate as paper_report,empty as empty_paper_report
+    batches=[];persisted=[]
     with psycopg.connect(writer_dsn,connect_timeout=5) as db:
         db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         db.execute("SET LOCAL statement_timeout='15s'")
         if db.execute("SELECT current_database(),current_user").fetchone()!=("nova_research","nova_evolution_writer"):raise ValueError("READER_IDENTITY")
         for row in db.execute(f"SELECT entry_day,prepared_at,entry_open,digest,packed,stored_at FROM {TABLE} ORDER BY entry_day LIMIT 61"):
-            batches.append((read_batch(row),row[-1]))
+            batches.append((read_batch(row),row[-1]));persisted.append(row)
         if len(batches)>60:raise ValueError("BATCH_CAP")
     base=dict(independent_observation_verified=False,orders_enabled=False,signal_authorized=False,provider_calls=0,db_write=False)
-    if not batches:return dict(base,state="NO_OBSERVATION_BATCHES",observed_batches=0,summary=summarize([]),regime_audit=regime_summary([],[]))
+    if not batches:return dict(base,state="NO_OBSERVATION_BATCHES",observed_batches=0,summary=summarize([]),regime_audit=regime_summary([],[]),paper_league=empty_paper_report())
     frames,old_days,chosen=load(source_dsn,cache_dir)
     for m in PANEL_SHA:verify_panel(m,chosen[m])
     with psycopg.connect(source_dsn,connect_timeout=8) as db:
@@ -178,4 +179,5 @@ def run(source_dsn,writer_dsn,cache_dir):
     for q,stored in batches:rows.extend(replay(q,frames,ds,now,hashes,times,stored))
     return dict(base,state="EVOLUTION_OUTCOME_READ_ONLY",asof=pub.isoformat(),observed_batches=len(batches),
                 covered_stock_slots=sum(len(v["receipts"]) for q,_ in batches for v in q["reports"].values()),
-                unavailable_stock_slots=sum(len(v["unavailable"]) for q,_ in batches for v in q["reports"].values()),summary=summarize(rows),regime_audit=regime_summary(rows,[q for q,_ in batches]))
+                unavailable_stock_slots=sum(len(v["unavailable"]) for q,_ in batches for v in q["reports"].values()),summary=summarize(rows),regime_audit=regime_summary(rows,[q for q,_ in batches]),
+                paper_league=paper_report(persisted,frames,ds,now,hashes,times))

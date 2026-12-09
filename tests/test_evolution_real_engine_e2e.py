@@ -224,3 +224,32 @@ def test_paper_portfolio_rounding_does_not_credit_limit_touch():
     g=pd.DataFrame(dict(code=["A"],day=["20261211"],open=[104.],low=[101.],close=[107.]))
     q=dict(code="A",arm="breakout_limit_half_atr",reference=103.,atr=3.)
     assert p.selected_fill(q,dict(status="resolved"),g,["20261211"])=={"status":"no_fill_rounded"}
+
+def test_paper_league_report_compact_empty_and_mature(monkeypatch):
+    import nova_paper_league_report as r
+    row,frames,ds,now,after,source,hashes,times=_paper_portfolio_fixture(monkeypatch)
+    empty=r.evaluate([],None,None,None,None,None)
+    assert empty["observed_batches"]==0 and all(v["net_pct"] is None and v["round_end_mdd_pct"] is None for v in empty["arms"].values())
+    got=r.evaluate([row],frames,ds,after,hashes,times)
+    assert got["state"]=="COMPLETE_RESEARCH" and got["arms"]["breakout_next_open"]["rounds"]==1
+    assert got["arms"]["breakout_next_open"]["net_pct"]>0
+    assert got["comparison_order"]==[] and not got["ranking_authorized"]
+    assert "outcomes" not in got["round_status"][0] and "trajectory" not in got["arms"]["breakout_next_open"]
+
+def test_paper_league_report_failure_isolated(monkeypatch):
+    import nova_paper_league_report as r
+    import nova_paper_evolution_portfolio as p
+    def blocked(*a,**k):raise ValueError("SECRET_SENTINEL")
+    monkeypatch.setattr(p,"evaluate",blocked)
+    got=r.evaluate([1],None,None,None,None,None)
+    assert got["state"]=="PAPER_REPORT_BLOCKED" and got["error_type"]=="ValueError"
+    assert "SECRET_SENTINEL" not in str(got) and not got["orders_enabled"]
+
+def test_paper_league_replay_selected_receipts_matches_full(monkeypatch):
+    row,frames,ds,now,after,source,hashes,times=_paper_portfolio_fixture(monkeypatch)
+    q=o.read_batch(row)
+    full=o.replay(q,frames,ds,after,hashes,times,now)
+    chosen={full[0]["receipt_sha256"]}
+    selected=o.replay(q,frames,ds,after,hashes,times,now,selected_receipts=chosen)
+    assert selected==[v for v in full if v["receipt_sha256"] in chosen]
+    assert o.replay(q,frames,ds,after,hashes,times,now,selected_receipts=set())==[]
