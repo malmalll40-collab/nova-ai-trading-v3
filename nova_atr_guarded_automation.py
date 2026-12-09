@@ -8,11 +8,11 @@ import nova_atr_down_runner as down
 from nova_atr_reviewed_calendar import reviewed_sessions
 from krx_calendar_verified import get_krx_calendar
 from krx_publication import local,KST
-from datetime import datetime,time
+from datetime import datetime,time,timedelta
 
 def schedule_gate(mode,now):
     now=local(now)
-    days=list(reviewed_sessions(now.date(),now.date()))
+    days=list(reviewed_sessions(now.date()-timedelta(days=7),now.date()))
     if now.date() not in days:return "NON_SESSION"
     if mode=="observe":
         opening=local(get_krx_calendar(now.date()).session_open(now.date().isoformat()).to_pydatetime())
