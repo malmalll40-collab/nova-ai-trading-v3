@@ -51,7 +51,7 @@ def replay(q,frames,sessions,now,hashes,times,stored):
             else:
                 result=f.settle(x,ends.get(code,pd.DataFrame()),ds,now,sh)
                 rr=result["results"]
-            rows.extend(dict(entry_day=q["entry_day"],market=m,code=code,receipt_sha256=x["receipt_sha256"],**v) for v in rr)
+            rows.extend(dict(entry_day=q["entry_day"],market=m,code=code,regime=x["regime"],receipt_sha256=x["receipt_sha256"],**v) for v in rr)
     return rows
 
 def summarize(rows):
@@ -67,6 +67,79 @@ def summarize(rows):
         out[arm]=dict(observed=len(z),resolved=n,unknown=u,no_fill=nf,pending=c["pending"],positive=sum(v>0 for v in done),rise3=sum(v>=3 for v in done),loss5=sum(v<=-5 for v in done),mean_net_pct=sum(done)/n if n else None,win_pct=100*sum(v>0 for v in done)/n if n else None,unknown_minus100_per_mature_event_pct=(sum(done)-100*u)/(n+u+nf) if n+u+nf else None)
     return out
 
+REGIMES=("A","D","S","V","U")
+def regime_summary(rows,batches):
+    """Descriptive, frozen observation-time regimes; never reclassify from outcomes.
+    Denominator is all covered slots, including no-signal and unavailable slots.
+    """
+    summarize(rows)
+    coverage={m:dict(panel_slots=0,unavailable=0,regimes={r:dict(covered=0,signal_slots=0) for r in REGIMES}) for m in PANEL_SHA}
+    expected={}
+    for q in batches:
+        validate(q)
+        for m,report in q["reports"].items():
+            c=coverage[m];c["panel_slots"]+=report["panel_count"];c["unavailable"]+=len(report["unavailable"])
+            for x in report["receipts"]:
+                regime=x["regime"]
+                if regime not in REGIMES:raise ValueError("REGIME")
+                c["regimes"][regime]["covered"]+=1
+                c["regimes"][regime]["signal_slots"]+=bool(x["arms"])
+                for arm in x["arms"]:
+                    key=(q["entry_day"],m,x["code"],arm)
+                    if key in expected:raise ValueError("DUPLICATE_OBSERVATION")
+                    expected[key]=(regime,x["receipt_sha256"])
+    actual={(x["entry_day"],x["market"],x["code"],x["arm"]):(x["regime"],x["receipt_sha256"]) for x in rows}
+    if actual!=expected:raise ValueError("OUTCOME_COVERAGE")
+    by={}
+    for m in PANEL_SHA:
+        c=coverage[m]
+        if c["panel_slots"]!=c["unavailable"]+sum(v["covered"] for v in c["regimes"].values()):raise ValueError("SLOT_COVERAGE")
+        by[m]={}
+        for r in REGIMES:
+            z=[x for x in rows if x["market"]==m and x["regime"]==r]
+            if not c["regimes"][r]["covered"]:continue
+            by[m][r]=dict(**c["regimes"][r],arms=summarize(z),paired_entry=paired_entry(z))
+    return dict(coverage=coverage,by_market_regime=by,paired_entry_all=paired_entry(rows),
+                regime_basis="FROZEN_SIGNAL_TIME_LAGGED_INDEX",descriptive_only=True,
+                signal_authorized=False,orders_enabled=False)
+
+def paired_entry(rows):
+    """Same breakout event, two fixed entry policies; no unpaired fill bias.
+    No-fill contributes zero only to per-opportunity accounting. Unknowns are
+    explicitly excluded from complete pairs, with separate -100% sensitivity.
+    """
+    a,b=f.POLICY["arms"][:2]
+    groups={}
+    for x in rows:
+        if x["arm"] not in (a,b):continue
+        k=(x["entry_day"],x["market"],x["code"])
+        pair=groups.setdefault(k,{})
+        if x["arm"] in pair:raise ValueError("DUPLICATE_PAIR")
+        pair[x["arm"]]=x
+    pending=unknown=complete=filled=no_fill=0;filled_diff=[];all_diff=[];stress=[]
+    for pair in groups.values():
+        if set(pair)!={a,b}:raise ValueError("UNPAIRED_BREAKOUT")
+        x,y=pair[a],pair[b]
+        if x.get("receipt_sha256")!=y.get("receipt_sha256") or x.get("regime")!=y.get("regime"):raise ValueError("PAIR_IDENTITY")
+        u,v=x["status"],y["status"]
+        if u=="pending" or v=="pending":
+            if (u,v)!=("pending","pending"):raise ValueError("PAIR_MATURITY")
+            pending+=1;continue
+        if u not in ("resolved","unknown") or v not in ("resolved","unknown","no_fill"):raise ValueError("PAIR_STATUS")
+        def value(row):
+            return -100. if row["status"]=="unknown" else 0. if row["status"]=="no_fill" else float(row["net_pct"])
+        delta=value(y)-value(x);stress.append(delta)
+        if "unknown" in (u,v):unknown+=1;continue
+        complete+=1;all_diff.append(delta)
+        if v=="no_fill":no_fill+=1
+        else:filled+=1;filled_diff.append(delta)
+    def mean(z):return sum(z)/len(z) if z else None
+    return dict(events=len(groups),pending=pending,unknown_pairs=unknown,complete_pairs=complete,
+                both_filled=filled,limit_no_fill=no_fill,limit_minus_open_filled_mean_pp=mean(filled_diff),
+                limit_minus_open_complete_opportunity_mean_pp=mean(all_diff),
+                limit_minus_open_unknown_minus100_sensitivity_pp=mean(stress),
+                independent_or_causal_advantage_verified=False)
+
 def run(source_dsn,writer_dsn,cache_dir):
     import psycopg
     batches=[]
@@ -78,7 +151,7 @@ def run(source_dsn,writer_dsn,cache_dir):
             batches.append((read_batch(row),row[-1]))
         if len(batches)>60:raise ValueError("BATCH_CAP")
     base=dict(independent_observation_verified=False,orders_enabled=False,signal_authorized=False,provider_calls=0,db_write=False)
-    if not batches:return dict(base,state="NO_OBSERVATION_BATCHES",observed_batches=0,summary=summarize([]))
+    if not batches:return dict(base,state="NO_OBSERVATION_BATCHES",observed_batches=0,summary=summarize([]),regime_audit=regime_summary([],[]))
     frames,old_days,chosen=load(source_dsn,cache_dir)
     for m in PANEL_SHA:verify_panel(m,chosen[m])
     with psycopg.connect(source_dsn,connect_timeout=8) as db:
@@ -105,4 +178,4 @@ def run(source_dsn,writer_dsn,cache_dir):
     for q,stored in batches:rows.extend(replay(q,frames,ds,now,hashes,times,stored))
     return dict(base,state="EVOLUTION_OUTCOME_READ_ONLY",asof=pub.isoformat(),observed_batches=len(batches),
                 covered_stock_slots=sum(len(v["receipts"]) for q,_ in batches for v in q["reports"].values()),
-                unavailable_stock_slots=sum(len(v["unavailable"]) for q,_ in batches for v in q["reports"].values()),summary=summarize(rows))
+                unavailable_stock_slots=sum(len(v["unavailable"]) for q,_ in batches for v in q["reports"].values()),summary=summarize(rows),regime_audit=regime_summary(rows,[q for q,_ in batches]))

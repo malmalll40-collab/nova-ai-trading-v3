@@ -85,3 +85,48 @@ def test_real_engine_bear_regime_and_changed_source_block(monkeypatch):
     revised=[*hashes];revised[0]=[revised[0][0],"c"*64]
     with pytest.raises(ValueError,match="SOURCE_REVISION_OR_LATE"):
         o.replay(q,frames,ds,after,revised,times,now)
+
+
+def test_regime_audit_coverage_and_paired_no_fill(monkeypatch):
+    prefix,idx,ds,now,opening,chosen,source,frames,hashes,times,after=scenario(monkeypatch)
+    q=b.prepare(prefix,idx,ds,now,opening,chosen,source)
+    rows=o.replay(q,frames,ds,after,hashes,times,now)
+    audit=o.regime_summary(rows,[q])
+    for m,c in audit["coverage"].items():
+        assert c["panel_slots"]==3 and c["unavailable"]==1
+        assert c["regimes"]["S"]=={"covered":2,"signal_slots":1}
+        assert audit["by_market_regime"][m]["S"]["paired_entry"]["limit_no_fill"]==1
+    p=audit["paired_entry_all"]
+    assert p["events"]==2 and p["complete_pairs"]==2 and p["both_filled"]==0 and p["limit_no_fill"]==2
+    assert p["limit_minus_open_complete_opportunity_mean_pp"]==pytest.approx(-100*(107*.997/(104*1.003)-1))
+    assert p["limit_minus_open_filled_mean_pp"] is None
+    assert not audit["signal_authorized"]
+
+def test_regime_audit_pending_and_filled(monkeypatch):
+    prefix,idx,ds,now,opening,chosen,source,frames,hashes,times,after=scenario(monkeypatch,fill=True)
+    q=b.prepare(prefix,idx,ds,now,opening,chosen,source)
+    z=o.replay(q,frames,ds,now,hashes,times,now)
+    p=o.regime_summary(z,[q])["paired_entry_all"]
+    assert p["pending"]==2 and p["complete_pairs"]==0
+    assert p["limit_minus_open_complete_opportunity_mean_pp"] is None
+    z=o.replay(q,frames,ds,after,hashes,times,now)
+    p=o.regime_summary(z,[q])["paired_entry_all"]
+    assert p["both_filled"]==2 and p["limit_minus_open_filled_mean_pp"]>0
+    assert p["limit_minus_open_complete_opportunity_mean_pp"]==p["limit_minus_open_filled_mean_pp"]
+
+def test_regime_audit_unknown_and_missing_row_block(monkeypatch):
+    prefix,idx,ds,now,opening,chosen,source,frames,hashes,times,after=scenario(monkeypatch)
+    q=b.prepare(prefix,idx,ds,now,opening,chosen,source)
+    frames["KOSPI"]=frames["KOSPI"][frames["KOSPI"].day!=max(frames["KOSPI"].day)]
+    rows=o.replay(q,frames,ds,after,hashes,times,now)
+    p=o.regime_summary(rows,[q])["paired_entry_all"]
+    assert p["unknown_pairs"]==1 and p["complete_pairs"]==1
+    with pytest.raises(ValueError,match="OUTCOME_COVERAGE"):o.regime_summary(rows[:-1],[q])
+    rows[0]=dict(rows[0],regime="D")
+    with pytest.raises(ValueError,match="OUTCOME_COVERAGE"):o.regime_summary(rows,[q])
+
+def test_regime_audit_empty():
+    audit=o.regime_summary([],[])
+    assert all(x["panel_slots"]==0 for x in audit["coverage"].values())
+    assert audit["paired_entry_all"]["events"]==0
+    assert audit["paired_entry_all"]["limit_minus_open_complete_opportunity_mean_pp"] is None
