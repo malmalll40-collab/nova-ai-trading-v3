@@ -66,22 +66,43 @@ function validate(x){if(Object.hasOwn(fbStates,x?.state))return feedback(x);if(O
 if(typeof module!=='undefined'&&module.exports){module.exports={validate};return;}
 const $=id=>document.getElementById(id),file=$('paperEvolutionFile'),status=$('paperEvolutionStatus'),target=$('paperEvolutionCards');
 if(!file||!status||!target)return;
-let generation=0;
-function clear(){generation++;file.value='';target.replaceChildren();status.textContent='자료 미연결 · 실제 성과 확인 불가';}
-function render(r){
+let generation=0,pendingRequest=null,serverSource=false;
+const syncStatus=$('paperEvolutionSyncStatus');
+function clear(){generation++;pendingRequest=null;serverSource=false;file.value='';target.replaceChildren();status.textContent='자료 미연결 · 실제 성과 확인 불가';if(syncStatus)syncStatus.textContent='연구 결과 초기화';}
+function render(r,source='사용자 제공 자료 · 출처 미검증'){
  target.replaceChildren();
  const summary=document.createElement('article');summary.className='paper-league-card';
  for(const s of r.lines){const p=document.createElement('p');p.textContent=s;summary.append(p);}
  if(r.lines.length)target.append(summary);
  for(const x of r.cards){const a=document.createElement('article');a.className='paper-league-card';const h=document.createElement('h3');h.textContent=x.title;a.append(h);for(const s of x.lines){const p=document.createElement('p');p.textContent=s;a.append(p);}target.append(a);}
- status.textContent='사용자 제공 자료 · 출처 미검증 · '+r.status;
+ status.textContent=source+' · '+r.status;
 }
 $('paperEvolutionClear').onclick=clear;
 file.onchange=async e=>{
- const id=++generation,f=e.target.files?.[0];target.replaceChildren();
+ const id=++generation,f=e.target.files?.[0];pendingRequest=null;serverSource=false;target.replaceChildren();if(syncStatus)syncStatus.textContent='로컬 자료 선택';
  if(!f||f.size>524288){status.textContent='파일 형식 또는 크기 확인 필요';return;}
  try{const r=validate(JSON.parse(await f.text()));if(id===generation)render(r);}
  catch{if(id===generation)status.textContent='연구 보고서 검증 실패 · 표시 차단';}
 };
+window.addEventListener('nova-paper-evolution-start',e=>{
+ const d=e.detail;if(!d||!['feedback','registry'].includes(d.kind)||typeof d.requestId!=='string')return;
+ generation++;pendingRequest=d.requestId;serverSource=false;file.value='';target.replaceChildren();
+ status.textContent='서버 자료 조회 중';if(syncStatus)syncStatus.textContent='서버 자료 조회 중';
+});
+window.addEventListener('nova-paper-evolution-result',e=>{
+ const d=e.detail;if(!pendingRequest||d?.requestId!==pendingRequest)return;pendingRequest=null;
+ try{
+  const x=d.data;
+  if(x?.state!=='ARTIFACT_READY'){
+   if(syncStatus)syncStatus.textContent=({SYNC_DISABLED:'연구 조회 미활성화',SYNC_NOT_CONFIGURED:'서버 조회 인증 필요',NO_RESEARCH_ARTIFACT:'연구 보고서 없음',SYNC_UNAVAILABLE:'서버 연구 조회 실패'})[x?.state]||'조회 실패';
+   status.textContent='자료 미연결 · 실제 성과 확인 불가';return;
+  }
+  require(x.virtual_only===true&&x.orders_enabled===false&&x.db_write===false&&x.independent_performance_verified===false&&Number.isSafeInteger(x.workflow_run_id)&&x.workflow_run_id>0&&Number.isSafeInteger(x.artifact_id)&&x.artifact_id>0);
+  const r=validate(x.paper_evolution);require(r.type===d.kind);render(r,'서버 연구 자료 · 독립 투자 성과 미검증');serverSource=true;
+  if(syncStatus)syncStatus.textContent='조회 완료 · 연구 실행 '+x.workflow_run_id+' · 수동 조회';
+ }catch{target.replaceChildren();status.textContent='서버 연구 자료 검증 실패';if(syncStatus)syncStatus.textContent='자료 표시 차단';}
+});
+window.addEventListener('nova-paper-evolution-lock',()=>{if(serverSource||pendingRequest)clear();if(syncStatus)syncStatus.textContent='소유자 연결 후 조회 가능';});
+$('paperEvolutionKind')?.addEventListener('change',clear);
 window.addEventListener('pagehide',clear);
 })();
