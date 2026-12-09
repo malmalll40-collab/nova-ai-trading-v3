@@ -34,4 +34,25 @@ def main():
         except psycopg.errors.InsufficientPrivilege:pass
         else:raise AssertionError('unexpected permission')
     print('ATR_FORWARD_STORE_POSTGRES_PASS: restricted role, database clock, immutable day, independent readback, no mutation or timestamp override')
+    # Separate down-regime evidence lane with the same isolated writer.
+    import nova_atr_down_store as ds
+    from runpy import run_path
+    down_report=run_path('tests/test_atr_down_store_outcomes.py')['report']
+    with psycopg.connect(ADMIN,autocommit=True) as db:
+        db.execute(Path('research_atr_down_store_v1.sql').read_text())
+    with patch.object(f,'FIRST_ANCHOR',date(2000,1,1)):
+        q=down_report(now,op)
+        assert ds.persist(WRITER,q)['state']=='DOWN_ATR_EVIDENCE_READBACK_OK'
+        try:ds.persist(WRITER,q)
+        except ValueError as e:assert str(e)=='IMMUTABLE_DAY_EXISTS'
+        else:raise AssertionError('down duplicate accepted')
+        with psycopg.connect(WRITER) as db:
+            row=db.execute(f'SELECT entry_day,prepared_at,entry_open,digest,packed,stored_at FROM {ds.TABLE}').fetchone()
+            assert ds.read_batch(row)==q
+    for stmt in [f'DELETE FROM {ds.TABLE}',f'UPDATE {ds.TABLE} SET digest=digest',f'TRUNCATE {ds.TABLE}', 'CREATE TABLE nova_atr_down_v1.unauthorized(id int)',f'INSERT INTO {ds.TABLE}(stored_at) VALUES(now())']:
+        try:
+            with psycopg.connect(WRITER) as db:db.execute(stmt)
+        except psycopg.errors.InsufficientPrivilege:pass
+        else:raise AssertionError('unexpected down permission')
+    print('DOWN_ATR_STORE_POSTGRES_PASS')
 if __name__=='__main__':main()
