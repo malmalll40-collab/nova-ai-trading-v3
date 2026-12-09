@@ -14,7 +14,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: nova-atr-forward-research
+  group: nova-evolution-forward-research
   cancel-in-progress: false
 jobs:
   research:
