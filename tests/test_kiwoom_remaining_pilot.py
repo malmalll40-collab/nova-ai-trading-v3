@@ -11,7 +11,10 @@ def test_daily_and_intraday_expiry():
     assert m.eligible('intraday',datetime(2026,12,9,9,39,59,tzinfo=KST))
     assert not m.eligible('intraday',datetime(2026,12,9,9,40,tzinfo=KST))
     assert not m.eligible('intraday',datetime(2026,12,9,11,tzinfo=KST))
-    assert not m.eligible('intraday',datetime(2026,12,10,9,10,tzinfo=KST))
+    assert m.eligible('intraday',datetime(2026,12,10,9,10,tzinfo=KST))
+    assert not m.eligible('intraday',datetime(2026,12,10,9,9,59,tzinfo=KST))
+    assert not m.eligible('intraday',datetime(2026,12,10,9,40,tzinfo=KST))
+    assert not m.eligible('intraday',datetime(2026,12,11,9,10,tzinfo=KST))
 
 def fixture():
     return datetime(2026,12,8,19,tzinfo=KST),dict(NOVA_KIWOOM_REMAINING_DATE='2026-12-08',NOVA_KIWOOM_REMAINING_PHASE='daily',NOVA_KIWOOM_REGISTERED_IP='fixture',KIWOOM_APP_KEY='key',KIWOOM_APP_SECRET='secret',DATABASE_URL='db'),dict(status='OBSERVED',ipv4='fixture',in_reported_ranges=True)
@@ -72,3 +75,22 @@ def test_minute_observation_reuses_accepted_trades_without_claiming_complete_bar
     assert all(v['bars'][0]['partial'] and v['bars'][0]['observed_volume_native']==10 for v in q['windows'].values())
     assert m.minute_observation([e,e],s)['state']=='MINUTE_OBSERVATION_VALIDATION_FAILED'
     assert m.minute_observation([e],dict(s,calendar_verified=False))['state']=='MINUTE_OBSERVATION_VALIDATION_FAILED'
+
+
+def test_dec10_recheck_bounded_and_ip_block(monkeypatch):
+    n=datetime(2026,12,10,9,15,tzinfo=KST)
+    _,e,o=fixture()
+    e.update(NOVA_KIWOOM_REMAINING_DATE='2026-12-10',NOVA_KIWOOM_REMAINING_PHASE='intraday')
+    calls=[]
+    def token(*a):
+        calls.append('token');return 'fixture-token'
+    monkeypatch.setattr(m,'issue_token',token)
+    monkeypatch.setattr(m,'request',lambda *a:dict(state='DEPTH_FIXTURE'))
+    monkeypatch.setattr(m,'websocket_sample',lambda *a:dict(state='TRADE_FIXTURE'))
+    assert m.run(None,{**o,'ipv4':'wrong'},e,n)['state']=='REGISTERED_IP_MISMATCH'
+    assert not calls
+    assert m.run(None,o,e,n,lambda *a:False)['state']=='ALREADY_CLAIMED'
+    assert not calls
+    q=m.run(None,o,e,n,lambda *a:True,lambda *a:'digest')
+    assert calls==['token'] and q['token_calls']==1 and q['rest_calls']==1 and q['websocket_connections']==1
+    assert q['stored'] and not q['orders_enabled'] and q['results']=={'depth':'DEPTH_FIXTURE','trades':'TRADE_FIXTURE'}
