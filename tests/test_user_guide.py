@@ -34,7 +34,7 @@ def test_guide_works_without_analysis_and_sw_increments():
     js=(server.ASSETS/'app.js').read_text(encoding='utf-8')
     css=(server.ASSETS/'styles.css').read_text(encoding='utf-8')
     assert "next==='guide'||next==='news'||next==='recommendations'||next==='paper'||!latest" in js
-    assert "['home','analyze','recommendations','backtest','research','finance','watchlist','news','guide']" in js
+    assert "['home','analyze','recommendations','backtest','research','finance','watchlist','news','guide','paper']" in js
     assert '.guide-open #results' in css
     terminal=(server.ASSETS/'terminal.css').read_text(encoding='utf-8')
     assert '.terminal-nav' in terminal and 'repeat(6,minmax(0,1fr))' in terminal
