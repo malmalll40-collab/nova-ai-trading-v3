@@ -58,6 +58,8 @@ jobs:
           node --check static/paper_cloud.js
           node --test tests/test_paper_league_ui.cjs
           node --check static/paper_league_ui.js
+          node --check static/paper_evolution_ui.js
+          node --test tests/test_paper_evolution_ui.cjs
       - name: Regression tests
         run: |
           python -m pytest --collect-only -q > /tmp/nova-test-collection.txt 2>&1 || { tail -n 100 /tmp/nova-test-collection.txt; exit 1; }
