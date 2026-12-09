@@ -12,6 +12,7 @@ def test_funnel_keeps_unknown_selected_and_separates_rank():
     r=audit(cohort(),1)["groups"][0]
     assert (r["clean"],r["captured"],r["missed_rank"],r["missed_gate"],r["selected_unknown"])==(3,0,2,1,1)
     assert r["single_gate_failures"]["risk"]==1
+    assert audit(cohort())["groups"][1]["group"]=="KOSPI"
 
 def test_rank_never_depends_on_future_label():
     z=cohort()
