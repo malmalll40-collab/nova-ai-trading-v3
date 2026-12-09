@@ -1,6 +1,12 @@
 name: NOVA ATR connection preflight
 on:
   workflow_dispatch:
+    inputs:
+      verify_history:
+        description: Verify a cold archive restore and private cache reuse on this runner
+        type: boolean
+        required: false
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -25,3 +31,28 @@ jobs:
           NOVA_ATR_SOURCE_READ_DSN: ${{ secrets.NOVA_ATR_SOURCE_READ_DSN }}
           NOVA_ATR_WRITER_DSN: ${{ secrets.NOVA_ATR_WRITER_DSN }}
         run: python -m nova_atr_forward_runner preflight
+      - name: Verify cold restore and private cache reuse
+        if: inputs.verify_history
+        env:
+          NOVA_ATR_SOURCE_READ_DSN: ${{ secrets.NOVA_ATR_SOURCE_READ_DSN }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import tempfile
+
+          from nova_atr_history_cache import prewarm
+
+          try:
+              source = os.environ["NOVA_ATR_SOURCE_READ_DSN"]
+              with tempfile.TemporaryDirectory(prefix="nova-atr-history-") as cache:
+                  for expected in ("VERIFIED_CACHE_CREATED", "VERIFIED_CACHE_REUSED"):
+                      result = prewarm(source, cache)
+                      if (result["state"] != expected or result["observed_sessions"] != 729
+                              or result["panel_sizes"] != {"KOSPI": 400, "KOSDAQ": 400}):
+                          raise ValueError("Unverified archive or cache")
+                      print(json.dumps(result), flush=True)
+          except Exception as error:
+              print(f"Archive verification failed ({type(error).__name__})", flush=True)
+              raise SystemExit(1) from None
+          PY
