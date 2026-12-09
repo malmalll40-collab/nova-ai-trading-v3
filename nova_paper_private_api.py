@@ -83,6 +83,10 @@ def router(authorize):
     @r.get("/account")
     def get_account(request:Request):
         return run(request,store.detail)
+    @r.get("/scorecard")
+    def get_scorecard(request:Request):
+        from nova_paper_scorecard_sync import fetch
+        return run(request,lambda d,a:fetch())
     @r.post("/account")
     def create_account(request:Request,body:Create):
         return run(request,lambda d,a:store.create(d,a,"manual",body.capital,body.buy_bps,body.sell_bps))
