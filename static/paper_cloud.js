@@ -15,6 +15,7 @@
     $('paperCloudLock').hidden=!secret;
     $('paperCloudRefresh').disabled=busy||!!pending;
     if($('paperLeagueSync'))$('paperLeagueSync').disabled=busy||!!pending||!secret||!!window.NOVA_PREVIEW_DATA;
+    if($('paperEvolutionSync'))$('paperEvolutionSync').disabled=busy||!!pending||!secret||!!window.NOVA_PREVIEW_DATA;
     $('paperCloudSubmit').disabled=busy||!!pending||!state;
     $('paperCloudRetry').hidden=!pending;
     $('paperCloudRetry').disabled=busy;
@@ -27,6 +28,7 @@
     $('paperCloudPositions').replaceChildren();$('paperCloudHistory').replaceChildren();
     for(const id of ['paperCloudCash','paperCloudEquity','paperCloudReturn','paperCloudRealized','paperCloudUnrealized','paperCloudFees','paperCloudVersion'])text(id,'—');
     window.dispatchEvent(new Event('nova-paper-scorecard-clear'));
+    window.dispatchEvent(new Event('nova-paper-evolution-lock'));
     controls();
   }
   function valid(s){return s&&s.virtual_only===true&&s.orders_enabled===false&&Number.isSafeInteger(s.version)&&['cash','equity','realized','unrealized','fees','return_pct'].every(k=>Number.isFinite(s[k]))&&s.positions&&typeof s.positions==='object';}
@@ -120,6 +122,15 @@
     }
   };
 
+  if($('paperEvolutionSync'))$('paperEvolutionSync').onclick=async()=>{
+    if(!secret||busy||pending||window.NOVA_PREVIEW_DATA)return;
+    const kind=$('paperEvolutionKind').value;if(!['feedback','registry'].includes(kind))return;
+    const generation=rev,requestId=crypto.randomUUID();
+    window.dispatchEvent(new CustomEvent('nova-paper-evolution-start',{detail:{requestId,kind}}));
+    const r=await request('evolution/'+kind);if(generation!==rev)return;
+    if(r&&!r.ok&&r.status===401){reject(r);return;}
+    window.dispatchEvent(new CustomEvent('nova-paper-evolution-result',{detail:{requestId,kind,data:r?.ok?r.data:null}}));
+  };
   // Clear private information when leaving the page or logging out. No background requests.
   window.addEventListener('pagehide',clear);
   $('logoutButton')?.addEventListener('click',()=>{clear();msg('클라우드 계좌 잠금');});
