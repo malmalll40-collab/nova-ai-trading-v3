@@ -67,6 +67,9 @@ jobs:
           PY
       - name: Offline scan statistics timing
         run: python -m pytest -q -s --timeout=45 --timeout-method=signal --disable-socket --allow-unix-socket tests/test_scan_stats_fast.py
+      - name: Offline 800-symbol evolution timing
+        timeout-minutes: 3
+        run: python integration_checks/evolution_full_panel_timing.py
       - name: Verify Render archive overlay
         if: always()
         run: |
