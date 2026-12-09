@@ -17,7 +17,7 @@ def is_down(closes):
     """Last 21 completed exchange-session closes; no entry-session close."""
     if len(closes)!=21 or any(not math.isfinite(x) or x<=0 for x in closes):
         raise ValueError("INDEX_HISTORY")
-    return closes[-1]/closes[0]-1 < -.03
+    return closes[-1] < .97*closes[0]
 
 def candidates(prefix,i,anchor_prior_closes,entry_prior_closes):
     """Prefix ends on signal close; index windows end before anchor / entry.
