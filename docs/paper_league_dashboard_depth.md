@@ -1,0 +1,3 @@
+# Paper league dashboard and depth simulation
+
+Stacked on #404. Existing guarded outcome job exports its sanitized JSON as an Actions artifact, not a live cloud synchronization. Local viewer validates metrics and scope, explicitly labels user-supplied unverified provenance; no upload or persistent browser storage. Snapshot simulation requires separately verified symbol, exchange, session, native units and source; existing Kiwoom pilot does not satisfy these flags. No broker fills, queue claims, live quote calls, orders, automatic writes, or activation. Real credential and market verification remain prerequisites.

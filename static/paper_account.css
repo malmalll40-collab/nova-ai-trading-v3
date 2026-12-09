@@ -14,3 +14,7 @@
 @media(min-width:720px){#view-paper .paper-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}#view-paper .paper-form{grid-template-columns:repeat(4,minmax(0,1fr))}}
 
 #view-paper .paper-form[hidden],#view-paper [hidden]{display:none!important}
+
+.paper-league-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px;margin:12px 0}
+.paper-league-card{padding:12px;border:1px solid var(--line);border-radius:10px;min-width:0;background:var(--inset)}
+.paper-league-card h3{font-size:1rem;margin:0 0 10px}.paper-league-card p{margin:6px 0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}

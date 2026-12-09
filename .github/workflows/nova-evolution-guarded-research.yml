@@ -36,4 +36,14 @@ jobs:
           NOVA_EVOLUTION_WRITER_DSN: ${{ secrets.NOVA_EVOLUTION_WRITER_DSN }}
           NOVA_EVOLUTION_FORWARD_ENABLED: ${{ vars.NOVA_EVOLUTION_FORWARD_ENABLED }}
           MODE: ${{ github.event_name == 'schedule' && (github.event.schedule == '40 23 * * 0-4' && 'observe' || 'outcomes') || inputs.mode }}
-        run: python -m nova_evolution_guarded_automation "$MODE"
+        run: |
+          set -o pipefail
+          python -m nova_evolution_guarded_automation "$MODE" | tee "$RUNNER_TEMP/nova-evolution-report.json"
+      - name: Save research scorecard artifact
+        if: success() && ((github.event_name == 'schedule' && github.event.schedule == '25 12 * * 1-5') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'outcomes'))
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-evolution-scorecard
+          path: ${{ runner.temp }}/nova-evolution-report.json
+          retention-days: 14
+          if-no-files-found: error
