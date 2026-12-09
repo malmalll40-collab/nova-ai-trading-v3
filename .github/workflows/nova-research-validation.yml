@@ -61,9 +61,9 @@ jobs:
           import xml.etree.ElementTree as ET
           root = ET.parse('/tmp/nova-regression.xml').getroot()
           cases = list(root.iter('testcase'))
-          assert len(cases) == 1521, f'Expected 1521 cases, got {len(cases)}'
+          assert len(cases) == 1572, f'Expected 1572 cases, got {len(cases)}'
           assert not any(c.find(k) is not None for c in cases for k in ('failure','error','skipped'))
-          print('All 1521 regression cases passed without skips')
+          print('All 1572 regression cases passed without skips')
           PY
       - name: Offline scan statistics timing
         run: python -m pytest -q -s --timeout=45 --timeout-method=signal --disable-socket --allow-unix-socket tests/test_scan_stats_fast.py
@@ -145,3 +145,5 @@ jobs:
 
       - name: Verify dedicated ATR forward storage
         run: python integration_checks/atr_forward_store_postgres.py
+      - name: Verify dedicated evolution forward storage
+        run: python integration_checks/evolution_forward_store_postgres.py
