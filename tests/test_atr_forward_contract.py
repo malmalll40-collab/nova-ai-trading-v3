@@ -45,3 +45,9 @@ def test_settle_uses_stop_first_and_cancel_gap():
     with pytest.raises(ValueError,match='RECEIPT_CONTENT'):m.settle(r,g,days)
     r['receipt_sha256']=m.receipt_hash(r)
     with pytest.raises(ValueError,match='LATE_RECEIPT'):m.settle(r,g,days)
+
+
+def test_first_anchor_day_cannot_generate_rebound_without_subsequent_bar(monkeypatch):
+    g=pd.DataFrame(dict(day=[str(i) for i in range(145)],open=[100.]*145,high=[102.]*145,low=[98.]*145,close=[100.]*145,vol=[100.]*145))
+    monkeypatch.setattr(m,'features',lambda g:(np.full(len(g),5.),np.full(len(g),50.),np.ones(len(g)),np.ones(len(g))))
+    assert m.candidates(g,144)==[]
