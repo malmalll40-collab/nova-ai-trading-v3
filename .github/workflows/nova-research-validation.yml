@@ -54,7 +54,8 @@ jobs:
         run: |
           node --check static/paper_ledger.js
           node --check static/paper_account.js
-          node --test tests/test_paper_ledger.cjs
+          node --test tests/test_paper_ledger.cjs tests/test_paper_cloud_ui.cjs
+          node --check static/paper_cloud.js
       - name: Regression tests
         run: |
           python -m pytest --collect-only -q > /tmp/nova-test-collection.txt 2>&1 || { tail -n 100 /tmp/nova-test-collection.txt; exit 1; }
