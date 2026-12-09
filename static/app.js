@@ -104,11 +104,11 @@ function displayMode(){
   });
 }
 function selectView(next){
-  if(!['home','analyze','recommendations','backtest','research','finance','watchlist','news','guide'].includes(next))return;
+  if(!['home','analyze','recommendations','backtest','research','finance','watchlist','news','guide','paper'].includes(next))return;
   view=next;
   document.body.classList.toggle('home-open',next==='home');
   if(next==='watchlist'||next==='research'||next==='analyze')$('results').hidden=false;
-  else if(next==='home'||next==='guide'||next==='news'||next==='recommendations'||!latest)$('results').hidden=true;
+  else if(next==='home'||next==='guide'||next==='news'||next==='recommendations'||next==='paper'||!latest)$('results').hidden=true;
   else $('results').hidden=false;
   document.body.classList.toggle('research-open',next==='research');
   document.body.classList.toggle('research-no-stock',next==='research'&&!latest);
@@ -117,13 +117,14 @@ function selectView(next){
   document.body.classList.toggle('guide-open',next==='guide');
   document.body.classList.toggle('news-open',next==='news');
   document.body.classList.toggle('recommendations-open',next==='recommendations');
-  ['home','analyze','recommendations','backtest','research','finance','watchlist','news','guide'].forEach(x=>{
+  ['home','analyze','recommendations','backtest','research','finance','watchlist','news','guide','paper'].forEach(x=>{
     const p=$('view-'+x);if(p)p.hidden=x!==next;
     document.querySelector(`[data-view="${x}"]`)?.classList.toggle('active',x===next);
   });
   window.NOVAV5?.onViewChange(next);
   window.NOVAWorkspace?.onViewChange(next,Boolean(latest));
   if(next==='home')renderHome();
+  if(next==='paper')window.NOVAPaper?.render();
   if(next==='watchlist')renderWatchlist();
   if(next==='news')window.NOVANews?.load();
   window.NOVAScanner?.onViewChange(next);
@@ -1017,6 +1018,11 @@ function init(){
   });
 }
 window.NOVAConnect={
+  paperContext:()=>{
+    const d=latest;if(PREVIEW||signalArchiveOnly||!d||d.is_demo||d.is_stale||d.asof_evaluation_only||d.mode!=='스윙'||d.daily_integrity?.verified!==true||d.daily_integrity?.signal_hold!==false||!/^\d{6}\.K[SQ]$/.test(d.symbol)||!Number.isSafeInteger(d.reference)||d.reference<=0)return null;
+    const day=String(d.last_completed_bar||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(day))return null;
+    return {symbol:d.symbol,reference:d.reference,day};
+  },
   openGuide:()=>selectView('guide'),
   stockName:getStockName,
   analyzedSymbol:()=>latest?.symbol,
