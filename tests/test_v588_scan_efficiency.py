@@ -107,3 +107,30 @@ def test_pattern_worker_does_not_persist_evidence(monkeypatch):
     server._scan_worker('kospi','fixture','krx','fake',24,'pattern')
     assert seen==[True] and server.SCAN_PROFILES['pattern']['status']=='complete' and server.SCAN_PROFILES['full']['status']=='idle'
     assert server.SCAN_PROFILES['pattern']['result']['elapsed_seconds']>=0
+
+
+def test_opt_in_fast_full_scan_exact_parity(monkeypatch):
+    fixture(monkeypatch)
+    import nova_scan_stats_fast as fast
+    monkeypatch.delenv('NOVA_SCAN_FAST_STATS',raising=False)
+    args=('005930.KS','스윙','kis',15)
+    baseline=server._payload(*args,asof_date='20261125',scan_profile='full')
+    called=[];original=fast.signal_performance_fast
+    def wrapped(f,cfg):
+        called.append(True)
+        return original(f,cfg)
+    monkeypatch.setattr(fast,'signal_performance_fast',wrapped)
+    monkeypatch.setenv('NOVA_SCAN_FAST_STATS','1')
+    assert server._payload(*args,asof_date='20261125',scan_profile='full')==baseline
+    assert called==[True]
+    server._payload(*args,asof_date='20261125',scan_profile='pattern')
+    assert called==[True]
+
+def test_fast_stats_switch_off_uses_legacy(monkeypatch):
+    fixture(monkeypatch)
+    import nova_scan_stats_fast as fast
+    def forbidden(*a,**kw):raise AssertionError('disabled accelerator invoked')
+    monkeypatch.setattr(fast,'signal_performance_fast',forbidden)
+    monkeypatch.setenv('NOVA_SCAN_FAST_STATS','0')
+    r=server._payload('005930.KS','스윙','kis',15,asof_date='20261125',scan_profile='full')
+    assert 'signal_performance' in r
