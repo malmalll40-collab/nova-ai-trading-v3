@@ -130,3 +130,40 @@ def test_regime_audit_empty():
     assert all(x["panel_slots"]==0 for x in audit["coverage"].values())
     assert audit["paired_entry_all"]["events"]==0
     assert audit["paired_entry_all"]["limit_minus_open_complete_opportunity_mean_pp"] is None
+
+
+def test_paper_bridge_preserves_real_receipt_arms_and_missing_slots(monkeypatch):
+    import nova_paper_evolution_bridge as p
+    prefix,idx,ds,now,opening,chosen,source,frames,hashes,times,after=scenario(monkeypatch)
+    q=b.prepare(prefix,idx,ds,now,opening,chosen,source)
+    _,_,raw,h=b.validate(q)
+    row=(opening.date(),now,opening,h,raw,now)
+    r=p.build([row],ds,after,hashes,times)
+    assert r["state"]=="CANDIDATES_RESEARCH_ONLY" and r["observed_batches"]==1
+    rd=r["rounds"][0];assert rd["covered"]==4 and rd["unavailable"]==2 and not rd["cohort_complete"]
+    a,c=f.POLICY["arms"][:2]
+    assert rd["arms"][a]["eligible"]==2 and rd["arms"][a]["no_signal"]==2
+    assert [x["receipt_sha256"] for x in rd["arms"][a]["candidates"]]==[x["receipt_sha256"] for x in rd["arms"][c]["candidates"]]
+    assert not r["orders_enabled"] and not r["execution_authorized"] and not r["ranking_authorized"]
+
+def test_paper_bridge_rejects_tampered_late_and_duplicate_receipts(monkeypatch):
+    import nova_paper_evolution_bridge as p
+    prefix,idx,ds,now,opening,chosen,source,frames,hashes,times,after=scenario(monkeypatch)
+    q=b.prepare(prefix,idx,ds,now,opening,chosen,source)
+    _,_,raw,h=b.validate(q);row=(opening.date(),now,opening,h,raw,now)
+    with pytest.raises(ValueError,match="BATCH_DIGEST"):
+        p.build([(opening.date(),now,opening,"0"*64,raw,now)],ds,after,hashes,times)
+    revised=[["20261126","c"*64] if x[0]=="20261126" else x for x in hashes]
+    with pytest.raises(ValueError,match="SOURCE_REVISION_OR_LATE"):
+        p.build([row],ds,after,revised,times)
+    late=dict(times);late[source[0][0]]=after
+    with pytest.raises(ValueError,match="SOURCE_REVISION_OR_LATE"):
+        p.build([row],ds,after,hashes,late)
+    with pytest.raises(ValueError,match="OVERLAP"):
+        p.build([row,row],ds,after,hashes,times)
+
+def test_paper_bridge_no_observations_no_fake_candidates(monkeypatch):
+    import nova_paper_evolution_bridge as p
+    prefix,idx,ds,now,opening,chosen,source,frames,hashes,times,after=scenario(monkeypatch)
+    r=p.build([],ds,after,hashes,times)
+    assert r["state"]=="NO_OBSERVATION_BATCHES" and r["rounds"]==[] and not r["ranking_authorized"]
