@@ -1,5 +1,7 @@
 name: NOVA paper risk variant research
 on:
+  schedule:
+    - cron: '25 12 * * 1-5' # KST 21:25; independent report job
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,23 +15,35 @@ jobs:
     environment: nova-atr-research
     timeout-minutes: 12
     steps:
+      - name: Explicit research admission
+        id: admission
+        env:
+          MODE: ${{ github.event_name }}
+          RISK: ${{ vars.NOVA_PAPER_VARIANT_RESEARCH_ENABLED || '0' }}
+          DEPTH: ${{ vars.NOVA_PAPER_DEPTH_AUDIT_ENABLED || '0' }}
+        run: |
+          if [ "$MODE" = workflow_dispatch ] || { [ "$RISK" = 1 ] && [ "$DEPTH" = 1 ]; }; then echo "admitted=1" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        if: steps.admission.outputs.admitted == '1'
         with:
           persist-credentials: false
       - uses: actions/setup-python@v5
+        if: steps.admission.outputs.admitted == '1'
         with:
           python-version: '3.12.16'
       - run: python -m pip install -r requirements.txt
+        if: steps.admission.outputs.admitted == '1'
       - name: Read-only fixed risk challenger comparison
+        if: steps.admission.outputs.admitted == '1'
         env:
           NOVA_ATR_SOURCE_READ_DSN: ${{ secrets.NOVA_ATR_SOURCE_READ_DSN }}
           NOVA_PAPER_DEPTH_WRITER_DSN: ${{ secrets.NOVA_PAPER_DEPTH_WRITER_DSN }}
-          NOVA_PAPER_VARIANT_RESEARCH_ENABLED: '1'
+          NOVA_PAPER_VARIANT_RESEARCH_ENABLED: ${{ github.event_name == 'workflow_dispatch' && '1' || vars.NOVA_PAPER_VARIANT_RESEARCH_ENABLED || '0' }}
         run: |
           set -o pipefail
           python -m nova_paper_risk_variant_research | tee "$RUNNER_TEMP/nova-paper-risk-variants.json"
       - uses: actions/upload-artifact@v4
-        if: success()
+        if: success() && steps.admission.outputs.admitted == '1'
         with:
           name: nova-paper-risk-variants
           path: ${{ runner.temp }}/nova-paper-risk-variants.json
