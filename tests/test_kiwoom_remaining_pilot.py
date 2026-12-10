@@ -112,3 +112,47 @@ def test_trade_rejection_diagnostics_never_store_untrusted_exception_text():
     assert m.trade_rejection_code(ValueError('TRADE_FIELD_CONFLICT'))=='TRADE_FIELD_CONFLICT'
     assert m.trade_rejection_code(ValueError('unexpected fixture secret'))=='OTHER_VALIDATION_FAILURE'
     assert m.trade_rejection_code(KeyError('unexpected fixture secret'))=='OTHER_VALIDATION_FAILURE'
+
+
+def test_repeat_policy_cooldown_integrity_and_provider_stop():
+    import hashlib,json
+    from datetime import timedelta
+    now=datetime(2026,12,10,14,40,tzinfo=KST)
+    report=dict(depth=dict(state='DEPTH_SNAPSHOT_RESEARCH_ONLY'),trades=dict(state='CONNECTED_INSUFFICIENT_VALID_EVENTS',stream_connected=True))
+    def prev(r,seconds=60):
+        b=json.dumps(r).encode()
+        return hashlib.sha256(b).hexdigest(),b,now-timedelta(seconds=seconds)
+    assert m.repeat_allowed(prev(report),now)
+    assert not m.repeat_allowed(prev(report,59),now)
+    assert not m.repeat_allowed(None,now)
+    assert not m.repeat_allowed(('bad',prev(report)[1],prev(report)[2]),now)
+    assert not m.repeat_allowed(prev(dict(report,depth=dict(state='HTTP_RATE_LIMITED'))),now)
+    assert not m.repeat_allowed(prev(dict(report,trades=dict(state='QUERY_OR_VALIDATION_FAILED'))),now)
+
+def test_repeat_attempt_requires_explicit_valid_number_and_admission(monkeypatch):
+    n=datetime(2026,12,10,14,40,tzinfo=KST)
+    _,e,o=fixture()
+    e.update(NOVA_KIWOOM_REMAINING_DATE='2026-12-10',NOVA_KIWOOM_REMAINING_PHASE='intraday')
+    def never(*a):raise AssertionError('unexpected provider call')
+    monkeypatch.setattr(m,'issue_token',never)
+    for raw in ('0','6','02','',None):
+        assert m.run(None,o,dict(e,NOVA_KIWOOM_REMAINING_ATTEMPT=raw),n)['state']=='ATTEMPT_INVALID'
+    for raw in ('2','3','4','5'):
+        q=m.run(None,o,dict(e,NOVA_KIWOOM_REMAINING_ATTEMPT=raw),n,never,never,lambda *a:False,never)
+        assert q['state']=='REPEAT_NOT_ADMITTED' and q['token_calls']==0
+
+def test_repeat_uses_distinct_store_and_keeps_fail_closed(monkeypatch):
+    n=datetime(2026,12,10,14,40,tzinfo=KST)
+    _,e,o=fixture()
+    e.update(NOVA_KIWOOM_REMAINING_DATE='2026-12-10',NOVA_KIWOOM_REMAINING_PHASE='intraday',NOVA_KIWOOM_REMAINING_ATTEMPT='2')
+    def never(*a):raise AssertionError('legacy path or websocket called')
+    monkeypatch.setattr(m,'issue_token',lambda *a:'fixture-token')
+    def fail(*a):raise ValueError('HTTP_RATE_LIMITED')
+    monkeypatch.setattr(m,'request',fail)
+    monkeypatch.setattr(m,'websocket_sample',never)
+    def saved(dsn,phase,now,reports,credentials,attempt):
+        assert attempt==2 and reports['depth']['state']=='HTTP_RATE_LIMITED'
+        return 'repeat-digest'
+    q=m.run(None,o,e,n,never,never,lambda *a:a[-1]==2,saved)
+    assert q['stored'] and q['digest']=='repeat-digest' and q['attempt']==2
+    assert q['websocket_connections']==0 and q['rest_calls']==1 and not q['orders_enabled']

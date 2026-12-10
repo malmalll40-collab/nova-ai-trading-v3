@@ -17,6 +17,11 @@ CLAIMS='public.nova_kiwoom_remaining_claim_v1'
 REPORTS='public.nova_kiwoom_remaining_report_v1'
 WS='wss://api.kiwoom.com:10000/api/websocket'
 MAX_BODY=200000
+MAX_INTRADAY_ATTEMPTS=5
+REPEAT_COOLDOWN_SECONDS=60
+REPEAT_CLAIMS='public.nova_kiwoom_remaining_repeat_claim_v1'
+REPEAT_REPORTS='public.nova_kiwoom_remaining_repeat_report_v1'
+REPEAT_LOCK=601576239
 
 def eligible(phase,now):
     now=local(now)
@@ -54,6 +59,57 @@ def save(dsn,phase,now,reports,credentials):
         if c.execute(f'INSERT INTO {REPORTS}(day,phase,observed_at,digest,body) VALUES(%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING day',(now.date(),phase,now,h,body)).fetchone() is None:raise ValueError('DUPLICATE')
     with psycopg.connect(dsn,connect_timeout=5) as c:
         guard(c);q=c.execute(f'SELECT digest,body,stored_at FROM {REPORTS} WHERE day=%s AND phase=%s',(now.date(),phase)).fetchone()
+        if not q or q[0]!=h or bytes(q[1])!=body or q[2]<now:raise ValueError('READBACK')
+    return h
+
+def repeat_allowed(previous,now):
+    """Only a completed, intact observation with successful REST and WS
+    may admit the next explicit attempt. No retries on provider errors."""
+    if not previous:return False
+    digest,body,stored=previous
+    try:
+        body=bytes(body)
+        if hashlib.sha256(body).hexdigest()!=digest:return False
+        if (now-stored).total_seconds()<REPEAT_COOLDOWN_SECONDS:return False
+        r=json.loads(body)
+        return (r['depth']['state']=='DEPTH_SNAPSHOT_RESEARCH_ONLY'
+            and r['trades']['state'] in ('CONNECTED_INSUFFICIENT_VALID_EVENTS','OBSERVED_EVENT_WINDOW_RESEARCH_ONLY')
+            and r['trades'].get('stream_connected') is True)
+    except (ValueError,TypeError,KeyError,AttributeError,OverflowError):return False
+
+def claim_repeat(dsn,phase,now,attempt):
+    import psycopg
+    if phase!='intraday' or type(attempt) is not int or not 2<=attempt<=MAX_INTRADAY_ATTEMPTS or not eligible(phase,now):raise ValueError('PHASE_OR_ATTEMPT')
+    with psycopg.connect(dsn,connect_timeout=5) as c:
+        guard(c)
+        if c.execute('SELECT pg_try_advisory_xact_lock(%s)',(REPEAT_LOCK,)).fetchone()!=(True,):return False
+        if c.execute('SELECT pg_database_size(current_database())').fetchone()[0]+16*1024*1024>350*1024*1024:raise ValueError('STORAGE_GUARD')
+        stamp=c.execute('SELECT clock_timestamp()').fetchone()[0]
+        if abs((stamp-now).total_seconds())>30 or not eligible(phase,stamp):return False
+        c.execute(f"CREATE TABLE IF NOT EXISTS {REPEAT_CLAIMS}(day date NOT NULL,attempt integer NOT NULL CHECK(attempt BETWEEN 2 AND 5),claimed_at timestamptz NOT NULL DEFAULT clock_timestamp(),PRIMARY KEY(day,attempt))")
+        c.execute(f"CREATE TABLE IF NOT EXISTS {REPEAT_REPORTS}(day date NOT NULL,attempt integer NOT NULL,observed_at timestamptz NOT NULL,digest text NOT NULL,body bytea NOT NULL CHECK(octet_length(body)<=200000),stored_at timestamptz NOT NULL DEFAULT clock_timestamp(),PRIMARY KEY(day,attempt),FOREIGN KEY(day,attempt) REFERENCES {REPEAT_CLAIMS}(day,attempt))")
+        if attempt==2:
+            previous=c.execute(f"SELECT r.digest,r.body,r.stored_at FROM {REPORTS} r JOIN {CLAIMS} c USING(day,phase) WHERE r.day=%s AND r.phase='intraday'",(now.date(),)).fetchone()
+        else:
+            previous=c.execute(f"SELECT r.digest,r.body,r.stored_at FROM {REPEAT_REPORTS} r JOIN {REPEAT_CLAIMS} c USING(day,attempt) WHERE r.day=%s AND r.attempt=%s",(now.date(),attempt-1)).fetchone()
+        if not repeat_allowed(previous,stamp):return False
+        # Never admit a second active claim or skip/reuse an attempt.
+        if c.execute(f"SELECT 1 FROM {REPEAT_CLAIMS} c LEFT JOIN {REPEAT_REPORTS} r USING(day,attempt) WHERE c.day=%s AND r.attempt IS NULL LIMIT 1",(now.date(),)).fetchone():return False
+        return c.execute(f"INSERT INTO {REPEAT_CLAIMS}(day,attempt) VALUES(%s,%s) ON CONFLICT DO NOTHING RETURNING attempt",(now.date(),attempt)).fetchone() is not None
+
+def save_repeat(dsn,phase,now,reports,credentials,attempt):
+    import psycopg
+    if phase!='intraday' or type(attempt) is not int or not 2<=attempt<=MAX_INTRADAY_ATTEMPTS:raise ValueError('ATTEMPT')
+    body=json.dumps(reports,sort_keys=True,separators=(',',':'),allow_nan=False).encode()
+    if len(body)>MAX_BODY or any(v.encode() in body for v in credentials):raise ValueError('BODY_GUARD')
+    h=hashlib.sha256(body).hexdigest()
+    with psycopg.connect(dsn,connect_timeout=5) as c:
+        guard(c)
+        claimed=c.execute(f'SELECT claimed_at,clock_timestamp() FROM {REPEAT_CLAIMS} WHERE day=%s AND attempt=%s',(now.date(),attempt)).fetchone()
+        if not claimed or not claimed[0]<=now<=claimed[1] or (claimed[1]-now).total_seconds()>180:raise ValueError('CLAIM_CLOCK')
+        if c.execute(f'INSERT INTO {REPEAT_REPORTS}(day,attempt,observed_at,digest,body) VALUES(%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING day',(now.date(),attempt,now,h,body)).fetchone() is None:raise ValueError('DUPLICATE')
+    with psycopg.connect(dsn,connect_timeout=5) as c:
+        guard(c);q=c.execute(f'SELECT digest,body,stored_at FROM {REPEAT_REPORTS} WHERE day=%s AND attempt=%s',(now.date(),attempt)).fetchone()
         if not q or q[0]!=h or bytes(q[1])!=body or q[2]<now:raise ValueError('READBACK')
     return h
 
@@ -163,15 +219,21 @@ def websocket_sample(token):
     if len(events)<2:return dict(META,**diagnostics,state='CONNECTED_INSUFFICIENT_VALID_EVENTS',events=len(events),invalid_events=invalid,stream_connected=True,chart_observation=chart,minute_observation=minute)
     return dict(summarize_events(events),**diagnostics,stream_connected=True,invalid_events=invalid,first_observed_at=events[0]['observed_at'],last_observed_at=events[-1]['observed_at'],chart_observation=chart,minute_observation=minute)
 
-def run(session,observed,env,now,claim_once=claim,save_once=save):
+def run(session,observed,env,now,claim_once=claim,save_once=save,repeat_claim=claim_repeat,repeat_save=save_repeat):
     now=local(now);phase=env.get('NOVA_KIWOOM_REMAINING_PHASE')
     q=dict(META,state='DISABLED',token_calls=0,rest_calls=0,websocket_connections=0,stored=False)
     if env.get('NOVA_KIWOOM_REMAINING_DATE')!=now.date().isoformat() or not eligible(phase,now):return q
+    raw_attempt=env.get('NOVA_KIWOOM_REMAINING_ATTEMPT','1')
+    if raw_attempt not in ('1','2','3','4','5') or (phase!='intraday' and raw_attempt!='1'):return dict(q,state='ATTEMPT_INVALID')
+    attempt=int(raw_attempt)
+    q.update(attempt=attempt,max_attempts=MAX_INTRADAY_ATTEMPTS if phase=='intraday' else 1)
     if observed.get('status')!='OBSERVED' or observed.get('ipv4')!=env.get('NOVA_KIWOOM_REGISTERED_IP') or not observed.get('in_reported_ranges'):return dict(q,state='REGISTERED_IP_MISMATCH')
     key=env.get('KIWOOM_APP_KEY','').strip();secret=env.get('KIWOOM_APP_SECRET','').strip();dsn=env.get('DATABASE_URL','').strip()
     if not all((key,secret,dsn)):return dict(q,state='CONFIG_MISSING')
     try:
-        if not claim_once(dsn,phase,now):return dict(q,state='ALREADY_CLAIMED')
+        if attempt==1:
+            if not claim_once(dsn,phase,now):return dict(q,state='ALREADY_CLAIMED')
+        elif not repeat_claim(dsn,phase,now,attempt):return dict(q,state='REPEAT_NOT_ADMITTED')
     except Exception:return dict(q,state='CLAIM_UNAVAILABLE')
     q['token_calls']=1
     try:token=issue_token(session,key,secret)
@@ -203,6 +265,8 @@ def run(session,observed,env,now,claim_once=claim,save_once=save):
     q['results']={k:v['state'] for k,v in reports.items()}
     q['provider_sequence_stopped']=any(v=='SKIPPED_PRIOR_QUERY_FAILED' for v in q['results'].values())
     try:
-        h=save_once(dsn,phase,datetime.now(KST),reports,(key,secret,token))
+        observed_at=datetime.now(KST)
+        if attempt==1:h=save_once(dsn,phase,observed_at,reports,(key,secret,token))
+        else:h=repeat_save(dsn,phase,observed_at,reports,(key,secret,token),attempt)
         return dict(q,state='RESEARCH_REPORT_READBACK',stored=True,digest=h)
     except Exception:return dict(q,state='STORE_UNCONFIRMED')
