@@ -1,5 +1,5 @@
 """Explicit bounded read-only Kiwoom pilot for remaining four features.
-Fixed date/phase pairs only, including the Dec 10 intraday recheck. Separate immutable claims and summaries,
+Fixed date/phase pairs only, including Dec 10 and 11 intraday rechecks. Separate immutable claims and summaries,
 no mutation of prior strength evidence, no automatic retry or orders.
 """
 import hashlib,json,time as clock
@@ -20,11 +20,11 @@ MAX_BODY=200000
 
 def eligible(phase,now):
     now=local(now)
-    if PHASES.get(phase)!=now.date() and not (phase=='intraday' and now.date()==date(2026,12,10)):return False
+    if PHASES.get(phase)!=now.date() and not (phase=='intraday' and now.date() in (date(2026,12,10),date(2026,12,11))):return False
     if phase=='daily':return time(16)<=now.time()<time(23,30)
-    # Explicitly approved Dec 10 recheck: any verified regular session time.
+    # Bounded Dec 10/11 rechecks: any verified regular session time.
     # Keep the historical Dec 9 window and immutable daily claim unchanged.
-    if now.date()!=date(2026,12,10) and not (time(9,10)<=now.time()<time(9,40)):return False
+    if now.date()==date(2026,12,9) and not (time(9,10)<=now.time()<time(9,40)):return False
     cal=get_krx_calendar(now.date());d=now.date().isoformat()
     return cal.is_session(d) and cal.session_open(d).to_pydatetime()<=now<cal.session_close(d).to_pydatetime()
 
@@ -99,9 +99,17 @@ def minute_observation(events,session):
         return dict(report,state='MINUTE_OBSERVATION_VALIDATION_FAILED')
     return dict(report,state='MINUTE_WINDOWS_OBSERVED',windows=views)
 
+TRADE_REJECTION_CODES=frozenset(('EVENT','VENUE_OR_PHASE','SESSION_DAY','TIME','REGULAR_TIME','STALE_OR_FUTURE','PRICE','CUMULATIVE_VOLUME','NATIVE_INTEGER','NATIVE_DECIMAL','TRADE_ACCOUNTING','STRENGTH','EVENT_SEQUENCE','EVENT_SCOPE','SIGNED_VOLUME','PARTIAL_TRADE_FIELDS','TRADE_FIELD_CONFLICT','PILOT_SYMBOL'))
+
+def trade_rejection_code(exc):
+    # Only fixed local categories; never persist raw exceptions or payloads.
+    return str(exc) if isinstance(exc,ValueError) and str(exc) in TRADE_REJECTION_CODES else 'OTHER_VALIDATION_FAILURE'
+
 def websocket_sample(token):
     from websockets.sync.client import connect
     end=clock.monotonic()+20;events=[];invalid=0;frames=0;chart_events=[];chart_invalid=0
+    from collections import Counter
+    reject_counts=Counter();volume_sources=Counter()
     from nova_kiwoom_chart_stream import parse_event,advances
     from market_sessions import krx_session
     with connect(WS,open_timeout=5,close_timeout=2,max_size=65536,max_queue=8) as ws:
@@ -138,9 +146,10 @@ def websocket_sample(token):
                     try:
                         v=trade_event(event,symbol=SYMBOL,observed_at=now,session_day=now.date())
                         if events:summarize_events([events[-1],v])
-                        events.append(v)
+                        events.append(v);volume_sources[v['volume_source']]+=1
                         if len(events)>=20:break
-                    except (ValueError,TypeError,KeyError):invalid+=1
+                    except (ValueError,TypeError,KeyError) as exc:
+                        invalid+=1;reject_counts[trade_rejection_code(exc)]+=1
         except TimeoutError:pass
         finally:
             try:send({'trnm':'REMOVE','grp_no':'1','refresh':'1','data':[{'item':['005930'],'type':['0B']}]})
@@ -150,8 +159,9 @@ def websocket_sample(token):
     # not from a later wall clock that might already be outside the session.
     session=krx_session(datetime.fromisoformat(events[-1]['observed_at'])) if events else {}
     minute=minute_observation(events,session)
-    if len(events)<2:return dict(META,state='CONNECTED_INSUFFICIENT_VALID_EVENTS',events=len(events),invalid_events=invalid,stream_connected=True,chart_observation=chart,minute_observation=minute)
-    return dict(summarize_events(events),stream_connected=True,invalid_events=invalid,first_observed_at=events[0]['observed_at'],last_observed_at=events[-1]['observed_at'],chart_observation=chart,minute_observation=minute)
+    diagnostics=dict(trade_rejection_counts=dict(reject_counts),trade_volume_sources=dict(volume_sources))
+    if len(events)<2:return dict(META,**diagnostics,state='CONNECTED_INSUFFICIENT_VALID_EVENTS',events=len(events),invalid_events=invalid,stream_connected=True,chart_observation=chart,minute_observation=minute)
+    return dict(summarize_events(events),**diagnostics,stream_connected=True,invalid_events=invalid,first_observed_at=events[0]['observed_at'],last_observed_at=events[-1]['observed_at'],chart_observation=chart,minute_observation=minute)
 
 def run(session,observed,env,now,claim_once=claim,save_once=save):
     now=local(now);phase=env.get('NOVA_KIWOOM_REMAINING_PHASE')

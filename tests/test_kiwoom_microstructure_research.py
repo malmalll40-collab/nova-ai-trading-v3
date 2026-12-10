@@ -57,3 +57,43 @@ def test_event_window_rejects_reset_and_does_not_fill_gaps():
     assert not q['complete_stream_verified'] and not q['execution_signal']
     with pytest.raises(ValueError):m.summarize_events([a,a])
     with pytest.raises(ValueError):m.summarize_events([b,a])
+
+
+def test_documented_signed_volume_fallback_and_price_sign_independence():
+    kw=dict(symbol=SYMBOL,observed_at=NOW,session_day=DAY)
+    for raw,b,s in (('+12',12,0),('-12',0,12)):
+        p=event()
+        p['values'].update({'15':raw,'1314':'','1315':'','1316':''})
+        q=m.trade_event(p,**kw)
+        assert (q['buy_native'],q['sell_native'],q['net_native'])==(b,s,b-s)
+        assert q['price_native']==105 and q['volume_source']=='FID15_SIGNED'
+        assert not q['signal_authorized'] and not q['orders_enabled']
+        for k in ('1314','1315','1316'):del p['values'][k]
+        assert m.trade_event(p,**kw)['net_native']==b-s
+
+def test_signed_volume_rejects_ambiguous_or_conflicting_fields():
+    kw=dict(symbol=SYMBOL,observed_at=NOW,session_day=DAY)
+    for raw in ('12','0','+0','-0','',None,'+101','+1.2'):
+        p=event();p['values'].update({'15':raw,'1314':'','1315':'','1316':''})
+        with pytest.raises(ValueError):m.trade_event(p,**kw)
+    p=event();p['values'].update({'15':'+10','1314':'','1315':'','1316':'10'})
+    with pytest.raises(ValueError,match='PARTIAL_TRADE_FIELDS'):m.trade_event(p,**kw)
+    p=event();p['values'].update({'15':'+5'})
+    with pytest.raises(ValueError,match='TRADE_FIELD_CONFLICT'):m.trade_event(p,**kw)
+    p['values'].update({'15':'+10','1316':'10','1315':'0','1314':'10'})
+    assert m.trade_event(p,**kw)['volume_source']=='FID1314_1315_1316'
+
+def test_signed_volume_window_and_minute_aggregation():
+    from nova_kiwoom_minute_research import aggregate
+    kw=dict(symbol=SYMBOL,observed_at=NOW,session_day=DAY)
+    a=event('100');b=event('112','100001')
+    for e,raw in ((a,'+10'),(b,'-12')):
+        e['values'].update({'15':raw,'1314':'','1315':'','1316':''})
+    events=[m.trade_event(x,**kw) for x in (a,b)]
+    q=m.summarize_events(events)
+    assert q['observed_net_native']==-2 and q['gap_transitions']==0
+    session=dict(calendar_verified=True,is_open=True,day=DAY.isoformat(),open_kst='09:00',close_kst='15:30')
+    for n in (5,15):
+        r=aggregate(events,symbol=SYMBOL,session=session,minutes=n)
+        assert r['bars'][0]['observed_volume_native']==22 and r['bars'][0]['partial']
+        assert not r['complete_stream_verified'] and not r['signal_authorized']

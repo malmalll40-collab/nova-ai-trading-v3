@@ -22,8 +22,10 @@ def test_daily_and_intraday_expiry():
     assert not m.eligible('intraday',datetime(2026,12,10,8,59,59,tzinfo=KST))
     assert not m.eligible('intraday',datetime(2026,12,10,15,30,tzinfo=KST))
     assert m.eligible('intraday',datetime(2026,12,10,14,30,tzinfo=KST))
-    assert not m.eligible('intraday',datetime(2026,12,11,9,10,tzinfo=KST))
-    assert not m.eligible('intraday',datetime(2026,12,11,13,10,tzinfo=KST))
+    assert m.eligible('intraday',datetime(2026,12,11,9,10,tzinfo=KST))
+    assert m.eligible('intraday',datetime(2026,12,11,13,10,tzinfo=KST))
+    assert not m.eligible('intraday',datetime(2026,12,11,15,30,tzinfo=KST))
+    assert not m.eligible('intraday',datetime(2026,12,12,10,tzinfo=KST))
 
 def fixture():
     return datetime(2026,12,8,19,tzinfo=KST),dict(NOVA_KIWOOM_REMAINING_DATE='2026-12-08',NOVA_KIWOOM_REMAINING_PHASE='daily',NOVA_KIWOOM_REGISTERED_IP='fixture',KIWOOM_APP_KEY='key',KIWOOM_APP_SECRET='secret',DATABASE_URL='db'),dict(status='OBSERVED',ipv4='fixture',in_reported_ranges=True)
@@ -103,3 +105,10 @@ def test_dec10_recheck_bounded_and_ip_block(monkeypatch):
     q=m.run(None,o,e,n,lambda *a:True,lambda *a:'digest')
     assert calls==['token'] and q['token_calls']==1 and q['rest_calls']==1 and q['websocket_connections']==1
     assert q['stored'] and not q['orders_enabled'] and q['results']=={'depth':'DEPTH_FIXTURE','trades':'TRADE_FIXTURE'}
+
+
+def test_trade_rejection_diagnostics_never_store_untrusted_exception_text():
+    assert m.trade_rejection_code(ValueError('SIGNED_VOLUME'))=='SIGNED_VOLUME'
+    assert m.trade_rejection_code(ValueError('TRADE_FIELD_CONFLICT'))=='TRADE_FIELD_CONFLICT'
+    assert m.trade_rejection_code(ValueError('unexpected fixture secret'))=='OTHER_VALIDATION_FAILURE'
+    assert m.trade_rejection_code(KeyError('unexpected fixture secret'))=='OTHER_VALIDATION_FAILURE'
