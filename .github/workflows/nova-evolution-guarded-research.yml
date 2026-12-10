@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   research:
-    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && inputs.mode != 'depth_audit' && ((github.event_name == 'workflow_dispatch' && inputs.mode == 'preflight') || vars.NOVA_EVOLUTION_FORWARD_ENABLED == '1')
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && inputs.mode != 'depth_audit'
     runs-on: ubuntu-24.04
     environment: nova-atr-research
     timeout-minutes: 12
@@ -31,6 +31,7 @@ jobs:
           python-version: '3.12.16'
       - run: python -m pip install -r requirements.txt
       - name: Guarded evolution research only
+        id: evolution
         env:
           NOVA_ATR_SOURCE_READ_DSN: ${{ secrets.NOVA_ATR_SOURCE_READ_DSN }}
           NOVA_EVOLUTION_WRITER_DSN: ${{ secrets.NOVA_EVOLUTION_WRITER_DSN }}
@@ -39,8 +40,9 @@ jobs:
         run: |
           set -o pipefail
           python -m nova_evolution_guarded_automation "$MODE" | tee "$RUNNER_TEMP/nova-evolution-report.json"
+          if [ "$NOVA_EVOLUTION_FORWARD_ENABLED" = 1 ]; then echo "report_ready=1" >> "$GITHUB_OUTPUT"; fi
       - name: Save research scorecard artifact
-        if: success() && ((github.event_name == 'schedule' && github.event.schedule == '25 12 * * 1-5') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'outcomes'))
+        if: success() && steps.evolution.outputs.report_ready == '1' && ((github.event_name == 'schedule' && github.event.schedule == '25 12 * * 1-5') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'outcomes'))
         uses: actions/upload-artifact@v4
         with:
           name: nova-evolution-scorecard
@@ -49,7 +51,7 @@ jobs:
           if-no-files-found: error
 
   depth-audit:
-    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.mode == 'depth_audit') || (github.event_name == 'schedule' && github.event.schedule == '25 12 * * 1-5' && vars.NOVA_PAPER_DEPTH_AUDIT_ENABLED == '1'))
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.mode == 'depth_audit') || (github.event_name == 'schedule' && github.event.schedule == '25 12 * * 1-5'))
     runs-on: ubuntu-24.04
     environment: nova-atr-research
     timeout-minutes: 12
@@ -62,14 +64,18 @@ jobs:
           python-version: '3.12.16'
       - run: python -m pip install -r requirements.txt
       - name: Read-only depth outcome audit
+        id: depth
         env:
           NOVA_ATR_SOURCE_READ_DSN: ${{ secrets.NOVA_ATR_SOURCE_READ_DSN }}
           NOVA_PAPER_DEPTH_WRITER_DSN: ${{ secrets.NOVA_PAPER_DEPTH_WRITER_DSN }}
-          NOVA_PAPER_DEPTH_AUDIT_ENABLED: '1'
+          NOVA_PAPER_DEPTH_AUDIT_ENABLED: ${{ (github.event_name == 'workflow_dispatch' && inputs.mode == 'depth_audit') && '1' || vars.NOVA_PAPER_DEPTH_AUDIT_ENABLED || '0' }}
         run: |
           set -o pipefail
+          if [ "$NOVA_PAPER_DEPTH_AUDIT_ENABLED" != 1 ]; then echo "DEPTH_AUDIT_DISABLED"; exit 0; fi
           python -m nova_paper_depth_outcomes | tee "$RUNNER_TEMP/nova-paper-depth-report.json"
+          echo "report_ready=1" >> "$GITHUB_OUTPUT"
       - name: Evaluate paper research feedback
+        if: steps.depth.outputs.report_ready == '1'
         run: |
           python -m nova_paper_self_evolution_feedback "$RUNNER_TEMP/nova-paper-depth-report.json" > "$RUNNER_TEMP/nova-paper-feedback-report.json"
           python - <<'PY'
@@ -80,7 +86,7 @@ jobs:
           print(json.dumps({k:p.get(k) for k in ('state','settled_rounds','pending_rounds','missing_rounds','blocked_rounds','adoption','proposals')},allow_nan=False))
           PY
       - name: Save separate self-evolution feedback
-        if: success()
+        if: success() && steps.depth.outputs.report_ready == '1'
         uses: actions/upload-artifact@v4
         with:
           name: nova-paper-feedback
@@ -88,7 +94,7 @@ jobs:
           retention-days: 14
           if-no-files-found: error
       - name: Save separate depth research scorecard
-        if: success()
+        if: success() && steps.depth.outputs.report_ready == '1'
         uses: actions/upload-artifact@v4
         with:
           name: nova-paper-depth-scorecard
@@ -97,7 +103,7 @@ jobs:
           if-no-files-found: error
 
   challenger-registry:
-    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && vars.NOVA_PAPER_CHALLENGER_REGISTRY_ENABLED == '1' && ((github.event_name == 'workflow_dispatch' && inputs.mode == 'depth_audit') || (github.event_name == 'schedule' && github.event.schedule == '25 12 * * 1-5' && vars.NOVA_PAPER_DEPTH_AUDIT_ENABLED == '1'))
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.mode == 'depth_audit') || (github.event_name == 'schedule' && github.event.schedule == '25 12 * * 1-5'))
     runs-on: ubuntu-24.04
     environment: nova-atr-research
     timeout-minutes: 12
@@ -110,16 +116,20 @@ jobs:
           python-version: '3.12.16'
       - run: python -m pip install -r requirements.txt
       - name: Fresh audit and immutable challenger review
+        id: registry
         env:
           NOVA_ATR_SOURCE_READ_DSN: ${{ secrets.NOVA_ATR_SOURCE_READ_DSN }}
           NOVA_PAPER_DEPTH_WRITER_DSN: ${{ secrets.NOVA_PAPER_DEPTH_WRITER_DSN }}
           NOVA_PAPER_CHALLENGER_WRITER_DSN: ${{ secrets.NOVA_PAPER_CHALLENGER_WRITER_DSN }}
-          NOVA_PAPER_CHALLENGER_REGISTRY_ENABLED: '1'
+          NOVA_PAPER_CHALLENGER_REGISTRY_ENABLED: ${{ vars.NOVA_PAPER_CHALLENGER_REGISTRY_ENABLED || '0' }}
+          NOVA_PAPER_DEPTH_AUDIT_ENABLED: ${{ (github.event_name == 'workflow_dispatch' && inputs.mode == 'depth_audit') && '1' || vars.NOVA_PAPER_DEPTH_AUDIT_ENABLED || '0' }}
         run: |
           set -o pipefail
+          if [ "$NOVA_PAPER_CHALLENGER_REGISTRY_ENABLED" != 1 ] || [ "$NOVA_PAPER_DEPTH_AUDIT_ENABLED" != 1 ]; then echo "REGISTRY_DISABLED"; exit 0; fi
           python -m nova_paper_challenger_registry | tee "$RUNNER_TEMP/nova-paper-challenger-registry.json"
+          echo "report_ready=1" >> "$GITHUB_OUTPUT"
       - name: Save independent registry review artifact
-        if: success()
+        if: success() && steps.registry.outputs.report_ready == '1'
         uses: actions/upload-artifact@v4
         with:
           name: nova-paper-challenger-registry
