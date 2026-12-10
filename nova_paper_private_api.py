@@ -88,7 +88,7 @@ def router(authorize):
         from nova_paper_scorecard_sync import fetch
         return run(request,lambda d,a:fetch())
     @r.get("/evolution/{kind}")
-    def get_evolution(request:Request,kind:Literal["feedback","registry"]):
+    def get_evolution(request:Request,kind:Literal["feedback","registry","exit","risk"]):
         from nova_paper_evolution_sync import fetch
         return run(request,lambda d,a:fetch(kind))
     @r.post("/account")

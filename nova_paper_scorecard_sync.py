@@ -162,7 +162,9 @@ def fetch(env=None, *, session_factory=None):
     return _fetch(NAME, unpack, 'paper_league', env, session_factory=session_factory)
 
 
-def _fetch(name, decoder, field, env=None, *, session_factory=None):
+def _fetch(name, decoder, field, env=None, *, session_factory=None, workflow=WORKFLOW):
+    if workflow not in (WORKFLOW, '.github/workflows/nova-paper-exit-research.yml', '.github/workflows/nova-paper-risk-variant-research.yml'):
+        raise ValueError('WORKFLOW_SCOPE')
     env=os.environ if env is None else env
     if env.get("NOVA_PAPER_SCORECARD_SYNC_ENABLED")!="1":
         return result("SYNC_DISABLED")
@@ -188,7 +190,7 @@ def _fetch(name, decoder, field, env=None, *, session_factory=None):
                     continue
                 rid=run["id"]
                 detail=read_json(session,"/actions/runs/"+str(rid),headers)
-                if (detail.get("id")!=rid or detail.get("path")!=WORKFLOW
+                if (detail.get("id")!=rid or detail.get("path")!=workflow
                     or detail.get("head_branch")!="main" or detail.get("status")!="completed"
                     or detail.get("conclusion")!="success"
                     or detail.get("event") not in ("schedule","workflow_dispatch")
