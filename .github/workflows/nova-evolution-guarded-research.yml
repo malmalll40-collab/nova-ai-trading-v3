@@ -142,6 +142,7 @@ jobs:
     runs-on: ubuntu-24.04
     environment: nova-atr-research
     timeout-minutes: 12
+    continue-on-error: true
     steps:
       - name: Check optional report flags
         id: enabled
@@ -164,6 +165,7 @@ jobs:
       - name: Read-only risk comparison
         if: steps.enabled.outputs.risk == '1'
         id: risk
+        continue-on-error: true
         env:
           NOVA_ATR_SOURCE_READ_DSN: ${{ secrets.NOVA_ATR_SOURCE_READ_DSN }}
           NOVA_PAPER_DEPTH_WRITER_DSN: ${{ secrets.NOVA_PAPER_DEPTH_WRITER_DSN }}
@@ -182,6 +184,7 @@ jobs:
       - name: Read-only exit report
         if: steps.enabled.outputs.exit == '1'
         id: exit
+        continue-on-error: true
         env:
           NOVA_ATR_SOURCE_READ_DSN: ${{ secrets.NOVA_ATR_SOURCE_READ_DSN }}
           NOVA_PAPER_EXIT_WRITER_DSN: ${{ secrets.NOVA_PAPER_EXIT_WRITER_DSN }}
