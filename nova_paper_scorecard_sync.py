@@ -166,13 +166,13 @@ REPORT_WORKFLOWS={
     NAME:(WORKFLOW,),
     "nova-paper-feedback":(WORKFLOW,),
     "nova-paper-challenger-registry":(WORKFLOW,),
-    "nova-paper-exit-report":(WORKFLOW,".github/workflows/nova-paper-exit-research.yml"),
-    "nova-paper-risk-variants":(WORKFLOW,".github/workflows/nova-paper-risk-variant-research.yml"),
+    "nova-paper-exit-report":(".github/workflows/nova-paper-exit-research.yml",),
+    "nova-paper-risk-variants":(".github/workflows/nova-paper-risk-variant-research.yml",),
 }
 
 def _fetch(name, decoder, field, env=None, *, session_factory=None, workflow=WORKFLOW):
     # The artifact name, not a caller-selected path, defines the exact allowed
-    # workflows. Scheduled evening and dedicated manual reports share names.
+    # workflows. Manual and scheduled runs use the same dedicated workflow.
     workflows=REPORT_WORKFLOWS.get(name,())
     if workflow not in workflows:
         raise ValueError('WORKFLOW_SCOPE')
