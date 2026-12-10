@@ -38,3 +38,29 @@ def test_no_data_never_authorizes():
     q=m.Audit({}).report([])
     assert len(q["annual_gates"])==8 and not any(x["annual_descriptive_gate"] for x in q["annual_gates"])
     assert q["ranking_authorized"] is False and q["new_execution_strategy"] is False
+
+def test_strict_report_with_actual_numpy_outcome_scalars():
+    import json
+    a=row("20260105",(3,3,3),net=np.float64(4),stress=3.5,mae=np.float64(-1))
+    b=row("20260105",(1,1,1),net=np.float64(-2),stress=-2.5,mae=np.float64(-6))
+    c=row("20260106",(2,2,2),status="pending",net=None,stress=None,mae=None)
+    q=m.describe([a,b,c])
+    assert type(q["all"]["clean_count"]) is int and q["all"]["clean_count"]==1
+    assert json.loads(json.dumps(q,allow_nan=False))==q
+
+def test_replay_observer_numpy_report_serializes(monkeypatch):
+    import json
+    from collections import defaultdict
+    days=[x.strftime("%Y%m%d") for x in pd.bdate_range("2026-01-05",periods=80)]
+    g=pd.DataFrame(dict(day=days,code="000001",seq=np.arange(80),open=100.,close=105.,high=106.,low=99.,vol=100.))
+    a=m.Audit({"KOSPI":dict.fromkeys(days,100.)})
+    def mask(g,idx):
+        q=pd.DataFrame(False,index=g.index,columns=m.RULES)
+        q.loc[66,"down_failed_break"]=True
+        return q,pd.Series("D",index=g.index),pd.Series(True,index=g.index)
+    stats=defaultdict(m.v2.v1.blank)
+    m.v2.replay(g,{}, "KOSPI",days,stats,{},mask_fn=mask,rules=m.RULES,targets=m.TARGETS,observer=a.observe)
+    r=dict(market="KOSPI",period="2026",rule="down_failed_break",**m.v2.v1.summary(stats[("KOSPI","2026","down_failed_break")]))
+    q=a.report([r])
+    assert q["results"][0]["all"]["clean_count"]==1
+    json.dumps(q,allow_nan=False)

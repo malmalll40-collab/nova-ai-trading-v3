@@ -59,7 +59,7 @@ def tiers(rows):
 def metrics(rows):
     z=[(r["day"],r["status"],r["net"],r["stress"],r["mae"]) for r in rows]
     q=v4.describe(z,[])
-    q["clean_count"]=sum(r["status"]=="resolved" and r["net"]>=3 and r["mae"]>-5 for r in rows)
+    q["clean_count"]=sum(int(r["status"]=="resolved" and r["net"]>=3 and r["mae"]>-5) for r in rows)
     return q
 
 def describe(rows):
