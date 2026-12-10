@@ -162,8 +162,19 @@ def fetch(env=None, *, session_factory=None):
     return _fetch(NAME, unpack, 'paper_league', env, session_factory=session_factory)
 
 
+REPORT_WORKFLOWS={
+    NAME:(WORKFLOW,),
+    "nova-paper-feedback":(WORKFLOW,),
+    "nova-paper-challenger-registry":(WORKFLOW,),
+    "nova-paper-exit-report":(WORKFLOW,".github/workflows/nova-paper-exit-research.yml"),
+    "nova-paper-risk-variants":(WORKFLOW,".github/workflows/nova-paper-risk-variant-research.yml"),
+}
+
 def _fetch(name, decoder, field, env=None, *, session_factory=None, workflow=WORKFLOW):
-    if workflow not in (WORKFLOW, '.github/workflows/nova-paper-exit-research.yml', '.github/workflows/nova-paper-risk-variant-research.yml'):
+    # The artifact name, not a caller-selected path, defines the exact allowed
+    # workflows. Scheduled evening and dedicated manual reports share names.
+    workflows=REPORT_WORKFLOWS.get(name,())
+    if workflow not in workflows:
         raise ValueError('WORKFLOW_SCOPE')
     env=os.environ if env is None else env
     if env.get("NOVA_PAPER_SCORECARD_SYNC_ENABLED")!="1":
@@ -190,7 +201,7 @@ def _fetch(name, decoder, field, env=None, *, session_factory=None, workflow=WOR
                     continue
                 rid=run["id"]
                 detail=read_json(session,"/actions/runs/"+str(rid),headers)
-                if (detail.get("id")!=rid or detail.get("path")!=workflow
+                if (detail.get("id")!=rid or detail.get("path") not in workflows
                     or detail.get("head_branch")!="main" or detail.get("status")!="completed"
                     or detail.get("conclusion")!="success"
                     or detail.get("event") not in ("schedule","workflow_dispatch")
