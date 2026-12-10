@@ -5,6 +5,7 @@ on:
     paths:
       - 'nova_regime_gap_recovery_audit.py'
       - 'nova_regime_reversal_v2.py'
+      - 'nova_regime_reversal_v3.py'
       - '.github/workflows/nova-regime-gap-audit.yml'
   workflow_dispatch:
 permissions:
@@ -33,7 +34,7 @@ jobs:
         env:
           NOVA_ATR_SOURCE_READ_DSN: ${{ secrets.NOVA_ATR_SOURCE_READ_DSN }}
         run: |
-          python -m nova_regime_reversal_v2 > "$RUNNER_TEMP/nova-regime-gap-report.json"
+          python -m nova_regime_reversal_v3 > "$RUNNER_TEMP/nova-regime-gap-report.json"
           python - <<'PY'
           import json,os
           from pathlib import Path
@@ -43,12 +44,18 @@ jobs:
           for x in p['results']:
               if x['phase'] in ('historical_review','recent_gap') and x['regime']=='all':
                   print('RULE_RESULT',json.dumps({k:x[k] for k in ('market','phase','rule','signals','entries','resolved','pending','unknown','mean_net_pct','win_pct','rise3_pct','adverse5_pct','clean_recall_known_pct','sparse_sample')}))
-          v2=p['reversal_v2']
+          v2=p['reversal_v2']['v2']
           assert v2['state']=='EXPLORATORY_RESEARCH_ONLY' and v2['orders_enabled'] is False and v2['db_write'] is False
           print('RRE_V2_SCOPE',json.dumps({k:v2[k] for k in ('state','first_day','last_day','sessions','policy_sha256','independent_holdout')}))
           for x in v2['results']:
               if x['period'] in ('historical_review','recent_gap','2024','2025','2026'):
                   print('RRE_V2_RESULT',json.dumps({k:x[k] for k in ('market','period','rule','regime','eligible','resolved','pending','unknown','mean_net_pct','win_pct','rise3_pct','adverse5_pct','clean_recall_known_pct','relative_to_control_mean_pp','sparse_sample')}))
+          v3=p['reversal_v2']['v3']
+          assert v3['state']=='EXPLORATORY_RESEARCH_ONLY' and v3['orders_enabled'] is False and v3['db_write'] is False
+          print('RRE_V3_SCOPE',json.dumps({k:v3[k] for k in ('state','first_day','last_day','sessions','policy_sha256','independent_holdout')}))
+          for x in v3['results']:
+              if x['period'] in ('historical_review','recent_gap','2024','2025','2026'):
+                  print('RRE_V3_RESULT',json.dumps({k:x[k] for k in ('market','period','rule','regime','eligible','resolved','pending','unknown','mean_net_pct','win_pct','rise3_pct','adverse5_pct','clean_recall_known_pct','relative_to_control_mean_pp','sparse_sample')}))
           for x in p['recent_daily']:
               print('GAP_DAILY',json.dumps(x))
           PY

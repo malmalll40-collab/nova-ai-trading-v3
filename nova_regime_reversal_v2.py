@@ -48,9 +48,9 @@ def masks(g,idx):
     for rule in RULES:out[rule]=out[rule].fillna(False)&safe&state.eq(TARGETS[rule])
     return out,state,safe
 
-def replay(g,idx,market,days,stats,last):
+def replay(g,idx,market,days,stats,last,*,mask_fn=None,rules=RULES,targets=TARGETS):
     if len(g)<66:return
-    m,state,safe=masks(g,idx)
+    m,state,safe=(mask_fn or masks)(g,idx)
     dates=g.day.to_numpy();seq=g.seq.to_numpy();code=str(g.code.iloc[0])
     o,c,lo=(g[k].to_numpy(float) for k in ("open","close","low"))
     for i in np.flatnonzero((safe&state.isin(("D","S"))).to_numpy()):
@@ -65,8 +65,8 @@ def replay(g,idx,market,days,stats,last):
             mae=100*(lo[i+1:i+H+1].min()/o[i+1]-1)
             require(np.isfinite(net) and np.isfinite(mae),"OUTCOME")
         clean=status=="resolved" and net>=3 and mae>-5
-        for rule in RULES:
-            if TARGETS[rule]!=reg:continue
+        for rule in rules:
+            if targets[rule]!=reg:continue
             hit=bool(m[rule].iloc[i]);key=(market,code,rule)
             admit=hit and s>last.get(key,-1)
             if admit:last[key]=s+H
@@ -82,7 +82,10 @@ def replay(g,idx,market,days,stats,last):
                     q["adverse5"]+=int(mae<=-5);q["net_sum"]+=float(net)
 
 def evaluate(frames,idx,days,*,chosen=None):
-    require(days==sorted(set(days)) and 66<=len(days)<=900,"CALENDAR")
+    return compare(frames,idx,days,chosen=chosen)
+
+def compare(frames,idx,days,*,chosen=None,mask_fn=None,rules=RULES,targets=TARGETS,policy=POLICY,calendar_cap=900):
+    require(days==sorted(set(days)) and 66<=len(days)<=calendar_cap,"CALENDAR")
     require(set(frames)==set(idx)==set(v1.MARKETS),"MARKETS")
     if chosen is not None:
         require(set(chosen)==set(v1.MARKETS),"PANEL")
@@ -92,21 +95,21 @@ def evaluate(frames,idx,days,*,chosen=None):
         if chosen is not None:
             verify_panel(market,chosen[market])
             require(frames[market].code.isin(chosen[market]).all(),"STOCK_SCOPE")
-        for g in segments(frames[market],days):replay(g,idx[market],market,days,stats,last)
+        for g in segments(frames[market],days):replay(g,idx[market],market,days,stats,last,mask_fn=mask_fn,rules=rules,targets=targets)
     periods=(*v1.PHASES,*sorted({day[:4] for day in days}))
     rows=[]
     for market in v1.MARKETS:
         for period in periods:
-            for rule in RULES:
+            for rule in rules:
                 q=v1.summary(stats[(market,period,rule)])
-                control="down_reclaim_control" if TARGETS[rule]=="D" else "side_release_control"
+                control="down_reclaim_control" if targets[rule]=="D" else "side_release_control"
                 b=v1.summary(stats[(market,period,control)])
                 require(q["eligible"]==b["eligible"] and q["clean_opportunities"]==b["clean_opportunities"],"MATCHED_SCOPE")
                 delta=None if q["mean_net_pct"] is None or b["mean_net_pct"] is None else q["mean_net_pct"]-b["mean_net_pct"]
-                rows.append(dict(market=market,period=period,rule=rule,regime=TARGETS[rule],
+                rows.append(dict(market=market,period=period,rule=rule,regime=targets[rule],
                     relative_to_control_mean_pp=delta,**q))
-    return dict(state="EXPLORATORY_RESEARCH_ONLY",policy_sha256=POLICY_SHA,
-        policy=POLICY,first_day=days[0],last_day=days[-1],sessions=len(days),
+    return dict(state="EXPLORATORY_RESEARCH_ONLY",policy_sha256=digest(policy),
+        policy=policy,first_day=days[0],last_day=days[-1],sessions=len(days),
         historical_reuse=True,independent_holdout=False,ranking_authorized=False,
         signal_authorized=False,orders_enabled=False,db_write=False,provider_calls=0,results=rows)
 
