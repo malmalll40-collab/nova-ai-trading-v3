@@ -17,7 +17,7 @@ CLAIMS='public.nova_kiwoom_remaining_claim_v1'
 REPORTS='public.nova_kiwoom_remaining_report_v1'
 WS='wss://api.kiwoom.com:10000/api/websocket'
 MAX_BODY=200000
-MAX_INTRADAY_ATTEMPTS=5
+MAX_INTRADAY_ATTEMPTS=10
 REPEAT_COOLDOWN_SECONDS=60
 REPEAT_CLAIMS='public.nova_kiwoom_remaining_repeat_claim_v1'
 REPEAT_REPORTS='public.nova_kiwoom_remaining_repeat_report_v1'
@@ -77,6 +77,22 @@ def repeat_allowed(previous,now):
             and r['trades'].get('stream_connected') is True)
     except (ValueError,TypeError,KeyError,AttributeError,OverflowError):return False
 
+def repeat_attempt_constraint(c):
+    """Upgrade only the known legacy bound; retain all rows, keys and FKs.
+    Called under the existing transaction-level repeat admission lock."""
+    name='nova_kiwoom_remaining_repeat_claim_v1_attempt_check'
+    row=c.execute("SELECT pg_get_expr(conbin,conrelid),convalidated FROM pg_constraint WHERE conrelid=to_regclass(%s) AND conname=%s AND contype='c'",(REPEAT_CLAIMS,name)).fetchone()
+    if not row or row[1] is not True:raise ValueError('REPEAT_SCHEMA')
+    import re
+    expression=re.sub(r'[\s()]','',row[0])
+    if expression=='attempt>=2ANDattempt<=10':return
+    if expression!='attempt>=2ANDattempt<=5':raise ValueError('REPEAT_SCHEMA')
+    # Widen precisely the old check constraint in a single transaction.
+    # No data deletion, overwrite or claim release.
+    c.execute(f'ALTER TABLE {REPEAT_CLAIMS} ADD CONSTRAINT nova_repeat_attempt_bound_v2 CHECK(attempt BETWEEN 2 AND 10)')
+    c.execute(f'ALTER TABLE {REPEAT_CLAIMS} DROP CONSTRAINT {name}')
+    c.execute(f'ALTER TABLE {REPEAT_CLAIMS} RENAME CONSTRAINT nova_repeat_attempt_bound_v2 TO {name}')
+
 def claim_repeat(dsn,phase,now,attempt):
     import psycopg
     if phase!='intraday' or type(attempt) is not int or not 2<=attempt<=MAX_INTRADAY_ATTEMPTS or not eligible(phase,now):raise ValueError('PHASE_OR_ATTEMPT')
@@ -86,8 +102,9 @@ def claim_repeat(dsn,phase,now,attempt):
         if c.execute('SELECT pg_database_size(current_database())').fetchone()[0]+16*1024*1024>350*1024*1024:raise ValueError('STORAGE_GUARD')
         stamp=c.execute('SELECT clock_timestamp()').fetchone()[0]
         if abs((stamp-now).total_seconds())>30 or not eligible(phase,stamp):return False
-        c.execute(f"CREATE TABLE IF NOT EXISTS {REPEAT_CLAIMS}(day date NOT NULL,attempt integer NOT NULL CHECK(attempt BETWEEN 2 AND 5),claimed_at timestamptz NOT NULL DEFAULT clock_timestamp(),PRIMARY KEY(day,attempt))")
+        c.execute(f"CREATE TABLE IF NOT EXISTS {REPEAT_CLAIMS}(day date NOT NULL,attempt integer NOT NULL CHECK(attempt BETWEEN 2 AND 10),claimed_at timestamptz NOT NULL DEFAULT clock_timestamp(),PRIMARY KEY(day,attempt))")
         c.execute(f"CREATE TABLE IF NOT EXISTS {REPEAT_REPORTS}(day date NOT NULL,attempt integer NOT NULL,observed_at timestamptz NOT NULL,digest text NOT NULL,body bytea NOT NULL CHECK(octet_length(body)<=200000),stored_at timestamptz NOT NULL DEFAULT clock_timestamp(),PRIMARY KEY(day,attempt),FOREIGN KEY(day,attempt) REFERENCES {REPEAT_CLAIMS}(day,attempt))")
+        repeat_attempt_constraint(c)
         if attempt==2:
             previous=c.execute(f"SELECT r.digest,r.body,r.stored_at FROM {REPORTS} r JOIN {CLAIMS} c USING(day,phase) WHERE r.day=%s AND r.phase='intraday'",(now.date(),)).fetchone()
         else:
@@ -229,7 +246,7 @@ def run(session,observed,env,now,claim_once=claim,save_once=save,repeat_claim=cl
     q=dict(META,state='DISABLED',token_calls=0,rest_calls=0,websocket_connections=0,stored=False)
     if env.get('NOVA_KIWOOM_REMAINING_DATE')!=now.date().isoformat() or not eligible(phase,now):return q
     raw_attempt=env.get('NOVA_KIWOOM_REMAINING_ATTEMPT','1')
-    if raw_attempt not in ('1','2','3','4','5') or (phase!='intraday' and raw_attempt!='1'):return dict(q,state='ATTEMPT_INVALID')
+    if raw_attempt not in tuple(str(n) for n in range(1,MAX_INTRADAY_ATTEMPTS+1)) or (phase!='intraday' and raw_attempt!='1'):return dict(q,state='ATTEMPT_INVALID')
     attempt=int(raw_attempt)
     q.update(attempt=attempt,max_attempts=MAX_INTRADAY_ATTEMPTS if phase=='intraday' else 1)
     if observed.get('status')!='OBSERVED' or observed.get('ipv4')!=env.get('NOVA_KIWOOM_REGISTERED_IP') or not observed.get('in_reported_ranges'):return dict(q,state='REGISTERED_IP_MISMATCH')

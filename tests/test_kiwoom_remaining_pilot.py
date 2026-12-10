@@ -135,9 +135,9 @@ def test_repeat_attempt_requires_explicit_valid_number_and_admission(monkeypatch
     e.update(NOVA_KIWOOM_REMAINING_DATE='2026-12-10',NOVA_KIWOOM_REMAINING_PHASE='intraday')
     def never(*a):raise AssertionError('unexpected provider call')
     monkeypatch.setattr(m,'issue_token',never)
-    for raw in ('0','6','02','',None):
+    for raw in ('0','11','02','010','',None):
         assert m.run(None,o,dict(e,NOVA_KIWOOM_REMAINING_ATTEMPT=raw),n)['state']=='ATTEMPT_INVALID'
-    for raw in ('2','3','4','5'):
+    for raw in ('2','3','4','5','6','7','8','9','10'):
         q=m.run(None,o,dict(e,NOVA_KIWOOM_REMAINING_ATTEMPT=raw),n,never,never,lambda *a:False,never)
         assert q['state']=='REPEAT_NOT_ADMITTED' and q['token_calls']==0
 
@@ -164,3 +164,15 @@ def test_fid_rejection_codes_are_allowlisted():
         assert m.trade_rejection_code(ValueError(code))==code
     assert m.trade_rejection_code(ValueError('NATIVE_DECIMAL_FID_228'))=='NATIVE_DECIMAL_FID_228'
     assert m.trade_rejection_code(ValueError('NATIVE_INTEGER_FID_secret'))=='OTHER_VALIDATION_FAILURE'
+
+
+def test_repeat_maximum_is_ten_and_daily_stays_one(monkeypatch):
+    n,e,o=fixture()
+    assert m.MAX_INTRADAY_ATTEMPTS==10
+    def never(*a):raise AssertionError('provider called')
+    monkeypatch.setattr(m,'issue_token',never)
+    assert m.run(None,o,dict(e,NOVA_KIWOOM_REMAINING_ATTEMPT='10'),n)['state']=='ATTEMPT_INVALID'
+    n=datetime(2026,12,10,14,40,tzinfo=KST)
+    e.update(NOVA_KIWOOM_REMAINING_DATE='2026-12-10',NOVA_KIWOOM_REMAINING_PHASE='intraday',NOVA_KIWOOM_REMAINING_ATTEMPT='10')
+    q=m.run(None,o,e,n,never,never,lambda *a:False,never)
+    assert q['state']=='REPEAT_NOT_ADMITTED' and q['max_attempts']==10 and q['attempt']==10
