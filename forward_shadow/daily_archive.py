@@ -78,6 +78,22 @@ def legacy_no_call(stamp,previous_slot,elapsed,summary):
             and summary.get('added_days')==[] and summary.get('provider_failure') is None
             and summary.get('missing_days')==['20261203'])
 
+def evening_recovery_allowed(previous):
+    # New evening claim cannot bypass a prior ambiguous/storage/auth failure.
+    # A clean completion may be a no-op; an explicitly completed network
+    # failure or clean partial may be recovered under the original checks.
+    if previous is None:return True
+    state,summary=previous
+    if not isinstance(summary,dict):return False
+    if state in ("COMPLETE","PARTIAL"):
+        return summary.get("error") is None
+    failure=summary.get("provider_failure")
+    return (state=="FAILED" and summary.get("error")=="PROVIDER_RESPONSE_UNAVAILABLE"
+            and isinstance(failure,dict) and failure.get("category")=="NETWORK_ERROR"
+            and type(summary.get("provider_calls_attempted")) is int
+            and summary["provider_calls_attempted"]>0
+            and isinstance(summary.get("missing_days"),list) and bool(summary["missing_days"]))
+
 def resume_slot(stamp, previous, identity, retry_used=False, admission_retry_used=False, legacy_zero=False):
     # Continue clean partials. A finished provider-read failure can receive one
     # additional authenticated attempt per slot; never retry RUNNING or other errors.
@@ -180,6 +196,11 @@ def run(dsn,key,identity,now,admit):
         cur.execute(f"SELECT status,summary,slot,EXTRACT(EPOCH FROM finished_at-started_at) FROM {NS}.run WHERE slot=%s OR slot LIKE %s ORDER BY started_at DESC LIMIT 1",(stamp,stamp+'-resume-%'))
         row=cur.fetchone()
         previous=row[:2] if row else None
+        if stamp.endswith('-published-evening') and row is None:
+            cur.execute(f'SELECT status,summary FROM {NS}.run WHERE slot LIKE %s OR slot LIKE %s ORDER BY started_at DESC LIMIT 1', (stamp[:10]+'-published-early%',stamp[:10]+'-published-late%'))
+            if not evening_recovery_allowed(cur.fetchone()):
+                report,_=status(cur,days,deferred)
+                return dict(report,state='EVENING_RECOVERY_BLOCKED',provider_calls_attempted=0)
         legacy_zero=bool(row and row[0]=='FAILED' and isinstance(row[1],dict) and legacy_no_call(stamp,row[2],row[3],row[1]))
         cur.execute(f'SELECT 1 FROM {NS}.run WHERE slot=%s',(stamp+'-resume-provider-retry',))
         provider_used=cur.fetchone() is not None
