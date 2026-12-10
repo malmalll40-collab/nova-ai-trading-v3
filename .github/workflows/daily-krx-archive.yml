@@ -68,7 +68,9 @@ jobs:
           if [ "$ready" != true ]; then echo 'Versioned collector endpoint unavailable'; exit 1; fi
           # Admission deferral occurs before a durable claim or provider call.
           # Retry only that explicit state; ambiguous HTTP/transport failures stop.
-          for admission_attempt in 1 2 3; do
+          provider_retry_used=false
+          admission_attempt=0
+          for attempt in 1 2 3 4; do
             token="$(curl --fail --silent --show-error --max-time 20 \
               -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
               --get --data-urlencode "audience=$endpoint" \
@@ -77,14 +79,25 @@ jobs:
             curl --silent --show-error --fail-with-body --max-time 600 \
               -X POST -H "Authorization: Bearer $token" "$endpoint" -o /tmp/nova-daily.json
             jq '{state,latest_day,added_days,missing_days,not_yet_published_days,added_stock_rows,error,provider_failure,provider_calls_attempted,hybrid_reconciliation,stage_sync,orders_enabled}' /tmp/nova-daily.json
-            if ! jq -e '.state == "ADMISSION_DEFERRED" and (.provider_calls_attempted // 0) == 0 and .orders_enabled == false' /tmp/nova-daily.json >/dev/null; then
-              break
+            if jq -e '.state == "ADMISSION_DEFERRED" and (.provider_calls_attempted // 0) == 0 and .orders_enabled == false' /tmp/nova-daily.json >/dev/null; then
+              admission_attempt=$((admission_attempt+1))
+              if [ "$admission_attempt" -eq 3 ] || [ "$attempt" -eq 4 ]; then
+                echo 'Daily archive admission still deferred; collection not confirmed'
+                exit 1
+              fi
+              sleep 60
+              continue
             fi
-            if [ "$admission_attempt" -eq 3 ]; then
-              echo 'Daily archive admission still deferred; collection not confirmed'
-              exit 1
+            # Only a completed, explicit provider transport failure is eligible.
+            # The server's durable slot policy still permits at most one retry.
+            # Never retry ambiguous HTTP failures or validation/storage failures.
+            if [ "$provider_retry_used" = false ] && [ "$attempt" -lt 4 ] && jq -e '.state == "FAILED" and .error == "PROVIDER_RESPONSE_UNAVAILABLE" and .provider_failure.category == "NETWORK_ERROR" and (.provider_calls_attempted | type == "number") and .provider_calls_attempted > 0 and (.missing_days | type == "array") and (.missing_days | length > 0) and .orders_enabled == false' /tmp/nova-daily.json >/dev/null; then
+              provider_retry_used=true
+              echo 'Confirmed provider network failure; one bounded retry'
+              sleep 60
+              continue
             fi
-            sleep 60
+            break
           done
           # A completed Actions run is not itself proof that today's archive
           # has been collected. Distinguish a permitted no-op from a complete
