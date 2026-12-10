@@ -56,9 +56,18 @@ def publication_scope(now):
     eligible,deferred=split_sessions(now,sessions)
     return sessions,[d.strftime('%Y%m%d') for d in eligible],[d.strftime('%Y%m%d') for d in deferred]
 
+def archive_request_slot(now,sessions):
+    # Keep the frozen publication policy unchanged. Only this collector's
+    # existing evening recovery opportunity gets a separate durable slot.
+    now=local(now)
+    stamp=request_slot(now,sessions)
+    if stamp and now.time()>=walltime(19,30):
+        return now.date().isoformat()+'-published-evening'
+    return stamp
+
 def slot(now):
     sessions,_,_=publication_scope(now)
-    return request_slot(now,sessions)
+    return archive_request_slot(now,sessions)
 
 def archive_admitted():
     # Scope the intraday relaxation to this completed-day KRX archive only.
@@ -183,7 +192,7 @@ def collection_clear(cur):
 
 def run(dsn,key,identity,now,admit):
     sessions,days,deferred=publication_scope(now)
-    stamp=request_slot(now,sessions)
+    stamp=archive_request_slot(now,sessions)
     if not stamp:return {'state':'OUTSIDE_WINDOW','not_yet_published_days':deferred,'orders_enabled':False}
     if not dsn or not key:raise ValueError('CONFIGURATION_MISSING')
     # Do not consume a durable slot when busy before any collection.
