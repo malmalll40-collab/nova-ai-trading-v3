@@ -148,7 +148,7 @@ def evaluate(frames,idx,days,*,chosen=None):
                 eligible=z["eligible"] if z else 0,signals=z["signals"] if z else None))
     return report
 
-def run(dsn):
+def run(dsn,*,extra_evaluator=None):
     import psycopg
     with tempfile.TemporaryDirectory(prefix="nova-regime-gap-") as tmp:
         warm=prewarm(dsn,tmp)
@@ -181,6 +181,8 @@ def run(dsn):
         report.update(archive_sha256=digest(dict(history=STOCK_SHA,days=proofs)),
                       archive_coverage="CONTIGUOUS_PREFIX_ONLY",missing_or_after_gap=missing,
                       published_through=published.isoformat(),fixed_panel_per_market=400)
+        if extra_evaluator is not None:
+            report['reversal_v2']=extra_evaluator(frames,idx,old+[x[0] for x in proofs],chosen=chosen)
         return report
 
 if __name__=="__main__":
