@@ -13,7 +13,8 @@ def test_kst_slots_and_before_close():
     assert a.slot(datetime(2026,12,4,8,0,tzinfo=z))=='2026-12-04-published-early'
     assert a.slot(datetime(2026,12,4,8,19,tzinfo=z))=='2026-12-04-published-early'
     assert a.slot(datetime(2026,12,4,8,20,tzinfo=z))=='2026-12-04-published-late'
-    assert a.slot(datetime(2026,12,4,19,30,tzinfo=z))=='2026-12-04-published-late'
+    assert a.slot(datetime(2026,12,4,19,29,tzinfo=z))=='2026-12-04-published-late'
+    assert a.slot(datetime(2026,12,4,19,30,tzinfo=z))=='2026-12-04-published-evening'
     assert a.slot(datetime(2026,12,7,8,2,tzinfo=z))=='2026-12-07-published-early'
     assert a.slot(datetime(2026,12,7,8,22,tzinfo=z))=='2026-12-07-published-late'
     assert a.slot(datetime(2026,12,5,12,tzinfo=z)) is None
@@ -120,3 +121,17 @@ def test_admission_retry_bounded_and_legacy_incident_only():
     assert a.resume_slot(stamp,('FAILED',dict(summary,provider_calls_attempted=0)),identity)==stamp+'-resume-admission-retry'
     assert a.resume_slot(stamp,('FAILED',dict(summary,provider_calls_attempted=0,added_days=['20261201'])),identity) is None
     assert a.resume_slot(stamp,('RUNNING',dict(summary,provider_calls_attempted=0)),identity) is None
+
+
+@pytest.mark.parametrize("previous,allowed",[
+    (None,True),
+    (("COMPLETE",{"error":None}),True),
+    (("PARTIAL",{"error":None,"missing_days":["20261209"]}),True),
+    (("FAILED",{"error":"PROVIDER_RESPONSE_UNAVAILABLE","provider_failure":{"category":"NETWORK_ERROR"},"provider_calls_attempted":1,"missing_days":["20261209"]}),True),
+    (("FAILED",{"error":"PROVIDER_RESPONSE_UNAVAILABLE","provider_failure":{"category":"AUTH_DENIED"},"provider_calls_attempted":1,"missing_days":["20261209"]}),False),
+    (("FAILED",{"error":"STORAGE_GUARD"}),False),
+    (("RUNNING",{}),False),
+    (("FAILED",{"error":"PROVIDER_RESPONSE_UNAVAILABLE"}),False),
+])
+def test_evening_recovery_admission(previous,allowed):
+    assert a.evening_recovery_allowed(previous) is allowed
