@@ -1,0 +1,48 @@
+name: NOVA SRE supervisor live preflight
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/nova-sre-live-preflight.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: nova-sre-live-preflight
+  cancel-in-progress: false
+jobs:
+  read-only:
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    environment: nova-collection
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt 'psycopg[binary]>=3,<4'
+      - name: Verify read-only supervisor readiness
+        env:
+          NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
+          NOVA_SRE_WRITER_DSN: ${{ secrets.NOVA_SRE_WRITER_DSN }}
+          NOVA_SRE_BROKER_READ_DSN: ${{ secrets.NOVA_SRE_BROKER_READ_DSN }}
+          NOVA_SRE_ACTIONS_READ_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python -m nova_sre_live_preflight | tee nova-sre-preflight.json
+          python - <<'PY'
+          import json
+          q=json.load(open("nova-sre-preflight.json"))
+          assert q["provider_calls"]==0 and q["db_write"] is False and q["recovery_authorized"] is False and q["orders_enabled"] is False and q["claim_release"] is False
+          assert q["stage"]=="REVIEWED_HISTORICAL_REPAIR_READBACK_OK", "stage live readback unavailable"
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nova-sre-live-preflight
+          path: nova-sre-preflight.json
+          retention-days: 14
+          if-no-files-found: warn
