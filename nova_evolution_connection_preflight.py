@@ -61,7 +61,8 @@ def run(source_dsn,writer_dsn):
             AND (has_table_privilege(current_user,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE') OR has_any_column_privilege(current_user,c.oid,'SELECT,INSERT,UPDATE'))""").fetchone()
         if cross!=(0,):raise ValueError("CROSS_LANE_PRIVILEGE")
         n=db.execute(f"SELECT count(*) FROM {TABLE}").fetchone()[0]
+        exists=db.execute(f"SELECT 1 FROM {TABLE} WHERE entry_day=%s",(now.date(),)).fetchone() is not None
         size=db.execute("SELECT pg_database_size(current_database())").fetchone()[0]
         writer_now=local(db.execute("SELECT clock_timestamp()").fetchone()[0])
-        if abs((writer_now-now).total_seconds())>60:raise ValueError("CLOCK_SCOPE")
-    return dict(state="EVOLUTION_CONNECTION_PREFLIGHT_METADATA_ONLY",source=status,writer_batch_count=n,writer_database_bytes=size,writer_capacity_ready=n<60 and size+2097152+16777216<=367001600,chunk_count=len(meta),verified_member_count=len(manifest["members"]),archive_bytes_verified_this_run=False,activation_authorized=False,independent_observation_verified=False,signal_authorized=False,orders_enabled=False,provider_calls=0)
+        if writer_now.date()!=now.date() or abs((writer_now-now).total_seconds())>60:raise ValueError("CLOCK_SCOPE")
+    return dict(state="EVOLUTION_CONNECTION_PREFLIGHT_METADATA_ONLY",source=status,writer_batch_count=n,writer_entry_day_exists=exists,writer_database_bytes=size,writer_capacity_ready=n<60 and size+2097152+16777216<=367001600,chunk_count=len(meta),verified_member_count=len(manifest["members"]),archive_bytes_verified_this_run=False,activation_authorized=False,independent_observation_verified=False,signal_authorized=False,orders_enabled=False,provider_calls=0)

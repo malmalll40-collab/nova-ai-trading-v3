@@ -60,6 +60,13 @@ def archive_handoff(env=None,*,connect=None,now=None):
         return dict(state=state,provider_calls=0,orders_enabled=False,signal_authorized=False,db_write=False)
     if env.get("NOVA_ATR_ARCHIVE_TRIGGER_ENABLED","0")!="1":
         return result("ARCHIVE_HANDOFF_DISABLED")
+    return observe_once(env=env,connect=connect,now=now)
+
+def observe_once(env=None,*,connect=None,now=None):
+    """Shared scheduled/manual and archive-triggered duplicate guard."""
+    env=os.environ if env is None else env
+    def result(state):
+        return dict(state=state,provider_calls=0,orders_enabled=False,signal_authorized=False,db_write=False)
     if any(env.get(k)!="1" for k in ("NOVA_ATR_AUTOMATION_ENABLED","NOVA_ATR_FORWARD_ENABLED","NOVA_ATR_DOWN_FORWARD_ENABLED")):
         return result("LANES_DISABLED")
     current=local(now or datetime.now(KST))
@@ -88,7 +95,7 @@ if __name__=="__main__":
     args=p.parse_args()
     try:
         from nova_sre import research_diagnostic
-        result=archive_handoff() if args.mode=="observe_after_archive" else run(args.mode)
+        result=archive_handoff() if args.mode=="observe_after_archive" else observe_once() if args.mode=="observe" else run(args.mode)
         result['sre']=research_diagnostic(result,args.mode,datetime.now(KST))
         print(json.dumps(result,allow_nan=False),flush=True)
     except Exception as exc:

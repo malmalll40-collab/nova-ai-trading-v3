@@ -88,3 +88,9 @@ def test_archive_handoff_checks_both_lanes_read_only(monkeypatch,exists,expected
     q=m.archive_handoff(env=dict(ENV,NOVA_ATR_ARCHIVE_TRIGGER_ENABLED="1",NOVA_ATR_WRITER_DSN="fixture"),connect=lambda *a,**k:DB(),now=now)
     assert q["state"]==expected
     assert calls[0]=="SET TRANSACTION READ ONLY" and sum("WHERE entry_day" in s for s in calls)==2
+
+def test_scheduled_observe_requires_existing_activation_but_not_archive_flag(monkeypatch):
+    monkeypatch.setattr(m,"schedule_gate",lambda *a:"OUTSIDE_OBSERVATION_WINDOW")
+    no_db=lambda *a,**k:pytest.fail("unexpected database connection")
+    assert m.observe_once(env={},connect=no_db)["state"]=="LANES_DISABLED"
+    assert m.observe_once(env=ENV,connect=no_db)["state"]=="OUTSIDE_OBSERVATION_WINDOW"

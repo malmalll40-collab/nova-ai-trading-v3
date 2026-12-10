@@ -63,3 +63,25 @@ def test_verified_cache_only_and_outcome_read_only(monkeypatch):
     assert [(v["mode"],v["apply"]) for v in calls]==[("observe",True),("outcomes",False)]
     monkeypatch.setattr(a,"prewarm",lambda *v:dict(state="INVALID"))
     with pytest.raises(ValueError,match="CACHE_VERIFICATION"):a.run("observe",env=ENV,now=now)
+
+def test_archive_handoff_obeys_same_early_gate(monkeypatch):
+    monkeypatch.setattr(a,"preflight",lambda *v:pytest.fail("unexpected connection"))
+    now=datetime(2026,12,11,8,34,tzinfo=KST)
+    assert a.run("observe_after_archive",env=ENV,now=now)["state"]=="OUTSIDE_OBSERVATION_WINDOW"
+
+@pytest.mark.parametrize("mode",["observe","observe_after_archive"])
+def test_existing_day_never_rewarms_or_writes(monkeypatch,mode):
+    q=dict(source=dict(source_metadata_ready=True,observation_window_ready=True),writer_capacity_ready=True,writer_entry_day_exists=True,writer_batch_count=1)
+    monkeypatch.setattr(a,"preflight",lambda *v:q)
+    monkeypatch.setattr(a,"prewarm",lambda *v:pytest.fail("unexpected warm"))
+    monkeypatch.setattr(a,"runner",lambda *v,**kw:pytest.fail("unexpected runner"))
+    now=datetime(2026,12,11,8,40,tzinfo=KST)
+    result=a.run(mode,env=ENV,now=now)
+    assert result["state"]=="EXISTING_LANE_HOLD" and result["db_write"] is False
+
+def test_archive_handoff_never_changes_late_mode(monkeypatch):
+    q=dict(source=dict(source_metadata_ready=True,observation_window_ready=False),writer_capacity_ready=True,writer_entry_day_exists=False,writer_batch_count=0)
+    monkeypatch.setattr(a,"preflight",lambda *v:q)
+    monkeypatch.setattr(a,"runner",lambda *v,**kw:pytest.fail("unexpected runner"))
+    now=datetime(2026,12,11,20,40,tzinfo=KST)
+    assert a.run("observe_after_archive",env=ENV,now=now)["state"]=="NOT_OBSERVATION_WINDOW"
