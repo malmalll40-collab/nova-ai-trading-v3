@@ -8,7 +8,7 @@ from krx_publication import local,KST
 from krx_calendar_verified import get_krx_calendar
 from nova_kiwoom_program_pilot import issue_token,post,PROGRAM_PATH,INVESTOR_PATH
 from nova_kiwoom_evidence_bundle import capture,verify,decode
-from nova_kiwoom_microstructure_research import profile_snapshot,depth_snapshot,trade_event,summarize_events
+from nova_kiwoom_microstructure_research import profile_snapshot,depth_snapshot,trade_event,summarize_events,trade_field_formats
 from nova_kiwoom_sector_risk_research import META
 SYMBOL='005930.KS'
 PROFILE={'mrkt_tp':'001','prps_cnctr_rt':'0','cur_prc_entry':'1','prpscnt':'10','cycle_tp':'50','stex_tp':'1'}
@@ -155,7 +155,7 @@ def minute_observation(events,session):
         return dict(report,state='MINUTE_OBSERVATION_VALIDATION_FAILED')
     return dict(report,state='MINUTE_WINDOWS_OBSERVED',windows=views)
 
-TRADE_REJECTION_CODES=frozenset(('EVENT','VENUE_OR_PHASE','SESSION_DAY','TIME','REGULAR_TIME','STALE_OR_FUTURE','PRICE','CUMULATIVE_VOLUME','NATIVE_INTEGER','NATIVE_DECIMAL','TRADE_ACCOUNTING','STRENGTH','EVENT_SEQUENCE','EVENT_SCOPE','SIGNED_VOLUME','PARTIAL_TRADE_FIELDS','TRADE_FIELD_CONFLICT','PILOT_SYMBOL'))
+TRADE_REJECTION_CODES=frozenset(('EVENT','VENUE_OR_PHASE','SESSION_DAY','TIME','REGULAR_TIME','STALE_OR_FUTURE','PRICE','CUMULATIVE_VOLUME','NATIVE_INTEGER','NATIVE_DECIMAL','TRADE_ACCOUNTING','STRENGTH','EVENT_SEQUENCE','EVENT_SCOPE','SIGNED_VOLUME','PARTIAL_TRADE_FIELDS','TRADE_FIELD_CONFLICT','PILOT_SYMBOL','NATIVE_INTEGER_FID_10','NATIVE_INTEGER_FID_13','NATIVE_INTEGER_FID_15','NATIVE_INTEGER_FID_1314','NATIVE_INTEGER_FID_1315','NATIVE_INTEGER_FID_1316','NATIVE_DECIMAL_FID_228'))
 
 def trade_rejection_code(exc):
     # Only fixed local categories; never persist raw exceptions or payloads.
@@ -165,7 +165,7 @@ def websocket_sample(token):
     from websockets.sync.client import connect
     end=clock.monotonic()+20;events=[];invalid=0;frames=0;chart_events=[];chart_invalid=0
     from collections import Counter
-    reject_counts=Counter();volume_sources=Counter()
+    reject_counts=Counter();volume_sources=Counter();optional_statuses=Counter();field_formats={}
     from nova_kiwoom_chart_stream import parse_event,advances
     from market_sessions import krx_session
     with connect(WS,open_timeout=5,close_timeout=2,max_size=65536,max_queue=8) as ws:
@@ -191,6 +191,8 @@ def websocket_sample(token):
                 if q.get('trnm')!='REAL' or not isinstance(q.get('data'),list):continue
                 for event in q['data']:
                     now=datetime.now(KST)
+                    for fid,kind in trade_field_formats(event).items():
+                        field_formats.setdefault(fid,Counter())[kind]+=1
                     # Inspect the same incoming public 0B message, independently
                     # of trade-side fields, without a second network request.
                     if len(chart_events)<20:
@@ -203,6 +205,7 @@ def websocket_sample(token):
                         v=trade_event(event,symbol=SYMBOL,observed_at=now,session_day=now.date())
                         if events:summarize_events([events[-1],v])
                         events.append(v);volume_sources[v['volume_source']]+=1
+                        optional_statuses[v['optional_trade_fields_status']]+=1
                         if len(events)>=20:break
                     except (ValueError,TypeError,KeyError) as exc:
                         invalid+=1;reject_counts[trade_rejection_code(exc)]+=1
@@ -215,7 +218,9 @@ def websocket_sample(token):
     # not from a later wall clock that might already be outside the session.
     session=krx_session(datetime.fromisoformat(events[-1]['observed_at'])) if events else {}
     minute=minute_observation(events,session)
-    diagnostics=dict(trade_rejection_counts=dict(reject_counts),trade_volume_sources=dict(volume_sources))
+    diagnostics=dict(trade_rejection_counts=dict(reject_counts),trade_volume_sources=dict(volume_sources),optional_trade_field_statuses=dict(optional_statuses),trade_field_format_counts={k:dict(v) for k,v in field_formats.items()})
+    if events:
+        diagnostics['strength_observation']=dict(first_native_pct=events[0]['strength_native_pct'],last_native_pct=events[-1]['strength_native_pct'],observations=len(events),unit_verified=False)
     if len(events)<2:return dict(META,**diagnostics,state='CONNECTED_INSUFFICIENT_VALID_EVENTS',events=len(events),invalid_events=invalid,stream_connected=True,chart_observation=chart,minute_observation=minute)
     return dict(summarize_events(events),**diagnostics,stream_connected=True,invalid_events=invalid,first_observed_at=events[0]['observed_at'],last_observed_at=events[-1]['observed_at'],chart_observation=chart,minute_observation=minute)
 

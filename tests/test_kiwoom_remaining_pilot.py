@@ -156,3 +156,11 @@ def test_repeat_uses_distinct_store_and_keeps_fail_closed(monkeypatch):
     q=m.run(None,o,e,n,never,never,lambda *a:a[-1]==2,saved)
     assert q['stored'] and q['digest']=='repeat-digest' and q['attempt']==2
     assert q['websocket_connections']==0 and q['rest_calls']==1 and not q['orders_enabled']
+
+
+def test_fid_rejection_codes_are_allowlisted():
+    for k in ('10','13','15','1314','1315','1316'):
+        code='NATIVE_INTEGER_FID_'+k
+        assert m.trade_rejection_code(ValueError(code))==code
+    assert m.trade_rejection_code(ValueError('NATIVE_DECIMAL_FID_228'))=='NATIVE_DECIMAL_FID_228'
+    assert m.trade_rejection_code(ValueError('NATIVE_INTEGER_FID_secret'))=='OTHER_VALIDATION_FAILURE'
