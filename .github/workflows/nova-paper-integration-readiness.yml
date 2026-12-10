@@ -1,0 +1,33 @@
+name: NOVA paper self-evolution integration readiness
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nova-paper-integration-readiness
+  cancel-in-progress: false
+jobs:
+  readiness:
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: nova-atr-research
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.16'
+      - run: python -m pip install -r requirements.txt
+      - name: Read-only integration readiness
+        env:
+          NOVA_ATR_SOURCE_READ_DSN: ${{ secrets.NOVA_ATR_SOURCE_READ_DSN }}
+          NOVA_EVOLUTION_WRITER_DSN: ${{ secrets.NOVA_EVOLUTION_WRITER_DSN }}
+          NOVA_PAPER_DEPTH_WRITER_DSN: ${{ secrets.NOVA_PAPER_DEPTH_WRITER_DSN }}
+          NOVA_PAPER_CHALLENGER_WRITER_DSN: ${{ secrets.NOVA_PAPER_CHALLENGER_WRITER_DSN }}
+          NOVA_EVOLUTION_FORWARD_ENABLED: ${{ vars.NOVA_EVOLUTION_FORWARD_ENABLED || '0' }}
+          NOVA_PAPER_DEPTH_ENABLED: ${{ vars.NOVA_PAPER_DEPTH_ENABLED || '0' }}
+          NOVA_PAPER_DEPTH_AUDIT_ENABLED: ${{ vars.NOVA_PAPER_DEPTH_AUDIT_ENABLED || '0' }}
+          NOVA_PAPER_CHALLENGER_REGISTRY_ENABLED: ${{ vars.NOVA_PAPER_CHALLENGER_REGISTRY_ENABLED || '0' }}
+        run: python -m nova_paper_integration_readiness
