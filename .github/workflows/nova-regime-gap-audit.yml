@@ -8,6 +8,7 @@ on:
       - 'nova_regime_reversal_v3.py'
       - 'nova_rre_outcome_audit.py'
       - 'nova_rre_exit_audit.py'
+      - 'nova_rre_dynamic_exit_audit.py'
       - '.github/workflows/nova-regime-gap-audit.yml'
   workflow_dispatch:
 permissions:
@@ -82,6 +83,12 @@ jobs:
           for x in exits['results']:
               if x['period'] in ('2024','2025','2026','recent_gap') and x['rule'] in ('down_failed_break','side_retest','side_support_reclaim'):
                   print('RRE_EXIT_RESULT',json.dumps(x))
+          dynamic=v3['dynamic_exit_audit']
+          assert dynamic['state']=='DYNAMIC_EXIT_RESEARCH_ONLY' and dynamic['orders_enabled'] is False and dynamic['signal_authorized'] is False
+          print('RRE_DYNAMIC_SCOPE',json.dumps({k:dynamic[k] for k in ('state','policy_sha256','independent_holdout')}))
+          for x in dynamic['results']:
+              if x['period'] in ('2024','2025','2026','recent_gap') and x['rule'] in ('down_failed_break','side_retest','side_support_reclaim'):
+                  print('RRE_DYNAMIC_RESULT',json.dumps(x))
           for x in p['recent_daily']:
               print('GAP_DAILY',json.dumps(x))
           PY
