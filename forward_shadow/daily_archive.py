@@ -296,8 +296,9 @@ def scheduled(request:Request):
         try:
             from research_energy_pro.archive_stage_bridge import after_collection as sync_stage
             report['stage_sync']=sync_stage(dsn,report,datetime.now(KST),archive_admitted)
-        except Exception:
-            report['stage_sync']={'state':'STAGE_SYNC_UNAVAILABLE','orders_enabled':False}
+        except Exception as exc:
+            from nova_sre import stage_failure
+            report['stage_sync']={'state':'STAGE_SYNC_UNAVAILABLE','orders_enabled':False,'diagnostic':stage_failure(exc,'BRIDGE_IMPORT_OR_CALL')}
         return JSONResponse(report,headers={'Cache-Control':'no-store'})
     except Exception:raise HTTPException(503,'DAILY_ARCHIVE_UNAVAILABLE') from None
     finally:LOCAL.release()

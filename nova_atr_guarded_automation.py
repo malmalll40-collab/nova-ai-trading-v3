@@ -86,7 +86,11 @@ if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("mode",choices=("observe","outcomes","observe_after_archive"))
     args=p.parse_args()
-    try:print(json.dumps(archive_handoff() if args.mode=="observe_after_archive" else run(args.mode),allow_nan=False),flush=True)
+    try:
+        from nova_sre import research_diagnostic
+        result=archive_handoff() if args.mode=="observe_after_archive" else run(args.mode)
+        result['sre']=research_diagnostic(result,args.mode,datetime.now(KST))
+        print(json.dumps(result,allow_nan=False),flush=True)
     except Exception as exc:
         print(json.dumps(dict(state="ATR_AUTOMATION_BLOCKED",error_type=type(exc).__name__,signal_authorized=False,orders_enabled=False)),flush=True)
         raise SystemExit(1) from None
