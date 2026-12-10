@@ -101,16 +101,34 @@ def trade_event(event,*,symbol,observed_at,session_day):
     t,age=regular_stamp(v.get('20'),observed_at,session_day,max_age=5)
     price=native_price(v.get('10'));cum=integer(v.get('13'))
     if cum<=0:raise ValueError('CUMULATIVE_VOLUME')
-    # Never infer side from a signed price. Use explicit per-trade fields.
-    buy=integer(v.get('1316'));sell=integer(v.get('1315'))
-    net=integer(v.get('1314'),signed=True)
+    # Official 0B FID 15 has a documented trade-side sign, unlike price.
+    # The official example leaves all three optional explicit fields blank.
+    explicit=[v.get(k) for k in ('1316','1315','1314')]
+    missing=[x is None or x=='' for x in explicit]
+    raw=v.get('15')
+    def signed_quantity():
+        if not isinstance(raw,str) or not re.fullmatch(r'[+-][0-9]{1,18}',raw):raise ValueError('SIGNED_VOLUME')
+        q=integer(raw,signed=True)
+        if q==0:raise ValueError('SIGNED_VOLUME')
+        return q
+    if all(missing):
+        net=signed_quantity();buy=max(net,0);sell=max(-net,0)
+        volume_source='FID15_SIGNED'
+    elif any(missing):
+        raise ValueError('PARTIAL_TRADE_FIELDS')
+    else:
+        buy=integer(explicit[0]);sell=integer(explicit[1]);net=integer(explicit[2],signed=True)
+        volume_source='FID1314_1315_1316'
+        if raw is not None and raw!='':
+            q=signed_quantity()
+            if q!=net or abs(q)!=buy+sell:raise ValueError('TRADE_FIELD_CONFLICT')
     if buy+sell<=0 or buy+sell>cum or buy-sell!=net:raise ValueError('TRADE_ACCOUNTING')
     strength=decimal(v.get('228'))
     if strength<=0:raise ValueError('STRENGTH')
     return dict(META,state='TRADE_EVENT_RESEARCH_ONLY',api_id='0B',symbol=symbol,session_day=session_day.isoformat(),
                 observed_at=local(observed_at).isoformat(),trade_time=t.isoformat(),age_seconds=age,
                 price_native=price,cumulative_volume_native=cum,buy_native=buy,sell_native=sell,net_native=net,
-                strength_native_pct=str(strength),reported_exchange='KRX',reported_phase='INTRADAY',
+                strength_native_pct=str(strength),volume_source=volume_source,reported_exchange='KRX',reported_phase='INTRADAY',
                 session_calendar_verified=False,stream_connected=False,sequence_verified=False)
 
 def summarize_events(events):
