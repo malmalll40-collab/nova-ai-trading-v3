@@ -132,7 +132,10 @@ def run(env=None):
     if env.get("NOVA_PAPER_VARIANT_RESEARCH_ENABLED")!="1":return base("VARIANT_DISABLED")
     source=env.get("NOVA_ATR_SOURCE_READ_DSN","");writer=env.get(audit.preflight.KEY,"")
     require(bool(source and writer),"CONFIGURATION")
-    return audit.run(source,writer,evaluator=evaluate)
+    q=audit.run(source,writer,evaluator=evaluate)
+    if q.get('policy_sha256')!=POLICY_SHA:
+        return base('VARIANT_SOURCE_BLOCKED',proposals=[],rounds=[],settled_rounds=0)
+    return q
 
 if __name__=="__main__":
     import json
