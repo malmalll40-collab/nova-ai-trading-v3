@@ -30,4 +30,5 @@ jobs:
           NOVA_PAPER_DEPTH_ENABLED: ${{ vars.NOVA_PAPER_DEPTH_ENABLED || '0' }}
           NOVA_PAPER_DEPTH_AUDIT_ENABLED: ${{ vars.NOVA_PAPER_DEPTH_AUDIT_ENABLED || '0' }}
           NOVA_PAPER_CHALLENGER_REGISTRY_ENABLED: ${{ vars.NOVA_PAPER_CHALLENGER_REGISTRY_ENABLED || '0' }}
+          NOVA_ATR_ARCHIVE_TRIGGER_ENABLED: ${{ vars.NOVA_ATR_ARCHIVE_TRIGGER_ENABLED || '0' }}
         run: python -m nova_paper_integration_readiness

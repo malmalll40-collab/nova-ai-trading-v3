@@ -10,7 +10,8 @@ from nova_paper_challenger_preflight import run as registry_check
 from nova_evolution_forward_contract import ANCHOR
 
 FLAGS=("NOVA_EVOLUTION_FORWARD_ENABLED","NOVA_PAPER_DEPTH_ENABLED",
-       "NOVA_PAPER_DEPTH_AUDIT_ENABLED","NOVA_PAPER_CHALLENGER_REGISTRY_ENABLED")
+       "NOVA_PAPER_DEPTH_AUDIT_ENABLED","NOVA_PAPER_CHALLENGER_REGISTRY_ENABLED",
+       "NOVA_ATR_ARCHIVE_TRIGGER_ENABLED")
 def base():
     return dict(state="INTEGRATION_HOLD",virtual_only=True,orders_enabled=False,
         signal_authorized=False,auto_apply=False,adoption="HOLD",provider_calls=0,
