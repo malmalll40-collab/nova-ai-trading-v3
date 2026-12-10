@@ -111,7 +111,7 @@ def resume_slot(stamp, previous, identity, retry_used=False, admission_retry_use
     if state=='PARTIAL' and isinstance(summary,dict) and summary.get('error') is None and summary.get('missing_days'):
         return stamp+'-resume-'+identity
     if (not retry_used and state=='FAILED' and isinstance(summary,dict)
-            and summary.get('error')=='PROVIDER_RESPONSE_UNAVAILABLE' and summary.get('missing_days')):
+            and evening_recovery_allowed(previous)):
         return stamp+'-resume-provider-retry'
     if (not admission_retry_used and state=='FAILED' and isinstance(summary,dict)
             and summary.get('error')=='ADMISSION_BLOCKED' and summary.get('missing_days')
