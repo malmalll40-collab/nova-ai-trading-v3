@@ -3,6 +3,8 @@ on:
   schedule:
     # KST 08:40 weekdays, 21:25 weekdays. Runtime verifies official session and actual clock.
     - cron: '40 23 * * 0-4'
+    # SRE preopen fallback shares this workflow concurrency and original writer guards.
+    - cron: '50 23 * * 0-4'
     - cron: '25 12 * * 1-5'
   workflow_run:
     workflows: ["NOVA daily KRX archive"]
@@ -42,14 +44,26 @@ jobs:
           NOVA_ATR_SOURCE_READ_DSN: ${{ secrets.NOVA_ATR_SOURCE_READ_DSN }}
           NOVA_EVOLUTION_WRITER_DSN: ${{ secrets.NOVA_EVOLUTION_WRITER_DSN }}
           NOVA_EVOLUTION_FORWARD_ENABLED: ${{ vars.NOVA_EVOLUTION_FORWARD_ENABLED }}
-          MODE: ${{ github.event_name == 'workflow_run' && 'observe_after_archive' || github.event_name == 'schedule' && (github.event.schedule == '40 23 * * 0-4' && 'observe' || 'outcomes') || inputs.mode }}
+          MODE: ${{ github.event_name == 'workflow_run' && 'observe_after_archive' || github.event_name == 'schedule' && (github.event.schedule == '40 23 * * 0-4' && 'observe' || github.event.schedule == '50 23 * * 0-4' && 'morning_fallback' || 'outcomes') || inputs.mode }}
         run: |
           set -o pipefail
+          if [ "$MODE" = morning_fallback ]; then
+            python -m nova_sre_morning fallback evolution | tee "$RUNNER_TEMP/nova-evolution-report.json"
+            exit 0
+          fi
           python -m nova_evolution_guarded_automation "$MODE" | tee "$RUNNER_TEMP/nova-evolution-report.json"
           if [ "$NOVA_EVOLUTION_FORWARD_ENABLED" = 1 ]; then echo "report_ready=1" >> "$GITHUB_OUTPUT"; fi
           if [ "$MODE" = outcomes ]; then
             python -m nova_sre_night_audit receipt evolution --report "$RUNNER_TEMP/nova-evolution-report.json" --receipt "$RUNNER_TEMP/nova-evolution-night-receipt.json"
           fi
+      - name: Save SRE morning fallback report
+        if: always() && github.event_name == 'schedule' && github.event.schedule == '50 23 * * 0-4'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-sre-morning-fallback-evolution
+          path: ${{ runner.temp }}/nova-evolution-report.json
+          retention-days: 14
+          if-no-files-found: warn
       - name: Save SRE audit receipt
         if: steps.evolution.outputs.ready == '1'
         uses: actions/upload-artifact@v4
