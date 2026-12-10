@@ -104,7 +104,8 @@ def evaluate(entries,parents,frames,sessions,now,hashes,times):
         report["state"]="INCOMPLETE_DEPTH_RESEARCH"
     return report
 
-def run(source_dsn,writer_dsn,*,connect=None,cache_root=None):
+def run(source_dsn,writer_dsn,*,connect=None,cache_root=None,evaluator=None):
+    evaluator=evaluate if evaluator is None else evaluator
     if connect is None:
         from psycopg import connect
     with connect(writer_dsn,connect_timeout=5) as db:
@@ -117,16 +118,17 @@ def run(source_dsn,writer_dsn,*,connect=None,cache_root=None):
         entries=db.execute(f"SELECT entry_day,entry_open,observed_at,batch_digest,digest,packed,stored_at FROM {store.TABLE} ORDER BY entry_day LIMIT 61").fetchall()
     require(len(parents)<=CAP and len(entries)<=CAP,"ROW_CAP")
     if not parents and not entries:
-        return evaluate([],[],{},[],clock,[],{})
+        return evaluator([],[],{},[],clock,[],{})
     ds=list(reviewed_sessions(FIRST,clock.date()))
     if not entries:
-        return evaluate([],parents,{},ds,clock,[],{})
+        return evaluator([],parents,{},ds,clock,[],{})
     if cache_root is None:
         with tempfile.TemporaryDirectory(prefix="nova-depth-audit-") as tmp:
-            return restore_and_evaluate(source_dsn,parents,entries,clock,ds,tmp,connect)
-    return restore_and_evaluate(source_dsn,parents,entries,clock,ds,cache_root,connect)
+            return restore_and_evaluate(source_dsn,parents,entries,clock,ds,tmp,connect,evaluator=evaluator)
+    return restore_and_evaluate(source_dsn,parents,entries,clock,ds,cache_root,connect,evaluator=evaluator)
 
-def restore_and_evaluate(source_dsn,parents,entries,clock,ds,cache_root,connect):
+def restore_and_evaluate(source_dsn,parents,entries,clock,ds,cache_root,connect,*,evaluator=None):
+    evaluator=evaluate if evaluator is None else evaluator
     import pandas as pd
     warm=prewarm(source_dsn,cache_root)
     require(warm["state"] in ("VERIFIED_CACHE_CREATED","VERIFIED_CACHE_REUSED")
@@ -153,7 +155,7 @@ def restore_and_evaluate(source_dsn,parents,entries,clock,ds,cache_root,connect)
             hashes.append([day,h]);times[day]=row[-1]
             for m in PANEL_SHA:parts[m].append(data[m][data[m].code.isin(chosen[m])])
         frames={m:pd.concat([frames[m],*parts[m]],ignore_index=True) for m in PANEL_SHA}
-    return evaluate(entries,parents,frames,ds,now,hashes,times)
+    return evaluator(entries,parents,frames,ds,now,hashes,times)
 
 def guarded(env=None):
     env=os.environ if env is None else env
