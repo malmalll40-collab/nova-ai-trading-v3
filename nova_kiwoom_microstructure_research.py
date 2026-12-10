@@ -93,42 +93,82 @@ def depth_snapshot(payload,*,symbol,observed_at,session_day):
                 response_symbol_verified=False,session_calendar_verified=False,
                 exchange_verified=False,execution_inferred=False)
 
+TRADE_FIDS=('10','13','15','1314','1315','1316','228')
+def trade_field_format(value):
+    """Bounded categories only; never return provider text."""
+    if value is None:return 'MISSING'
+    if type(value) is int:return 'INTEGER_TYPE'
+    if not isinstance(value,str):return 'OTHER_TYPE'
+    if not value:return 'EMPTY'
+    if not value.strip():return 'WHITESPACE_ONLY'
+    if len(value)>64:return 'TOO_LONG'
+    if value!=value.strip():return 'PADDED'
+    if re.fullmatch(r'[+][0-9]+',value):return 'PLUS_INTEGER'
+    if re.fullmatch(r'[-][0-9]+',value):return 'MINUS_INTEGER'
+    if re.fullmatch(r'[0-9]+',value):return 'UNSIGNED_INTEGER'
+    if re.fullmatch(r'[+-]?[0-9]+\.[0-9]+',value):return 'DECIMAL'
+    return 'OTHER_TEXT'
+
+def trade_field_formats(event):
+    v=event.get('values') if isinstance(event,dict) else None
+    if not isinstance(v,dict):return {}
+    return {k:trade_field_format(v.get(k)) for k in TRADE_FIDS}
+
+def trade_int(v,fid,signed=False):
+    try:return integer(v,signed=signed)
+    except ValueError:raise ValueError('NATIVE_INTEGER_FID_'+fid) from None
+
 def trade_event(event,*,symbol,observed_at,session_day):
     code=symbol_code(symbol)
     if not isinstance(event,dict) or event.get('type')!='0B' or event.get('item')!=code or not isinstance(event.get('values'),dict):raise ValueError('EVENT')
     v=event['values']
     if v.get('9081')!='KRX' or v.get('290')!='2':raise ValueError('VENUE_OR_PHASE')
     t,age=regular_stamp(v.get('20'),observed_at,session_day,max_age=5)
-    price=native_price(v.get('10'));cum=integer(v.get('13'))
+    price=abs(trade_int(v.get('10'),'10',signed=True))
+    if price<=0:raise ValueError('PRICE')
+    cum=trade_int(v.get('13'),'13')
     if cum<=0:raise ValueError('CUMULATIVE_VOLUME')
-    # Official 0B FID 15 has a documented trade-side sign, unlike price.
-    # The official example leaves all three optional explicit fields blank.
+    # FID15 is independently documented as signed executed quantity.
+    # Do not guess optional FID sign conventions or silently accept contradictions.
     explicit=[v.get(k) for k in ('1316','1315','1314')]
     missing=[x is None or x=='' for x in explicit]
     raw=v.get('15')
     def signed_quantity():
         if not isinstance(raw,str) or not re.fullmatch(r'[+-][0-9]{1,18}',raw):raise ValueError('SIGNED_VOLUME')
-        q=integer(raw,signed=True)
+        q=trade_int(raw,'15',signed=True)
         if q==0:raise ValueError('SIGNED_VOLUME')
         return q
+    optional_status='VERIFIED'
     if all(missing):
         net=signed_quantity();buy=max(net,0);sell=max(-net,0)
-        volume_source='FID15_SIGNED'
+        volume_source='FID15_SIGNED';optional_status='ABSENT'
     elif any(missing):
         raise ValueError('PARTIAL_TRADE_FIELDS')
     else:
-        buy=integer(explicit[0]);sell=integer(explicit[1]);net=integer(explicit[2],signed=True)
-        volume_source='FID1314_1315_1316'
-        if raw is not None and raw!='':
-            q=signed_quantity()
-            if q!=net or abs(q)!=buy+sell:raise ValueError('TRADE_FIELD_CONFLICT')
+        try:
+            buy=trade_int(explicit[0],'1316');sell=trade_int(explicit[1],'1315');net=trade_int(explicit[2],'1314',signed=True)
+        except ValueError as exc:
+            # Keep a separate FID15-only observation when optional fields
+            # are not parseable. Any parseable optional field must agree.
+            net=signed_quantity();buy=max(net,0);sell=max(-net,0)
+            for value,fid,expected,signed in zip(explicit,('1316','1315','1314'),(buy,sell,net),(False,False,True)):
+                try:actual=trade_int(value,fid,signed=signed)
+                except ValueError:continue
+                if actual!=expected:raise ValueError('TRADE_FIELD_CONFLICT')
+            optional_status=str(exc);volume_source='FID15_SIGNED_OPTIONAL_UNVERIFIED'
+        else:
+            volume_source='FID1314_1315_1316'
+            if raw is not None and raw!='':
+                q=signed_quantity()
+                if q!=net or abs(q)!=buy+sell:raise ValueError('TRADE_FIELD_CONFLICT')
     if buy+sell<=0 or buy+sell>cum or buy-sell!=net:raise ValueError('TRADE_ACCOUNTING')
-    strength=decimal(v.get('228'))
+    try:strength=decimal(v.get('228'))
+    except ValueError:raise ValueError('NATIVE_DECIMAL_FID_228') from None
     if strength<=0:raise ValueError('STRENGTH')
     return dict(META,state='TRADE_EVENT_RESEARCH_ONLY',api_id='0B',symbol=symbol,session_day=session_day.isoformat(),
                 observed_at=local(observed_at).isoformat(),trade_time=t.isoformat(),age_seconds=age,
                 price_native=price,cumulative_volume_native=cum,buy_native=buy,sell_native=sell,net_native=net,
-                strength_native_pct=str(strength),volume_source=volume_source,reported_exchange='KRX',reported_phase='INTRADAY',
+                strength_native_pct=str(strength),volume_source=volume_source,optional_trade_fields_status=optional_status,reported_exchange='KRX',reported_phase='INTRADAY',
                 session_calendar_verified=False,stream_connected=False,sequence_verified=False)
 
 def summarize_events(events):

@@ -97,3 +97,31 @@ def test_signed_volume_window_and_minute_aggregation():
         r=aggregate(events,symbol=SYMBOL,session=session,minutes=n)
         assert r['bars'][0]['observed_volume_native']==22 and r['bars'][0]['partial']
         assert not r['complete_stream_verified'] and not r['signal_authorized']
+
+
+def test_fid15_independent_optional_format_and_numeric_conflict():
+    kw=dict(symbol=SYMBOL,observed_at=NOW,session_day=DAY)
+    p=event();p['values'].update({'15':'-12','1316':'0','1315':'-12','1314':'-12'})
+    q=m.trade_event(p,**kw)
+    assert (q['buy_native'],q['sell_native'],q['net_native'])==(0,12,-12)
+    assert q['volume_source']=='FID15_SIGNED_OPTIONAL_UNVERIFIED'
+    assert q['optional_trade_fields_status']=='NATIVE_INTEGER_FID_1315'
+    assert not q['signal_authorized'] and not q['unit_verified']
+    p['values']['1314']='-11'
+    with pytest.raises(ValueError,match='TRADE_FIELD_CONFLICT'):m.trade_event(p,**kw)
+    p['values']['1314']='-12';p['values']['15']='12'
+    with pytest.raises(ValueError,match='SIGNED_VOLUME'):m.trade_event(p,**kw)
+
+def test_field_diagnostics_are_bounded_and_no_values():
+    p=event();p['values'].update({'15':'-12','1315':' 12 ','1316':'  ','1314':'unexpected secret','228':'120.00'})
+    q=m.trade_field_formats(p)
+    assert q['15']=='MINUS_INTEGER' and q['1315']=='PADDED' and q['1316']=='WHITESPACE_ONLY'
+    assert q['1314']=='OTHER_TEXT' and q['228']=='DECIMAL'
+    assert 'secret' not in str(q)
+    assert m.trade_field_format('1'*65)=='TOO_LONG' and m.trade_field_format(True)=='OTHER_TYPE'
+
+def test_fid_specific_numeric_errors_do_not_expose_raw_value():
+    kw=dict(symbol=SYMBOL,observed_at=NOW,session_day=DAY)
+    for fid,code in (('10','NATIVE_INTEGER_FID_10'),('13','NATIVE_INTEGER_FID_13'),('228','NATIVE_DECIMAL_FID_228')):
+        p=event();p['values'][fid]='unexpected secret'
+        with pytest.raises(ValueError,match='^'+code+'$'):m.trade_event(p,**kw)
