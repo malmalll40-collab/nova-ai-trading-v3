@@ -22,11 +22,9 @@ def eligible(phase,now):
     now=local(now)
     if PHASES.get(phase)!=now.date() and not (phase=='intraday' and now.date()==date(2026,12,10)):return False
     if phase=='daily':return time(16)<=now.time()<time(23,30)
-    # The approved afternoon window shares the existing immutable intraday
-    # claim with the morning window. A completed claim cannot be repeated.
-    morning = time(9,10)<=now.time()<time(9,40)
-    afternoon = now.date()==date(2026,12,10) and time(13,10)<=now.time()<time(13,40)
-    if not (morning or afternoon):return False
+    # Explicitly approved Dec 10 recheck: any verified regular session time.
+    # Keep the historical Dec 9 window and immutable daily claim unchanged.
+    if now.date()!=date(2026,12,10) and not (time(9,10)<=now.time()<time(9,40)):return False
     cal=get_krx_calendar(now.date());d=now.date().isoformat()
     return cal.is_session(d) and cal.session_open(d).to_pydatetime()<=now<cal.session_close(d).to_pydatetime()
 
