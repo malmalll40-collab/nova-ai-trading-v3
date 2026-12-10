@@ -48,7 +48,7 @@ def masks(g,idx):
     for rule in RULES:out[rule]=out[rule].fillna(False)&safe&state.eq(TARGETS[rule])
     return out,state,safe
 
-def replay(g,idx,market,days,stats,last,*,mask_fn=None,rules=RULES,targets=TARGETS):
+def replay(g,idx,market,days,stats,last,*,mask_fn=None,rules=RULES,targets=TARGETS,observer=None):
     if len(g)<66:return
     m,state,safe=(mask_fn or masks)(g,idx)
     dates=g.day.to_numpy();seq=g.seq.to_numpy();code=str(g.code.iloc[0])
@@ -69,7 +69,9 @@ def replay(g,idx,market,days,stats,last,*,mask_fn=None,rules=RULES,targets=TARGE
             if targets[rule]!=reg:continue
             hit=bool(m[rule].iloc[i]);key=(market,code,rule)
             admit=hit and s>last.get(key,-1)
-            if admit:last[key]=s+H
+            if admit:
+                last[key]=s+H
+                if observer is not None:observer(market,code,day,rule,status,net,mae,g,i,m)
             for period in (ph,day[:4]):
                 q=stats[(market,period,rule)]
                 q["eligible"]+=1;q["clean_opportunities"]+=int(clean)
@@ -84,7 +86,7 @@ def replay(g,idx,market,days,stats,last,*,mask_fn=None,rules=RULES,targets=TARGE
 def evaluate(frames,idx,days,*,chosen=None):
     return compare(frames,idx,days,chosen=chosen)
 
-def compare(frames,idx,days,*,chosen=None,mask_fn=None,rules=RULES,targets=TARGETS,policy=POLICY,calendar_cap=900):
+def compare(frames,idx,days,*,chosen=None,mask_fn=None,rules=RULES,targets=TARGETS,policy=POLICY,calendar_cap=900,observer=None):
     require(days==sorted(set(days)) and 66<=len(days)<=calendar_cap,"CALENDAR")
     require(set(frames)==set(idx)==set(v1.MARKETS),"MARKETS")
     if chosen is not None:
@@ -95,7 +97,7 @@ def compare(frames,idx,days,*,chosen=None,mask_fn=None,rules=RULES,targets=TARGE
         if chosen is not None:
             verify_panel(market,chosen[market])
             require(frames[market].code.isin(chosen[market]).all(),"STOCK_SCOPE")
-        for g in segments(frames[market],days):replay(g,idx[market],market,days,stats,last,mask_fn=mask_fn,rules=rules,targets=targets)
+        for g in segments(frames[market],days):replay(g,idx[market],market,days,stats,last,mask_fn=mask_fn,rules=rules,targets=targets,observer=observer)
     periods=(*v1.PHASES,*sorted({day[:4] for day in days}))
     rows=[]
     for market in v1.MARKETS:
