@@ -8,8 +8,8 @@ from nova_paper_cloud_ledger import require
 def leave_one_group(rows,field):
     counts=Counter();sums=defaultdict(float)
     for r in rows:
-        k=r[field];counts[k]+=1;sums[k]+=r['net']
-    n=len(rows);total=sum(r['net'] for r in rows)
+        k=r[field];counts[k]+=1;sums[k]+=float(r['net'])
+    n=len(rows);total=sum(float(r['net']) for r in rows)
     return dict(groups=len(counts),largest_share_pct=100*max(counts.values())/n if n else None,
         worst_exclusion_mean_pct=min((total-sums[k])/(n-counts[k]) for k in counts if counts[k]<n)
         if len(counts)>1 else None)
@@ -20,9 +20,9 @@ def describe(rows):
     v=np.array([r['net'] for r in known],dtype=float)
     monthly=defaultdict(list);contexts=defaultdict(list);overlap=defaultdict(list)
     for r in known:
-        monthly[r['day'][:6]].append(r['net'])
-        contexts[r['context']].append(r['net'])
-        overlap[r['overlap']].append(r['net'])
+        monthly[r['day'][:6]].append(float(r['net']))
+        contexts[r['context']].append(float(r['net']))
+        overlap[r['overlap']].append(float(r['net']))
     def group_summary(g):
         return {k:dict(n=len(x),mean_pct=float(np.mean(x)),win_pct=100*sum(y>0 for y in x)/len(x)) for k,x in sorted(g.items())}
     tail=max(1,math.ceil(.05*n)) if n else 0
@@ -31,10 +31,10 @@ def describe(rows):
         p10_pct=float(np.quantile(v,.1)) if n else None,
         p90_pct=float(np.quantile(v,.9)) if n else None,
         top5pct_removed_mean_pct=float(np.mean(np.sort(v)[:-tail])) if n>tail else None,
-        adverse5_pct=100*sum(r['mae']<=-5 for r in known)/n if n else None,
+        adverse5_pct=100*sum(int(r['mae']<=-5) for r in known)/n if n else None,
         unknown_minus100_sensitivity_pct=(float(v.sum())-100*counts['unknown'])/(n+counts['unknown']) if n+counts['unknown'] else None,
         stock_concentration=leave_one_group(known,'code'),session_concentration=leave_one_group(known,'day'),
-        month_count=len(monthly),positive_month_count=sum(np.mean(x)>0 for x in monthly.values()),
+        month_count=len(monthly),positive_month_count=sum(int(np.mean(x)>0) for x in monthly.values()),
         monthly=group_summary(monthly),signal_context=group_summary(contexts),union_component_overlap=group_summary(overlap),
         sensitivity_not_confidence_interval=True)
 
