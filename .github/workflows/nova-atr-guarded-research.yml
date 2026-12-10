@@ -3,6 +3,8 @@ on:
   schedule:
     # Proposed KST 08:45 and 21:10; actual runtime checks reject early/late jobs.
     - cron: '45 23 * * 0-4'
+    # SRE preopen fallback shares this workflow concurrency and original writer guards.
+    - cron: '50 23 * * 0-4'
     - cron: '10 12 * * 1-5'
   workflow_run:
     workflows: ["NOVA daily KRX archive"]
@@ -47,13 +49,25 @@ jobs:
           NOVA_ATR_FORWARD_ENABLED: ${{ vars.NOVA_ATR_FORWARD_ENABLED }}
           NOVA_ATR_DOWN_FORWARD_ENABLED: ${{ vars.NOVA_ATR_DOWN_FORWARD_ENABLED }}
           NOVA_ATR_ARCHIVE_TRIGGER_ENABLED: ${{ vars.NOVA_ATR_ARCHIVE_TRIGGER_ENABLED || '0' }}
-          MODE: ${{ github.event_name == 'workflow_run' && 'observe_after_archive' || github.event_name == 'schedule' && (github.event.schedule == '45 23 * * 0-4' && 'observe' || 'outcomes') || inputs.mode }}
+          MODE: ${{ github.event_name == 'workflow_run' && 'observe_after_archive' || github.event_name == 'schedule' && (github.event.schedule == '45 23 * * 0-4' && 'observe' || github.event.schedule == '50 23 * * 0-4' && 'morning_fallback' || 'outcomes') || inputs.mode }}
         run: |
           set -o pipefail
+          if [ "$MODE" = morning_fallback ]; then
+            python -m nova_sre_morning fallback atr | tee "$RUNNER_TEMP/nova-atr-report.json"
+            exit 0
+          fi
           python -m nova_atr_guarded_automation "$MODE" | tee "$RUNNER_TEMP/nova-atr-report.json"
           if [ "$MODE" = outcomes ]; then
             python -m nova_sre_night_audit receipt atr --report "$RUNNER_TEMP/nova-atr-report.json" --receipt "$RUNNER_TEMP/nova-atr-night-receipt.json"
           fi
+      - name: Save SRE morning fallback report
+        if: always() && github.event_name == 'schedule' && github.event.schedule == '50 23 * * 0-4'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-sre-morning-fallback-atr
+          path: ${{ runner.temp }}/nova-atr-report.json
+          retention-days: 14
+          if-no-files-found: warn
       - name: Save SRE audit receipt
         if: steps.atr.outputs.ready == '1'
         uses: actions/upload-artifact@v4
