@@ -260,6 +260,7 @@ def run(dsn,key,identity,now,admit):
     except Exception as exc:
         if isinstance(exc,c.ProviderUnavailable) and active_service in c.SERVICES and active_day in days:
             provider_failure={'day':active_day,'service':active_service,'category':exc.category}
+            if exc.transport is not None:provider_failure['transport']=exc.transport
         allowed={'CALENDAR_CONFLICT','ADMISSION_BLOCKED','ARCHIVE_BUSY','STORAGE_GUARD','PROVIDER_RESPONSE_UNAVAILABLE','IMMUTABLE_DAY_CONFLICT'}
         error=str(exc) if isinstance(exc,ValueError) and str(exc) in allowed else 'VALIDATION_OR_STORAGE_FAILED'
     with tx(dsn) as cur:
@@ -302,12 +303,17 @@ def scheduled(request:Request):
     finally:LOCAL.release()
 
 def safe_provider_failure(value):
-    if not isinstance(value,dict) or set(value)!={'day','service','category'}:return None
+    required={'day','service','category'}
+    if not isinstance(value,dict) or not required<=set(value)<=required|{'transport'}:return None
     day=value['day'];service=value['service'];category=value['category']
     if not isinstance(day,str) or len(day)!=8 or not day.isascii() or not day.isdigit():return None
     if not isinstance(service,str) or service not in c.SERVICES:return None
     if not isinstance(category,str) or category not in set(c.ProviderUnavailable.STATES.values())|{'UNKNOWN_PROVIDER_STATE'}:return None
-    return {'day':day,'service':service,'category':category}
+    result={'day':day,'service':service,'category':category}
+    transport=value.get('transport')
+    if category=='NETWORK_ERROR' and isinstance(transport,str) and transport in c.TRANSPORT_FAILURES:
+        result['transport']=transport
+    return result
 
 @router.get('/status')
 def read_status(request:Request):

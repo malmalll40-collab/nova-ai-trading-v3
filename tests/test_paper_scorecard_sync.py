@@ -92,3 +92,51 @@ def test_scorecard_sync_invalid_storage_hosts():
                 "https://fixture.blob.core.windows.net:123/a","https://127.0.0.1/a"):
         assert not s.allowed_storage(url)
     assert s.allowed_storage(URL)
+
+
+def test_preflight_verifies_actions_with_disabled_sync_and_no_artifacts():
+    seen = []
+
+    class ReadSession:
+        trust_env = True
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def get(self, url, **kwargs):
+            assert not self.trust_env
+            assert url == s.API + "/actions/artifacts?name=" + s.NAME + "&per_page=1"
+            assert kwargs["headers"]["Authorization"] == "Bearer " + TOKEN
+            assert not kwargs["allow_redirects"]
+            seen.append(url)
+            return Response(json.dumps({"total_count": 0, "artifacts": []}).encode())
+
+    report = s.preflight({"NOVA_PAPER_SCORECARD_GITHUB_TOKEN": TOKEN}, session_factory=ReadSession)
+    assert report["state"] == "ACTIONS_READ_OK"
+    assert report["http_status"] == 200 and report["artifact_count"] == 0
+    assert report["orders_enabled"] is False and len(seen) == 1
+
+
+def test_startup_preflight_does_not_run_outside_short_explicit_window(monkeypatch):
+    from datetime import datetime, timezone
+
+    now = datetime(2026, 12, 10, 1, 0, tzinfo=timezone.utc)
+    started = []
+
+    class FakeThread:
+        def __init__(self, **kwargs):
+            assert kwargs["daemon"]
+            self.name = kwargs["name"]
+
+        def start(self):
+            started.append(self.name)
+
+    monkeypatch.setattr(s, "Thread", FakeThread)
+    assert s.start_preflight_if_requested({}, now=now) is False
+    for expiry in ("2026-12-10T01:00:00Z", "2026-12-10T01:16:00Z", "2026-12-10T01:05:00"):
+        assert s.start_preflight_if_requested({"NOVA_PAPER_SCORECARD_PREFLIGHT_UNTIL": expiry}, now=now) is False
+    assert s.start_preflight_if_requested({"NOVA_PAPER_SCORECARD_PREFLIGHT_UNTIL": "2026-12-10T01:05:00Z"}, now=now)
+    assert started == ["nova-paper-scorecard-preflight"]

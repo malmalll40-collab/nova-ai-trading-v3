@@ -114,9 +114,12 @@ def runtime_probe(env=None, *, connect=None):
 
 
 def start_if_configured():
-    """Bounded, daemon startup probe, no scheduler and no public endpoint."""
+    """Bounded, daemon startup probes without a scheduler or public endpoint."""
+    from nova_paper_scorecard_sync import start_preflight_if_requested
+
+    scorecard_started = start_preflight_if_requested()
     if not any(k in os.environ for k in PAPER_KEYS):
-        return False
+        return scorecard_started
     from threading import Thread
     def worker():
         from ops_diagnostics import emit

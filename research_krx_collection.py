@@ -11,6 +11,7 @@ import os
 import threading
 import time
 import requests
+from urllib3.exceptions import ReadTimeoutError
 from market_scanner import classify_krx_response
 from research_history_checkpoint import execute
 from research_krx_snapshot import SERVICES,TABLE,initialize,import_snapshot,coverage,manifest
@@ -99,28 +100,56 @@ class CollectorStore:
             if cur.rowcount!=1:raise ValueError('KRX_CLAIM_LOST')
             return n
 
+TRANSPORT_FAILURES = frozenset({
+    'CONNECT_TIMEOUT', 'READ_TIMEOUT', 'TRANSFER_DEADLINE',
+    'TLS_ERROR', 'CONNECTION_ERROR', 'REQUEST_ERROR',
+})
+
+
+def transport_failure(exc):
+    if isinstance(exc, requests.ConnectTimeout):
+        return 'CONNECT_TIMEOUT'
+    if isinstance(exc, requests.ReadTimeout) or (
+            isinstance(exc, requests.ConnectionError)
+            and any(isinstance(arg, ReadTimeoutError) for arg in exc.args)):
+        return 'READ_TIMEOUT'
+    if isinstance(exc, requests.exceptions.SSLError):
+        return 'TLS_ERROR'
+    if isinstance(exc, requests.ConnectionError):
+        return 'CONNECTION_ERROR'
+    return 'REQUEST_ERROR'
+
+
 def read_one(session,key,service,day):
+    status,payload,_=read_one_diagnostic(session,key,service,day)
+    return status,payload
+
+
+def read_one_diagnostic(session,key,service,day):
     if service not in URLS:raise ValueError('KRX_INVALID_SERVICE')
     try:
         with session.get(URLS[service],params={'basDd':day.strftime('%Y%m%d')},
             headers={'AUTH_KEY':key,'Accept':'application/json'},
             timeout=(5,14),allow_redirects=False,stream=True) as resp:
+            if resp.status_code in (401,403,429):
+                return classify_krx_response(resp.status_code,None,'kospi')['state'],None,None
             chunks=[];size=0;deadline=time.monotonic()+25
             for chunk in resp.iter_content(chunk_size=65536):
                 size+=len(chunk)
-                if size>MAX_BYTES:return 'RESPONSE_TOO_LARGE',None
-                if time.monotonic()>deadline:return 'NETWORK_ERROR',None
+                if size>MAX_BYTES:return 'RESPONSE_TOO_LARGE',None,None
+                if time.monotonic()>deadline:return 'NETWORK_ERROR',None,'TRANSFER_DEADLINE'
                 chunks.append(chunk)
             try:p=json.loads(b''.join(chunks))
             except (ValueError,UnicodeError):p=None
             # Same KRX response envelope for both stock and index endpoints;
             # only use the classifier state, not its stock-specific labels.
             r=classify_krx_response(resp.status_code,p,'kospi')
-            if r['state']!='success':return r['state'],None
+            if r['state']!='success':return r['state'],None,None
             if not isinstance(p,dict) or not isinstance(p.get('OutBlock_1'),list):
-                return 'provider_error',None
-            return 'success',p
-    except requests.RequestException:return 'NETWORK_ERROR',None
+                return 'provider_error',None,None
+            return 'success',p,None
+    except requests.RequestException as exc:
+        return 'NETWORK_ERROR',None,transport_failure(exc)
 
 def plan(sessions,saved,mode):
     days=tuple(sessions)
