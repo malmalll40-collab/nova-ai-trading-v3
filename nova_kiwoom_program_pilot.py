@@ -63,6 +63,7 @@ def _transport(session,path,body,headers):
     deadline=time.monotonic()+15
     with session.post(BASE_URL+path,json=body,headers={'Content-Type':'application/json;charset=UTF-8',**headers},
                       timeout=(5,8),allow_redirects=False,stream=True) as response:
+        if response.status_code==429:raise ValueError('HTTP_RATE_LIMITED')
         if response.status_code!=200:raise ValueError('HTTP_REJECTED')
         chunks=[];n=0
         for chunk in response.iter_content(chunk_size=65536):

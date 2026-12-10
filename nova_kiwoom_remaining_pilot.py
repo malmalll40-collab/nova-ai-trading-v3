@@ -22,11 +22,9 @@ def eligible(phase,now):
     now=local(now)
     if PHASES.get(phase)!=now.date() and not (phase=='intraday' and now.date()==date(2026,12,10)):return False
     if phase=='daily':return time(16)<=now.time()<time(23,30)
-    # The approved afternoon window shares the existing immutable intraday
-    # claim with the morning window. A completed claim cannot be repeated.
-    morning = time(9,10)<=now.time()<time(9,40)
-    afternoon = now.date()==date(2026,12,10) and time(13,10)<=now.time()<time(13,40)
-    if not (morning or afternoon):return False
+    # Explicitly approved Dec 10 recheck: any verified regular session time.
+    # Keep the historical Dec 9 window and immutable daily claim unchanged.
+    if now.date()!=date(2026,12,10) and not (time(9,10)<=now.time()<time(9,40)):return False
     cal=get_krx_calendar(now.date());d=now.date().isoformat()
     return cal.is_session(d) and cal.session_open(d).to_pydatetime()<=now<cal.session_close(d).to_pydatetime()
 
@@ -167,22 +165,33 @@ def run(session,observed,env,now,claim_once=claim,save_once=save):
     except Exception:return dict(q,state='CLAIM_UNAVAILABLE')
     q['token_calls']=1
     try:token=issue_token(session,key,secret)
-    except Exception:return dict(q,state='AUTH_FAILED')
+    except Exception as exc:return dict(q,state='AUTH_RATE_LIMITED' if isinstance(exc,ValueError) and str(exc)=='HTTP_RATE_LIMITED' else 'AUTH_FAILED')
     reports={}
     def safe(k,fn):
-        try:reports[k]=fn()
-        except Exception:reports[k]=dict(META,state='QUERY_OR_VALIDATION_FAILED')
+        try:
+            reports[k]=fn()
+            return True
+        except Exception as exc:
+            reports[k]=dict(META,state='HTTP_RATE_LIMITED' if isinstance(exc,ValueError) and str(exc)=='HTTP_RATE_LIMITED' else 'QUERY_OR_VALIDATION_FAILED')
+            return False
     if phase=='daily':
         def investor():
             bundle=capture(session,token,kind='investor',symbol=SYMBOL,clock=lambda:datetime.now(KST))
             return dict(verify(bundle,cutoff=datetime.now(KST)),response_sha256=bundle['response_sha256'],response_bytes=bundle['response_bytes'])
-        q['rest_calls']=1;safe('investor',investor)
-        clock.sleep(3)
-        q['rest_calls']=2;safe('profile',lambda:request(session,token,'profile'))
+        q['rest_calls']=1
+        if safe('investor',investor):
+            clock.sleep(3)
+            q['rest_calls']=2;safe('profile',lambda:request(session,token,'profile'))
+        else:
+            reports['profile']=dict(META,state='SKIPPED_PRIOR_QUERY_FAILED')
     else:
-        q['rest_calls']=1;safe('depth',lambda:request(session,token,'depth'))
-        q['websocket_connections']=1;safe('trades',lambda:websocket_sample(token))
+        q['rest_calls']=1
+        if safe('depth',lambda:request(session,token,'depth')):
+            q['websocket_connections']=1;safe('trades',lambda:websocket_sample(token))
+        else:
+            reports['trades']=dict(META,state='SKIPPED_PRIOR_QUERY_FAILED')
     q['results']={k:v['state'] for k,v in reports.items()}
+    q['provider_sequence_stopped']=any(v=='SKIPPED_PRIOR_QUERY_FAILED' for v in q['results'].values())
     try:
         h=save_once(dsn,phase,datetime.now(KST),reports,(key,secret,token))
         return dict(q,state='RESEARCH_REPORT_READBACK',stored=True,digest=h)
