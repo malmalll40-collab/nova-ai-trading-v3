@@ -195,3 +195,35 @@ def test_full_run_pauses_before_claim_without_provider_calls():
     assert not s.calls and not store.held and not store.calls
     assert logs[-1][1]['reason']=='FOREGROUND_OR_WINDOW_BUSY'
     assert rc.collection_eligible(_idle_snapshot(),rc.FULL_MODE)
+
+
+def test_diagnostic_separates_krx_transport_from_response_status():
+    import requests
+    from urllib3.exceptions import ReadTimeoutError
+
+    class Broken:
+        def __init__(self, error):
+            self.error = error
+
+        def get(self, *args, **kwargs):
+            raise self.error
+
+    def read(session):
+        return rc.read_one_diagnostic(session, 'fixture', rc.ORDER[0], rc.PILOT)
+
+    for error, detail in (
+        (requests.ConnectTimeout(), 'CONNECT_TIMEOUT'),
+        (requests.ReadTimeout(), 'READ_TIMEOUT'),
+        (requests.ConnectionError(ReadTimeoutError(None, '/', 'timeout')), 'READ_TIMEOUT'),
+        (requests.exceptions.SSLError(), 'TLS_ERROR'),
+        (requests.ConnectionError(), 'CONNECTION_ERROR'),
+    ):
+        assert read(Broken(error)) == ('NETWORK_ERROR', None, detail)
+
+    for status, expected in ((401, 'auth_denied'), (403, 'auth_denied'), (429, 'rate_limited')):
+        response = Response({})
+        response.status_code = status
+        def unexpected_body(**kwargs):
+            raise AssertionError('Known status does not require reading the body')
+        response.iter_content = unexpected_body
+        assert read(Session([response])) == (expected, None, None)

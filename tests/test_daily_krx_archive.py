@@ -66,7 +66,7 @@ def test_catchup_push_identity_is_main_workflow_only():
 def test_provider_failure_is_allowlisted_and_backward_compatible(monkeypatch):
     from datetime import date
     for state,category in {**a.c.ProviderUnavailable.STATES,'untrusted raw response secret':'UNKNOWN_PROVIDER_STATE'}.items():
-        monkeypatch.setattr(a.c,'read_one',lambda *args:(state,None))
+        monkeypatch.setattr(a.c,'read_one_diagnostic',lambda *args:(state,None,None))
         with pytest.raises(ValueError,match='^PROVIDER_RESPONSE_UNAVAILABLE$') as exc:
             a.c.get_payload(None,'stk_bydd_trd','20261203','not-a-real-key')
         assert isinstance(exc.value,a.c.ProviderUnavailable)
@@ -77,7 +77,10 @@ def test_provider_failure_is_allowlisted_and_backward_compatible(monkeypatch):
     assert a.safe_provider_failure({'day':'20261203','service':'invalid','category':'AUTH_DENIED'}) is None
     assert a.safe_provider_failure({'day':'bad date','service':'stk_bydd_trd','category':'AUTH_DENIED'}) is None
     assert a.safe_provider_failure(None) is None
-    monkeypatch.setattr(a.c,'read_one',lambda *args:('success',{'OutBlock_1':[]}))
+    network={'day':'20261203','service':'stk_bydd_trd','category':'NETWORK_ERROR'}
+    assert a.safe_provider_failure(dict(network,transport='READ_TIMEOUT'))==dict(network,transport='READ_TIMEOUT')
+    assert a.safe_provider_failure(dict(network,transport='raw request details'))==network
+    monkeypatch.setattr(a.c,'read_one_diagnostic',lambda *args:('success',{'OutBlock_1':[]},None))
     assert json.loads(a.c.get_payload(None,'stk_bydd_trd','20261203','not-a-real-key'))=={'OutBlock_1':[]}
 
 

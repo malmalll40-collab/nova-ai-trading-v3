@@ -8,6 +8,8 @@ import io
 import json
 import os
 import zipfile
+from datetime import datetime, timedelta, timezone
+from threading import Thread
 from urllib.parse import urlparse
 
 import requests
@@ -91,6 +93,71 @@ def unpack(raw):
     return report
 
 
+def actions_headers(env):
+    token = env.get("NOVA_PAPER_SCORECARD_GITHUB_TOKEN", "")
+    if not 20 <= len(token) <= 256 or any(c.isspace() for c in token) or token in (
+            env.get("NOVA_ACCESS_TOKEN"), env.get("NOVA_PAPER_OWNER_TOKEN")):
+        return None
+    return {"Authorization": "Bearer " + token, "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28"}
+
+
+def preflight(env=None, *, session_factory=None):
+    """Read the fixed Actions artifact list once. No download or activation."""
+    headers = actions_headers(os.environ if env is None else env)
+    if headers is None:
+        return result("SYNC_NOT_CONFIGURED")
+    try:
+        factory = session_factory or requests.Session
+        with factory() as session:
+            session.trust_env = False
+            with session.get(API + "/actions/artifacts?name=" + NAME + "&per_page=1",
+                             headers=headers, timeout=(3, 5), stream=True,
+                             allow_redirects=False) as response:
+                status = response.status_code
+                if status in (401, 403, 429):
+                    rate_limited = status == 429 or (status == 403 and
+                        (response.headers.get("X-RateLimit-Remaining") == "0" or
+                         "Retry-After" in response.headers))
+                    state = "ACTIONS_RATE_LIMITED" if rate_limited else "ACTIONS_ACCESS_DENIED"
+                    return result(state, http_status=status)
+                if status != 200:
+                    return result("ACTIONS_HTTP_ERROR", http_status=status)
+                obj = json.loads(bounded(response, MAX_JSON))
+        if not isinstance(obj, dict):
+            return result("ACTIONS_RESPONSE_INVALID")
+        total = obj.get("total_count")
+        artifacts = obj.get("artifacts")
+        if type(total) is not int or total < 0 or not isinstance(artifacts, list) or len(artifacts) > min(total, 1):
+            return result("ACTIONS_RESPONSE_INVALID")
+        return result("ACTIONS_READ_OK", http_status=200, artifact_count=total)
+    except requests.Timeout:
+        return result("ACTIONS_TIMEOUT")
+    except requests.RequestException:
+        return result("ACTIONS_NETWORK_ERROR")
+    except (ValueError, TypeError):
+        return result("ACTIONS_RESPONSE_INVALID")
+
+
+def start_preflight_if_requested(env=None, *, now=None):
+    env = os.environ if env is None else env
+    now = datetime.now(timezone.utc) if now is None else now
+    try:
+        expires = datetime.fromisoformat(env.get("NOVA_PAPER_SCORECARD_PREFLIGHT_UNTIL", ""))
+        remaining = expires - now
+    except (TypeError, ValueError):
+        return False
+    if not timedelta(0) < remaining <= timedelta(minutes=15):
+        return False
+
+    def report():
+        from ops_diagnostics import emit
+        emit("paper_scorecard_preflight", preflight(env))
+
+    Thread(target=report, daemon=True, name="nova-paper-scorecard-preflight").start()
+    return True
+
+
 def fetch(env=None, *, session_factory=None):
     return _fetch(NAME, unpack, 'paper_league', env, session_factory=session_factory)
 
@@ -99,12 +166,9 @@ def _fetch(name, decoder, field, env=None, *, session_factory=None):
     env=os.environ if env is None else env
     if env.get("NOVA_PAPER_SCORECARD_SYNC_ENABLED")!="1":
         return result("SYNC_DISABLED")
-    token=env.get("NOVA_PAPER_SCORECARD_GITHUB_TOKEN","")
-    if not 20<=len(token)<=256 or any(c.isspace() for c in token) or token in (
-        env.get("NOVA_ACCESS_TOKEN"),env.get("NOVA_PAPER_OWNER_TOKEN")):
+    headers = actions_headers(env)
+    if headers is None:
         return result("SYNC_NOT_CONFIGURED")
-    headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json",
-             "X-GitHub-Api-Version":"2022-11-28"}
     try:
         factory=session_factory or requests.Session
         with factory() as session:

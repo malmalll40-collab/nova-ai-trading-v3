@@ -14,7 +14,13 @@ def test_daily_and_intraday_expiry():
     assert m.eligible('intraday',datetime(2026,12,10,9,10,tzinfo=KST))
     assert not m.eligible('intraday',datetime(2026,12,10,9,9,59,tzinfo=KST))
     assert not m.eligible('intraday',datetime(2026,12,10,9,40,tzinfo=KST))
+    assert not m.eligible('intraday',datetime(2026,12,9,13,10,tzinfo=KST))
+    assert not m.eligible('intraday',datetime(2026,12,10,13,9,59,tzinfo=KST))
+    assert m.eligible('intraday',datetime(2026,12,10,13,10,tzinfo=KST))
+    assert m.eligible('intraday',datetime(2026,12,10,13,39,59,tzinfo=KST))
+    assert not m.eligible('intraday',datetime(2026,12,10,13,40,tzinfo=KST))
     assert not m.eligible('intraday',datetime(2026,12,11,9,10,tzinfo=KST))
+    assert not m.eligible('intraday',datetime(2026,12,11,13,10,tzinfo=KST))
 
 def fixture():
     return datetime(2026,12,8,19,tzinfo=KST),dict(NOVA_KIWOOM_REMAINING_DATE='2026-12-08',NOVA_KIWOOM_REMAINING_PHASE='daily',NOVA_KIWOOM_REGISTERED_IP='fixture',KIWOOM_APP_KEY='key',KIWOOM_APP_SECRET='secret',DATABASE_URL='db'),dict(status='OBSERVED',ipv4='fixture',in_reported_ranges=True)

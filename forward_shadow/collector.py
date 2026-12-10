@@ -2,7 +2,7 @@
 import io, json, math
 import pandas as pd
 from . import forward as f
-from research_krx_collection import read_one, ORDER
+from research_krx_collection import ORDER, TRANSPORT_FAILURES, read_one_diagnostic
 
 FROZEN='55faf64cc2f02175b3fc0c424f75d1211e504d35264dfae9d7092af81cbdd6f6'
 SERVICES={'stk_bydd_trd':('sto','KOSPI'),'ksq_bydd_trd':('sto','KOSDAQ'),
@@ -19,13 +19,15 @@ class ProviderUnavailable(ValueError):
     STATES={'auth_denied':'AUTH_DENIED','rate_limited':'RATE_LIMITED',
             'no_data':'NO_PUBLISHED_DATA','provider_error':'PROVIDER_ERROR',
             'NETWORK_ERROR':'NETWORK_ERROR','RESPONSE_TOO_LARGE':'RESPONSE_TOO_LARGE'}
-    def __init__(self,state):
+    def __init__(self,state,transport=None):
         super().__init__('PROVIDER_RESPONSE_UNAVAILABLE')
         self.category=self.STATES.get(state,'UNKNOWN_PROVIDER_STATE') if isinstance(state,str) else 'UNKNOWN_PROVIDER_STATE'
+        self.transport=(transport if self.category=='NETWORK_ERROR'
+                        and isinstance(transport,str) and transport in TRANSPORT_FAILURES else None)
 
 def get_payload(session,service,day,key):
-    status,p=read_one(session,key,service,f.dayfmt(day))
-    if status!='success':raise ProviderUnavailable(status)
+    status,p,transport=read_one_diagnostic(session,key,service,f.dayfmt(day))
+    if status!='success':raise ProviderUnavailable(status,transport)
     return canonical(p)
 
 def parse_payload(body,day):
