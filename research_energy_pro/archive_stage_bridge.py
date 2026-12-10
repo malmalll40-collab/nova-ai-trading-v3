@@ -86,6 +86,8 @@ def after_collection(source_dsn,report,now,admit,*,target_dsn=None):
     """
     import os
     base=dict(provider_calls=0,historical_only=True,prospective_receipt=False,orders_enabled=False)
+    from nova_sre import stage_failure
+    phase='PUBLICATION'
     try:
         if os.getenv('NOVA_ARCHIVE_STAGE_SYNC_ENABLED')!='1':
             return dict(base,state='DISABLED')
@@ -98,6 +100,7 @@ def after_collection(source_dsn,report,now,admit,*,target_dsn=None):
             return dict(base,state='SKIPPED_INCOMPLETE_ARCHIVE')
         day=eligible[-1]
         if not admit():return dict(base,state='SKIPPED_BUSY')
+        phase='CONFIGURATION'
         from psycopg import connect
         from psycopg.conninfo import conninfo_to_dict
         from psycopg.types.json import Jsonb
@@ -105,6 +108,7 @@ def after_collection(source_dsn,report,now,admit,*,target_dsn=None):
         p=conninfo_to_dict(target_dsn)
         if p.get('dbname')!='nova_research' or p.get('user')!='nova_volume_collector' or not p.get('host','').endswith('.neon.tech') or ',' in p.get('host','') or p.get('hostaddr') or p.get('sslmode') not in ('require','verify-ca','verify-full') or p.get('options') or p.get('service'):
             return dict(base,state='TARGET_CONFIGURATION_BLOCKED',day=day)
+        phase='SOURCE_READ'
         with connect(source_dsn,connect_timeout=5) as c:
             c.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
             c.execute("SET LOCAL statement_timeout='10s'")
@@ -118,9 +122,11 @@ def after_collection(source_dsn,report,now,admit,*,target_dsn=None):
                     return dict(base,state='SKIPPED_INCOMPLETE_ARCHIVE',day=day)
             row=c.execute('SELECT body,digest,stock_rows,summary FROM nova_krx_daily_v1.daily WHERE day=%s AND octet_length(body)<=2000000',(day,)).fetchone()
             if row is None:raise ValueError('SOURCE_UNAVAILABLE')
+            phase='SOURCE_VERIFY'
             prepared=prepare(row,day,now)
         if not admit():return dict(base,state='SKIPPED_BUSY',day=day)
+        phase='TARGET_APPEND'
         result=append(lambda:connect(target_dsn,connect_timeout=5),day,prepared,Jsonb)
         return dict(base,day=day,**result)
-    except Exception:
-        return dict(base,state='STAGE_SYNC_UNAVAILABLE')
+    except Exception as exc:
+        return dict(base,state='STAGE_SYNC_UNAVAILABLE',diagnostic=stage_failure(exc,phase))

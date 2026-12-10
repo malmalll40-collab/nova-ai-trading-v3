@@ -34,7 +34,11 @@ def run(mode,*,env=None,now=None):
 
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("mode",choices=("preflight","observe","outcomes"));a=p.parse_args()
-    try:print(json.dumps(run(a.mode),allow_nan=False),flush=True)
+    try:
+        from nova_sre import research_diagnostic
+        result=run(a.mode)
+        result['sre']=research_diagnostic(result,a.mode,datetime.now(KST))
+        print(json.dumps(result,allow_nan=False),flush=True)
     except Exception as exc:
         print(json.dumps(dict(BASE,state="EVOLUTION_AUTOMATION_BLOCKED",error_type=type(exc).__name__)),flush=True)
         raise SystemExit(1) from None
