@@ -181,10 +181,10 @@
         <section class="panel" aria-labelledby="paperEvolutionTitle">
           <span class="eyebrow">SELF EVOLUTION · RESEARCH ONLY</span><h2 id="paperEvolutionTitle">AI 자기진화 연구센터</h2>
           <p class="note">모의투자 연구 → 성과 분석 → 개선 후보 → 미래 비교 → 복귀 판단. 현재 자동 운영 적용은 보류 상태입니다.</p>
-          <label class="field-label" for="paperEvolutionFile">자기진화 피드백 또는 등록 전략 보고서 JSON (최대 512KB)</label>
+          <label class="field-label" for="paperEvolutionFile">자기진화·전략 비교·모의청산 연구 보고서 JSON (최대 512KB)</label>
           <input id="paperEvolutionFile" type="file" class="field-input" accept=".json,application/json">
           <button id="paperEvolutionClear" class="secondary-button" type="button">연구 결과 초기화</button>
-          <label for="paperEvolutionKind">서버 연구 자료</label><select id="paperEvolutionKind" class="field-input"><option value="feedback">성과 분석 및 개선 후보</option><option value="registry">등록 전략 검증 및 복귀 판단</option></select>
+          <label for="paperEvolutionKind">서버 연구 자료</label><select id="paperEvolutionKind" class="field-input"><option value="feedback">성과 분석 및 개선 후보</option><option value="registry">등록 전략 검증 및 복귀 판단</option><option value="risk">신규 위험관리 전략 비교</option><option value="exit">장중 모의청산 기록</option></select>
           <button id="paperEvolutionSync" class="secondary-button" type="button" disabled>서버 연구 결과 조회</button><p id="paperEvolutionSyncStatus" class="note" role="status">소유자 연결 후 조회 가능</p>
           <p id="paperEvolutionStatus" class="note" role="status" aria-live="polite">자료 미연결 · 실제 성과 확인 불가</p>
           <div id="paperEvolutionCards" class="paper-league-cards"></div>
