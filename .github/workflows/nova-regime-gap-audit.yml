@@ -6,6 +6,7 @@ on:
       - 'nova_regime_gap_recovery_audit.py'
       - 'nova_regime_reversal_v2.py'
       - 'nova_regime_reversal_v3.py'
+      - 'nova_rre_outcome_audit.py'
       - '.github/workflows/nova-regime-gap-audit.yml'
   workflow_dispatch:
 permissions:
@@ -56,6 +57,11 @@ jobs:
           for x in v3['results']:
               if x['period'] in ('historical_review','recent_gap','2024','2025','2026'):
                   print('RRE_V3_RESULT',json.dumps({k:x[k] for k in ('market','period','rule','regime','eligible','resolved','pending','unknown','mean_net_pct','win_pct','rise3_pct','adverse5_pct','clean_recall_known_pct','relative_to_control_mean_pp','sparse_sample')}))
+          audit=v3['outcome_audit']
+          assert audit['state']=='DESCRIPTIVE_ONLY' and audit['raw_symbol_identifiers_exported'] is False
+          for x in audit['results']:
+              if x['period'] in ('2024','2025','2026','recent_gap'):
+                  print('RRE_ATTRIBUTION',json.dumps({k:x[k] for k in ('market','period','rule','resolved','median_pct','p10_pct','top5pct_removed_mean_pct','unknown_minus100_sensitivity_pct','stock_concentration','session_concentration','month_count','positive_month_count','signal_context','union_component_overlap')}))
           for x in p['recent_daily']:
               print('GAP_DAILY',json.dumps(x))
           PY

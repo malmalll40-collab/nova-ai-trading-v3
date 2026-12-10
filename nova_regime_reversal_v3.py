@@ -47,7 +47,11 @@ def masks(g,idx):
     return out[list(RULES)],state,safe
 
 def evaluate(frames,idx,days,*,chosen=None):
-    return v2.compare(frames,idx,days,chosen=chosen,mask_fn=masks,rules=RULES,targets=TARGETS,policy=POLICY)
+    from nova_rre_outcome_audit import OutcomeAudit
+    audit=OutcomeAudit()
+    result=v2.compare(frames,idx,days,chosen=chosen,mask_fn=masks,rules=RULES,targets=TARGETS,policy=POLICY,observer=audit.observe)
+    result['outcome_audit']=audit.report(result['results'])
+    return result
 
 def evaluate_both(frames,idx,days,*,chosen=None):
     return dict(v2=v2.evaluate(frames,idx,days,chosen=chosen),v3=evaluate(frames,idx,days,chosen=chosen))
