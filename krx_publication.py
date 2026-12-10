@@ -10,7 +10,6 @@ SECOND_REQUEST=time(11,15)
 # Earlier slots apply only to the official daily archive, not other collectors.
 ARCHIVE_FIRST_REQUEST=PUBLICATION
 ARCHIVE_SECOND_REQUEST=time(8,20)
-ARCHIVE_EVENING_REQUEST=time(19,30)
 
 def local(now):
     if not isinstance(now,datetime) or now.tzinfo is None or now.utcoffset() is None:
@@ -33,9 +32,7 @@ def split_sessions(now,sessions):
 def request_slot(now,sessions):
     now=local(now)
     if now.date() not in sessions or now.time()<ARCHIVE_FIRST_REQUEST:return None
-    suffix=("-published-evening" if now.time()>=ARCHIVE_EVENING_REQUEST else
-            "-published-late" if now.time()>=ARCHIVE_SECOND_REQUEST else "-published-early")
-    return now.date().isoformat()+suffix
+    return now.date().isoformat()+("-published-late" if now.time()>=ARCHIVE_SECOND_REQUEST else "-published-early")
 
 def latest_published(now,sessions):
     eligible,_=split_sessions(now,sessions)
@@ -55,8 +52,7 @@ def self_test():
     assert request_slot(at(4,8),ds)=="2026-12-04-published-early"
     assert request_slot(at(4,8,19),ds)=="2026-12-04-published-early"
     assert request_slot(at(4,8,20),ds)=="2026-12-04-published-late"
-    assert request_slot(at(4,19,29),ds)=="2026-12-04-published-late"
-    assert request_slot(at(4,19,30),ds)=="2026-12-04-published-evening"
+    assert request_slot(at(4,19,30),ds)=="2026-12-04-published-late"
     assert request_slot(at(7,8,2),ds)=="2026-12-07-published-early"
     assert request_slot(at(5,12),ds) is None
     # Holiday gap: Friday release deferred until next reviewed session.
