@@ -1,7 +1,7 @@
 """Offline KIS KRX depth-frame diagnostics, not a trusted execution feed.
 
 Reference: official KIS open-trading-api asking_price_krx.py (H0STASP0).
-Only the documented 43-field book prefix is interpreted; unknown tail or
+Only the documented 43-field book prefix is interpreted; unexpected field counts or
 batched/encrypted frames fail closed. No socket, authentication, orders,
 storage, or authorization of share/KRW units. Caller-supplied timestamps
 are not proof of reception. A later independently reviewed transport and
@@ -13,8 +13,8 @@ from krx_publication import local,KST
 from nova_paper_cloud_ledger import SYMBOL
 
 TR="H0STASP0"
-# Official modern 59-field KRX layout; do not accept NXT/combined variants.
-FIELD_COUNT=59
+# Official current 63-field KRX layout; do not accept NXT/combined variants.
+FIELD_COUNT=63
 MAX_SYMBOLS=15
 MAX_FRAMES=300
 def result(state,**extra):
