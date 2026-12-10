@@ -47,6 +47,17 @@ jobs:
           set -o pipefail
           python -m nova_evolution_guarded_automation "$MODE" | tee "$RUNNER_TEMP/nova-evolution-report.json"
           if [ "$NOVA_EVOLUTION_FORWARD_ENABLED" = 1 ]; then echo "report_ready=1" >> "$GITHUB_OUTPUT"; fi
+          if [ "$MODE" = outcomes ]; then
+            python -m nova_sre_night_audit receipt evolution --report "$RUNNER_TEMP/nova-evolution-report.json" --receipt "$RUNNER_TEMP/nova-evolution-night-receipt.json"
+          fi
+      - name: Save SRE audit receipt
+        if: steps.evolution.outputs.ready == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.evolution.outputs.name }}
+          path: ${{ runner.temp }}/nova-evolution-night-receipt.json
+          retention-days: 14
+          if-no-files-found: error
       - name: Save research scorecard artifact
         if: success() && steps.evolution.outputs.report_ready == '1' && ((github.event_name == 'schedule' && github.event.schedule == '25 12 * * 1-5') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'outcomes'))
         uses: actions/upload-artifact@v4

@@ -37,6 +37,7 @@ jobs:
           python-version: '3.12.16'
       - run: python -m pip install -r requirements.txt
       - name: Guarded ATR research only
+        id: atr
         # Environment-scoped vars resolve only after job admission; Python
         # retains exact '1' checks and all calendar/source/write guards.
         env:
@@ -47,4 +48,17 @@ jobs:
           NOVA_ATR_DOWN_FORWARD_ENABLED: ${{ vars.NOVA_ATR_DOWN_FORWARD_ENABLED }}
           NOVA_ATR_ARCHIVE_TRIGGER_ENABLED: ${{ vars.NOVA_ATR_ARCHIVE_TRIGGER_ENABLED || '0' }}
           MODE: ${{ github.event_name == 'workflow_run' && 'observe_after_archive' || github.event_name == 'schedule' && (github.event.schedule == '45 23 * * 0-4' && 'observe' || 'outcomes') || inputs.mode }}
-        run: python -m nova_atr_guarded_automation "$MODE"
+        run: |
+          set -o pipefail
+          python -m nova_atr_guarded_automation "$MODE" | tee "$RUNNER_TEMP/nova-atr-report.json"
+          if [ "$MODE" = outcomes ]; then
+            python -m nova_sre_night_audit receipt atr --report "$RUNNER_TEMP/nova-atr-report.json" --receipt "$RUNNER_TEMP/nova-atr-night-receipt.json"
+          fi
+      - name: Save SRE audit receipt
+        if: steps.atr.outputs.ready == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.atr.outputs.name }}
+          path: ${{ runner.temp }}/nova-atr-night-receipt.json
+          retention-days: 14
+          if-no-files-found: error
