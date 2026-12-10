@@ -1,0 +1,37 @@
+name: NOVA paper risk variant research
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nova-paper-risk-variant-research
+  cancel-in-progress: false
+jobs:
+  research:
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: nova-atr-research
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.16'
+      - run: python -m pip install -r requirements.txt
+      - name: Read-only fixed risk challenger comparison
+        env:
+          NOVA_ATR_SOURCE_READ_DSN: ${{ secrets.NOVA_ATR_SOURCE_READ_DSN }}
+          NOVA_PAPER_DEPTH_WRITER_DSN: ${{ secrets.NOVA_PAPER_DEPTH_WRITER_DSN }}
+          NOVA_PAPER_VARIANT_RESEARCH_ENABLED: '1'
+        run: |
+          set -o pipefail
+          python -m nova_paper_risk_variant_research | tee "$RUNNER_TEMP/nova-paper-risk-variants.json"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: nova-paper-risk-variants
+          path: ${{ runner.temp }}/nova-paper-risk-variants.json
+          retention-days: 14
+          if-no-files-found: error
