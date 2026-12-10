@@ -35,7 +35,20 @@ jobs:
         env:
           NOVA_ATR_SOURCE_READ_DSN: ${{ secrets.NOVA_ATR_SOURCE_READ_DSN }}
         run: |
-          python -m nova_regime_reversal_v3 > "$RUNNER_TEMP/nova-regime-gap-report.json"
+          if ! python -m nova_regime_reversal_v3 > "$RUNNER_TEMP/nova-regime-gap-report.json"; then
+            python - <<'PY'
+          import json,os
+          from pathlib import Path
+          allowed={'TypeError','ValueError','KeyError','AssertionError','RuntimeError','ArchiveError','OperationalError','TimeoutError','MemoryError','OSError','PermissionError','ResearchBlocked'}
+          try:
+              q=json.loads((Path(os.environ['RUNNER_TEMP'])/'nova-regime-gap-report.json').read_text())
+              kind=q.get('error_type') if q.get('state')=='RESEARCH_BLOCKED' else None
+          except Exception:
+              kind=None
+          print('RESEARCH_BLOCKED',json.dumps({'error_type':kind if isinstance(kind,str) and kind in allowed else 'UNCLASSIFIED'}))
+          PY
+            exit 1
+          fi
           python - <<'PY'
           import json,os
           from pathlib import Path
