@@ -8,6 +8,8 @@ from nova_paper_self_evolution_feedback import POLICY_SHA as FEEDBACK_SHA
 SOURCES={
     "feedback":("nova-paper-feedback","nova-paper-feedback-report.json"),
     "registry":("nova-paper-challenger-registry","nova-paper-challenger-registry.json"),
+    "exit":("nova-paper-exit-report","nova-paper-exit-report.json"),
+    "risk":("nova-paper-risk-variants","nova-paper-risk-variants.json"),
 }
 FB_STATES={"COLLECTING","DISCOVERY_REVIEW_ONLY","DATA_QUALITY_HOLD","SOURCE_BLOCKED","FEEDBACK_BLOCKED"}
 RG_STATES={"REGISTRY_DISABLED","REGISTRY_REVIEW_ONLY","REGISTRY_BLOCKED_OR_UNCERTAIN"}
@@ -20,6 +22,12 @@ def safe_scope(q):
 
 def decode(raw,kind):
     q=transport.unpack_document(raw,SOURCES[kind][1])
+    if kind=="exit":
+        from nova_paper_report_validation import exit_report
+        return exit_report(q)
+    if kind=="risk":
+        from nova_paper_report_validation import risk_report
+        return risk_report(q)
     safe_scope(q)
     if kind=="feedback":
         require(q.get("state") in FB_STATES and q.get("policy_sha256")==FEEDBACK_SHA
@@ -52,4 +60,5 @@ def decode(raw,kind):
 def fetch(kind,env=None,*,session_factory=None):
     require(kind in SOURCES,"REPORT_KIND")
     return transport._fetch(SOURCES[kind][0],lambda raw:decode(raw,kind),
-                            "paper_evolution",env,session_factory=session_factory)
+                            "paper_evolution",env,session_factory=session_factory,
+                            workflow={"exit":".github/workflows/nova-paper-exit-research.yml","risk":".github/workflows/nova-paper-risk-variant-research.yml"}.get(kind,transport.WORKFLOW))
