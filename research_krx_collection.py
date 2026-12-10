@@ -11,7 +11,8 @@ import os
 import threading
 import time
 import requests
-from urllib3.exceptions import ReadTimeoutError
+from urllib3.exceptions import ReadTimeoutError, NameResolutionError, NewConnectionError, ProxyError
+from socket import gaierror
 from market_scanner import classify_krx_response
 from research_history_checkpoint import execute
 from research_krx_snapshot import SERVICES,TABLE,initialize,import_snapshot,coverage,manifest
@@ -103,6 +104,7 @@ class CollectorStore:
 TRANSPORT_FAILURES = frozenset({
     'CONNECT_TIMEOUT', 'READ_TIMEOUT', 'TRANSFER_DEADLINE',
     'TLS_ERROR', 'CONNECTION_ERROR', 'REQUEST_ERROR',
+    'DNS_ERROR', 'CONNECT_FAILED', 'PROXY_ERROR',
 })
 
 
@@ -116,6 +118,19 @@ def transport_failure(exc):
     if isinstance(exc, requests.exceptions.SSLError):
         return 'TLS_ERROR'
     if isinstance(exc, requests.ConnectionError):
+        # requests/urllib3 may wrap the actual transport failure in reason,
+        # args or exception chains. Inspect only types, never exception text.
+        pending=[exc];seen=set();nodes=[]
+        while pending and len(nodes)<32:
+            item=pending.pop()
+            if not isinstance(item,BaseException) or id(item) in seen:continue
+            seen.add(id(item));nodes.append(item)
+            pending.extend(x for x in (item.__cause__,item.__context__,getattr(item,'reason',None),*item.args)
+                           if isinstance(x,BaseException))
+        if any(isinstance(x,(requests.exceptions.ProxyError,ProxyError)) for x in nodes):return 'PROXY_ERROR'
+        if any(isinstance(x,(NameResolutionError,gaierror)) for x in nodes):return 'DNS_ERROR'
+        if any(isinstance(x,ReadTimeoutError) for x in nodes):return 'READ_TIMEOUT'
+        if any(isinstance(x,NewConnectionError) for x in nodes):return 'CONNECT_FAILED'
         return 'CONNECTION_ERROR'
     return 'REQUEST_ERROR'
 

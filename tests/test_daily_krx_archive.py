@@ -45,7 +45,8 @@ def test_resume_clean_partial_only():
     identity='a'*64
     assert a.resume_slot(stamp,None,identity)==stamp
     assert a.resume_slot(stamp,('PARTIAL',{'error':None,'missing_days':['20261201']}),identity)==stamp+'-resume-'+identity
-    failed=('FAILED',{'error':'PROVIDER_RESPONSE_UNAVAILABLE','missing_days':['20261203']})
+    failed=('FAILED',{'error':'PROVIDER_RESPONSE_UNAVAILABLE','missing_days':['20261203'],
+                      'provider_failure':{'category':'NETWORK_ERROR'},'provider_calls_attempted':1})
     assert a.resume_slot(stamp,failed,identity)==stamp+'-resume-provider-retry'
     assert a.resume_slot(stamp,failed,identity,retry_used=True) is None
     assert a.resume_slot(stamp,('FAILED',{'error':'STORAGE_GUARD','missing_days':['20261203']}),identity) is None
@@ -138,3 +139,16 @@ def test_admission_retry_bounded_and_legacy_incident_only():
 ])
 def test_evening_recovery_admission(previous,allowed):
     assert a.evening_recovery_allowed(previous) is allowed
+
+
+def test_same_slot_provider_retry_requires_explicit_network_evidence():
+    stamp='2026-12-10-published-evening';identity='b'*64
+    q=dict(error='PROVIDER_RESPONSE_UNAVAILABLE',missing_days=['20261209'],
+           provider_failure=dict(category='NETWORK_ERROR'),provider_calls_attempted=1)
+    assert a.resume_slot(stamp,('FAILED',q),identity)==stamp+'-resume-provider-retry'
+    for change in (dict(provider_failure=None),dict(provider_failure=dict(category='AUTH_DENIED')),
+                   dict(provider_failure=dict(category='RATE_LIMITED')),dict(provider_calls_attempted=0),
+                   dict(provider_calls_attempted=True),dict(missing_days=[])):
+        assert a.resume_slot(stamp,('FAILED',dict(q,**change)),identity) is None
+    assert a.resume_slot(stamp,('RUNNING',q),identity) is None
+    assert a.resume_slot(stamp,('FAILED',q),identity,retry_used=True) is None

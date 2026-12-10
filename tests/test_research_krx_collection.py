@@ -227,3 +227,18 @@ def test_diagnostic_separates_krx_transport_from_response_status():
             raise AssertionError('Known status does not require reading the body')
         response.iter_content = unexpected_body
         assert read(Session([response])) == (expected, None, None)
+
+
+def test_nested_transport_failure_classification_uses_types_only():
+    from socket import gaierror
+    from urllib3.exceptions import MaxRetryError, NameResolutionError, NewConnectionError, ReadTimeoutError
+    from requests.exceptions import ConnectionError, ProxyError
+    cases=[
+        (ConnectionError(MaxRetryError(None,'/',NameResolutionError('fixture',None,gaierror('private fixture')))),'DNS_ERROR'),
+        (ConnectionError(MaxRetryError(None,'/',NewConnectionError(None,'private fixture'))),'CONNECT_FAILED'),
+        (ConnectionError(MaxRetryError(None,'/',ReadTimeoutError(None,'/','private fixture'))),'READ_TIMEOUT'),
+        (ProxyError('private fixture'),'PROXY_ERROR'),
+        (ConnectionError('DNS_ERROR private fixture'),'CONNECTION_ERROR')]
+    for error,expected in cases:
+        assert rc.transport_failure(error)==expected
+        assert expected in rc.TRANSPORT_FAILURES
