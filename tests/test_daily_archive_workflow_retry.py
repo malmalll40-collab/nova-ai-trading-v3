@@ -17,6 +17,10 @@ import pytest
     (["ALREADY_ATTEMPTED"],1,False),
     (["ALREADY_COMPLETE"],1,True),
     (["OUTSIDE_WINDOW"],1,True),
+    (["NETWORK_FAILED","COMPLETE"],2,True),
+    (["NETWORK_FAILED","NETWORK_FAILED"],2,False),
+    (["AUTH_FAILED","COMPLETE"],1,False),
+    (["ADMISSION_DEFERRED","NETWORK_FAILED","COMPLETE"],3,True),
 ])
 def test_daily_archive_workflow_admission_retry(tmp_path,states,expected_calls,success):
     root=Path(__file__).resolve().parents[1]
@@ -44,6 +48,8 @@ def test_daily_archive_workflow_admission_retry(tmp_path,states,expected_calls,s
                 body.update(state='COMPLETE' if state=='COMPLETE' else 'ALREADY_ATTEMPTED',missing_days=[],unexpected_days=[],latest_day='20261207')
             if state=='PARTIAL':
                 body.update(missing_days=['20261207'],unexpected_days=[],latest_day='20261204')
+            if state in ('NETWORK_FAILED','AUTH_FAILED'):
+                body.update(state='FAILED',error='PROVIDER_RESPONSE_UNAVAILABLE',provider_failure={'category':'NETWORK_ERROR' if state=='NETWORK_FAILED' else 'AUTH_DENIED'},provider_calls_attempted=1,missing_days=['20261207'])
             if state=='DEFERRED_AFTER_CALL':
                 body.update(state='ADMISSION_DEFERRED',provider_calls_attempted=1)
             Path(args[args.index('-o')+1]).write_text(json.dumps(body))

@@ -49,11 +49,44 @@ def run(mode,*,env=None,now=None):
         second=down.run("observe",apply=True,env=env,cache_dir=path)
     return dict(state="BOTH_LANES_READBACK",parent=first,down=second,provider_calls=0,orders_enabled=False,signal_authorized=False,independent_observation_verified=False)
 
+def archive_handoff(env=None,*,connect=None,now=None):
+    """A successful collection is a trigger, never proof of valid input.
+
+    Reuse all existing source, clock and persistence guards. Skip both lanes
+    if either already has a batch today; do not resume a partial commit.
+    """
+    env=os.environ if env is None else env
+    def result(state):
+        return dict(state=state,provider_calls=0,orders_enabled=False,signal_authorized=False,db_write=False)
+    if env.get("NOVA_ATR_ARCHIVE_TRIGGER_ENABLED","0")!="1":
+        return result("ARCHIVE_HANDOFF_DISABLED")
+    if any(env.get(k)!="1" for k in ("NOVA_ATR_AUTOMATION_ENABLED","NOVA_ATR_FORWARD_ENABLED","NOVA_ATR_DOWN_FORWARD_ENABLED")):
+        return result("LANES_DISABLED")
+    current=local(now or datetime.now(KST))
+    blocked=schedule_gate("observe",current)
+    if blocked:return result(blocked)
+    from nova_atr_forward_store import TABLE as first_table
+    from nova_atr_down_store import TABLE as second_table
+    if connect is None:
+        from psycopg import connect
+    with connect(env["NOVA_ATR_WRITER_DSN"],connect_timeout=5) as db:
+        db.execute("SET TRANSACTION READ ONLY")
+        db.execute("SET LOCAL statement_timeout='5s'")
+        if db.execute("SELECT current_database(),current_user").fetchone()!=("nova_research","nova_atr_writer"):
+            raise ValueError("WRITER_IDENTITY")
+        actual=local(db.execute("SELECT clock_timestamp()").fetchone()[0])
+        if not 0<=(actual-current).total_seconds()<=30 or schedule_gate("observe",actual):
+            return result("HANDOFF_CLOCK_BLOCKED")
+        for table in (first_table,second_table):
+            if db.execute(f"SELECT 1 FROM {table} WHERE entry_day=%s",(actual.date(),)).fetchone():
+                return result("EXISTING_LANE_HOLD")
+    return run("observe",env=env,now=actual)
+
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("mode",choices=("observe","outcomes"))
+    p.add_argument("mode",choices=("observe","outcomes","observe_after_archive"))
     args=p.parse_args()
-    try:print(json.dumps(run(args.mode),allow_nan=False),flush=True)
+    try:print(json.dumps(archive_handoff() if args.mode=="observe_after_archive" else run(args.mode),allow_nan=False),flush=True)
     except Exception as exc:
         print(json.dumps(dict(state="ATR_AUTOMATION_BLOCKED",error_type=type(exc).__name__,signal_authorized=False,orders_enabled=False)),flush=True)
         raise SystemExit(1) from None

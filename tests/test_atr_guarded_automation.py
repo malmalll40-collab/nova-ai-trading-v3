@@ -58,3 +58,33 @@ def test_audit_is_read_only_and_omits_rows(monkeypatch):
     monkeypatch.setattr(m.down,"run",runner)
     q=m.run("outcomes",env=ENV)
     assert q["state"]=="OUTCOME_AUDIT" and all("rows" not in r for r in q["reports"])
+
+
+def test_archive_handoff_disabled_never_connects():
+    assert m.archive_handoff(env=ENV,connect=lambda *a,**k:pytest.fail("unexpected connection"))["state"]=="ARCHIVE_HANDOFF_DISABLED"
+
+def test_archive_handoff_after_close_never_connects(monkeypatch):
+    monkeypatch.setattr(m,"schedule_gate",lambda *a:"OUTSIDE_OBSERVATION_WINDOW")
+    assert m.archive_handoff(env=dict(ENV,NOVA_ATR_ARCHIVE_TRIGGER_ENABLED="1"),connect=lambda *a,**k:pytest.fail("unexpected connection"))["state"]=="OUTSIDE_OBSERVATION_WINDOW"
+
+@pytest.mark.parametrize("exists,expected",[(True,"EXISTING_LANE_HOLD"),(False,"CALLED_OBSERVE")])
+def test_archive_handoff_checks_both_lanes_read_only(monkeypatch,exists,expected):
+    from datetime import datetime
+    now=datetime(2026,12,11,8,45,tzinfo=KST)
+    monkeypatch.setattr(m,"schedule_gate",lambda *a:None)
+    calls=[]
+    class DB:
+        def __enter__(self):return self
+        def __exit__(self,*a):return False
+        def execute(self,sql,args=None):
+            calls.append(sql)
+            if "current_database()" in sql:self.row=("nova_research","nova_atr_writer")
+            elif "clock_timestamp()" in sql:self.row=(now,)
+            elif "WHERE entry_day" in sql:self.row=(1,) if exists and "nova_atr_down" in sql else None
+            else:self.row=None
+            return self
+        def fetchone(self):return self.row
+    monkeypatch.setattr(m,"run",lambda mode,**kw:dict(state="CALLED_OBSERVE") if mode=="observe" else pytest.fail("wrong mode"))
+    q=m.archive_handoff(env=dict(ENV,NOVA_ATR_ARCHIVE_TRIGGER_ENABLED="1",NOVA_ATR_WRITER_DSN="fixture"),connect=lambda *a,**k:DB(),now=now)
+    assert q["state"]==expected
+    assert calls[0]=="SET TRANSACTION READ ONLY" and sum("WHERE entry_day" in s for s in calls)==2

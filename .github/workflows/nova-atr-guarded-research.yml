@@ -4,6 +4,10 @@ on:
     # Proposed KST 08:45 and 21:10; actual runtime checks reject early/late jobs.
     - cron: '45 23 * * 0-4'
     - cron: '10 12 * * 1-5'
+  workflow_run:
+    workflows: ["NOVA daily KRX archive"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       mode:
@@ -18,7 +22,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   research:
-    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && vars.NOVA_ATR_AUTOMATION_ENABLED == '1' && vars.NOVA_ATR_FORWARD_ENABLED == '1' && vars.NOVA_ATR_DOWN_FORWARD_ENABLED == '1'
+    if: >-
+      github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && vars.NOVA_ATR_AUTOMATION_ENABLED == '1' && vars.NOVA_ATR_FORWARD_ENABLED == '1' && vars.NOVA_ATR_DOWN_FORWARD_ENABLED == '1' &&
+      (github.event_name != 'workflow_run' || (vars.NOVA_ATR_ARCHIVE_TRIGGER_ENABLED == '1' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.path == '.github/workflows/daily-krx-archive.yml' && (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch')))
     runs-on: ubuntu-24.04
     environment: nova-atr-research
     timeout-minutes: 12
@@ -37,5 +43,6 @@ jobs:
           NOVA_ATR_AUTOMATION_ENABLED: ${{ vars.NOVA_ATR_AUTOMATION_ENABLED }}
           NOVA_ATR_FORWARD_ENABLED: ${{ vars.NOVA_ATR_FORWARD_ENABLED }}
           NOVA_ATR_DOWN_FORWARD_ENABLED: ${{ vars.NOVA_ATR_DOWN_FORWARD_ENABLED }}
-          MODE: ${{ github.event_name == 'schedule' && (github.event.schedule == '45 23 * * 0-4' && 'observe' || 'outcomes') || inputs.mode }}
+          NOVA_ATR_ARCHIVE_TRIGGER_ENABLED: ${{ vars.NOVA_ATR_ARCHIVE_TRIGGER_ENABLED || '0' }}
+          MODE: ${{ github.event_name == 'workflow_run' && 'observe_after_archive' || github.event_name == 'schedule' && (github.event.schedule == '45 23 * * 0-4' && 'observe' || 'outcomes') || inputs.mode }}
         run: python -m nova_atr_guarded_automation "$MODE"
