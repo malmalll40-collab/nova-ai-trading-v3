@@ -1,0 +1,44 @@
+name: NOVA paper exit research report
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [preflight, audit]
+        default: preflight
+permissions:
+  contents: read
+concurrency:
+  group: nova-paper-exit-report
+  cancel-in-progress: false
+jobs:
+  review:
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: nova-atr-research
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.16'
+      - run: python -m pip install -r requirements.txt
+      - name: Read-only exit research
+        env:
+          NOVA_PAPER_EXIT_WRITER_DSN: ${{ secrets.NOVA_PAPER_EXIT_WRITER_DSN }}
+          NOVA_ATR_SOURCE_READ_DSN: ${{ secrets.NOVA_ATR_SOURCE_READ_DSN }}
+          NOVA_PAPER_EXIT_ENABLED: ${{ vars.NOVA_PAPER_EXIT_ENABLED || '0' }}
+          NOVA_PAPER_EXIT_AUDIT_ENABLED: ${{ vars.NOVA_PAPER_EXIT_AUDIT_ENABLED || '0' }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          set -o pipefail
+          python -m nova_paper_live_exit_store "$MODE" | tee "$RUNNER_TEMP/nova-paper-exit-report.json"
+      - uses: actions/upload-artifact@v4
+        if: success() && inputs.mode == 'audit'
+        with:
+          name: nova-paper-exit-report
+          path: ${{ runner.temp }}/nova-paper-exit-report.json
+          retention-days: 14
+          if-no-files-found: error
