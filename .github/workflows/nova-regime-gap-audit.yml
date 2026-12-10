@@ -7,6 +7,7 @@ on:
       - 'nova_regime_reversal_v2.py'
       - 'nova_regime_reversal_v3.py'
       - 'nova_rre_outcome_audit.py'
+      - 'nova_rre_exit_audit.py'
       - '.github/workflows/nova-regime-gap-audit.yml'
   workflow_dispatch:
 permissions:
@@ -75,6 +76,12 @@ jobs:
           for x in audit['results']:
               if x['period'] in ('2024','2025','2026','recent_gap'):
                   print('RRE_ATTRIBUTION',json.dumps({k:x[k] for k in ('market','period','rule','resolved','median_pct','p10_pct','top5pct_removed_mean_pct','unknown_minus100_sensitivity_pct','stock_concentration','session_concentration','month_count','positive_month_count','signal_context','union_component_overlap')}))
+          exits=v3['exit_audit']
+          assert exits['state']=='PAIRED_EXIT_RESEARCH_ONLY' and exits['orders_enabled'] is False
+          print('RRE_EXIT_SCOPE',json.dumps({k:exits[k] for k in ('state','policy_sha256','independent_holdout')}))
+          for x in exits['results']:
+              if x['period'] in ('2024','2025','2026','recent_gap') and x['rule'] in ('down_failed_break','side_retest','side_support_reclaim'):
+                  print('RRE_EXIT_RESULT',json.dumps(x))
           for x in p['recent_daily']:
               print('GAP_DAILY',json.dumps(x))
           PY
