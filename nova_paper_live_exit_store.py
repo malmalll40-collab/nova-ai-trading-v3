@@ -125,3 +125,60 @@ def append(source,writer,entry_day,arm,symbol,book,*,enabled=False,connect=None)
             position_closed=report["position_closed"],closed_pnl_krw=report["closed_pnl_krw"])
     except Exception:
         return result("EXIT_BLOCKED_OR_WRITE_UNCERTAIN",db_write=None)
+
+
+def audit(source,writer,*,connect=None):
+    """Read-only bounded report, never infer a continuous feed or missing exits."""
+    config(writer)
+    if connect is None:
+        from psycopg import connect
+    before,ds,days,times=source_context(source,connect)
+    with connect(writer,connect_timeout=5) as db:
+        db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        db.execute("SET LOCAL statement_timeout='5s'")
+        require(db.execute(PERMISSIONS).fetchone()==(True,),"SCOPE")
+        now=local(db.execute("SELECT clock_timestamp()").fetchone()[0])
+        require(now.date()==before.date() and 0<=(now-before).total_seconds()<=30,"CLOCK")
+        entries=db.execute(f"SELECT entry_day FROM {depth.TABLE} ORDER BY entry_day LIMIT 61").fetchall()
+        require(len(entries)<=60,"ENTRY_CAP")
+        keys=db.execute(f"SELECT DISTINCT entry_day,arm,symbol FROM {TABLE} ORDER BY entry_day,arm,symbol LIMIT 901").fetchall()
+        require(len(keys)<=900,"POSITION_CAP")
+        total=db.execute(f"SELECT count(*) FROM {TABLE}").fetchone()[0]
+        require(0<=total<=CAP,"EVENT_CAP")
+        stats={a:dict(positions=0,closed=0,partial_or_pending=0,without_exit_record=0,
+            closed_pnl_krw=0,events=0) for a in journal.f.POLICY["arms"]}
+        seen=set();count=0
+        for (day,) in entries:
+            for (arm,symbol),seed in seeds(db,day,ds,days,times).items():
+                rs=records(db,day,arm,symbol)
+                if rs:seen.add((day,arm,symbol))
+                z=journal.replay(seed,rs,ds,now);x=stats[arm]
+                x["positions"]+=1;x["events"]+=len(rs);count+=len(rs)
+                if z["position_closed"]:
+                    x["closed"]+=1;x["closed_pnl_krw"]+=z["closed_pnl_krw"]
+                else:
+                    x["partial_or_pending"]+=1
+                    if not rs:x["without_exit_record"]+=1
+        require(seen==set(keys) and count==total,"ORPHAN_OR_COUNT")
+    return result("EXIT_RESEARCH_REPORT_ONLY" if entries else "NO_ENTRY_RECORDS",
+        db_write=False,entry_rounds=len(entries),events=total,arms=stats,
+        accounting_scope="CLOSED_POSITIONS_ONLY_NOT_PORTFOLIO_RETURN")
+
+def guarded_audit(env=None):
+    env=os.environ if env is None else env
+    if env.get("NOVA_PAPER_EXIT_AUDIT_ENABLED","0")!="1":
+        return result("AUDIT_DISABLED",db_write=False)
+    return audit(env["NOVA_ATR_SOURCE_READ_DSN"],env[KEY])
+
+if __name__=="__main__":
+    import json,sys
+    try:
+        if len(sys.argv)==2 and sys.argv[1]=="preflight":
+            q=preflight();print(json.dumps(q,allow_nan=False))
+            raise SystemExit(0 if q["state"]=="READ_ONLY_READY" else 1)
+        if len(sys.argv)==2 and sys.argv[1]=="audit":
+            print(json.dumps(guarded_audit(),allow_nan=False))
+        else:raise ValueError("MODE")
+    except Exception as e:
+        print(json.dumps(result("EXIT_AUDIT_BLOCKED",db_write=False,error_type=type(e).__name__)))
+        raise SystemExit(1) from None
