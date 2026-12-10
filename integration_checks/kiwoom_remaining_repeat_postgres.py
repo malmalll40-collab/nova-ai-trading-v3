@@ -17,6 +17,12 @@ def main():
         digest=hashlib.sha256(body).hexdigest()
         c.execute(f"INSERT INTO {m.CLAIMS} VALUES(%s,'intraday',%s)",(now.date(),old))
         c.execute(f"INSERT INTO {m.REPORTS} VALUES(%s,'intraday',%s,%s,%s,%s)",(now.date(),old,digest,body,old))
+        # Reproduce the deployed five-attempt schema before upgrading.
+        c.execute(f"CREATE TABLE {m.REPEAT_CLAIMS}(day date NOT NULL,attempt integer NOT NULL CHECK(attempt BETWEEN 2 AND 5),claimed_at timestamptz NOT NULL DEFAULT clock_timestamp(),PRIMARY KEY(day,attempt))")
+        c.execute(f"CREATE TABLE {m.REPEAT_REPORTS}(day date NOT NULL,attempt integer NOT NULL,observed_at timestamptz NOT NULL,digest text NOT NULL,body bytea NOT NULL CHECK(octet_length(body)<=200000),stored_at timestamptz NOT NULL DEFAULT clock_timestamp(),PRIMARY KEY(day,attempt),FOREIGN KEY(day,attempt) REFERENCES {m.REPEAT_CLAIMS}(day,attempt))")
+        yesterday=now.date()-timedelta(days=1)
+        c.execute(f"INSERT INTO {m.REPEAT_CLAIMS}(day,attempt,claimed_at) VALUES(%s,2,%s)",(yesterday,old))
+        c.execute(f"INSERT INTO {m.REPEAT_REPORTS} VALUES(%s,2,%s,%s,%s,%s)",(yesterday,old,digest,body,old))
     def guard(c):
         assert c.execute('SELECT current_database()').fetchone()==('nova_ci',)
     m.guard=guard
@@ -32,6 +38,14 @@ def main():
     with psycopg.connect(dsn) as c:
         assert c.execute(f"SELECT digest FROM {m.REPORTS} WHERE day=%s AND phase='intraday'",(now.date(),)).fetchone()==(digest,)
         assert c.execute(f"SELECT count(*) FROM {m.REPEAT_REPORTS} WHERE day=%s",(now.date(),)).fetchone()==(1,)
-    print('Kiwoom immutable repeat claims and rate-limit stop verified')
+        assert c.execute(f"SELECT digest FROM {m.REPEAT_REPORTS} WHERE day=%s AND attempt=2",(yesterday,)).fetchone()==(digest,)
+        # A separate historical CI fixture validates the new DB ceiling.
+        c.execute(f"INSERT INTO {m.REPEAT_CLAIMS}(day,attempt) VALUES(%s,10)",(yesterday,))
+        try:
+            with c.transaction():
+                c.execute(f"INSERT INTO {m.REPEAT_CLAIMS}(day,attempt) VALUES(%s,11)",(yesterday,))
+            raise AssertionError('attempt 11 admitted')
+        except psycopg.errors.CheckViolation:pass
+    print('Kiwoom immutable repeat claims, legacy bound migration and rate-limit stop verified')
 
 if __name__=='__main__':main()
