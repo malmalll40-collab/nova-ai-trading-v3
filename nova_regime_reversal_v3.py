@@ -50,13 +50,15 @@ def evaluate(frames,idx,days,*,chosen=None):
     from nova_rre_outcome_audit import OutcomeAudit
     from nova_rre_exit_audit import ExitAudit
     from nova_rre_dynamic_exit_audit import DynamicExitAudit
-    audit=OutcomeAudit();exits=ExitAudit();dynamic=DynamicExitAudit()
+    from nova_rre_prior_context_audit import PriorContextAudit
+    audit=OutcomeAudit();exits=ExitAudit();dynamic=DynamicExitAudit();context=PriorContextAudit()
     def observe(*args):
-        audit.observe(*args);exits.observe(*args);dynamic.observe(*args)
+        audit.observe(*args);exits.observe(*args);dynamic.observe(*args);context.observe(*args)
     result=v2.compare(frames,idx,days,chosen=chosen,mask_fn=masks,rules=RULES,targets=TARGETS,policy=POLICY,observer=observe)
     result['outcome_audit']=audit.report(result['results'])
     result['exit_audit']=exits.report(result['results'])
     result['dynamic_exit_audit']=dynamic.report(result['results'])
+    result['prior_context_audit']=context.report(result['results'])
     return result
 
 def evaluate_both(frames,idx,days,*,chosen=None):
