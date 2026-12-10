@@ -124,7 +124,7 @@
 
   if($('paperEvolutionSync'))$('paperEvolutionSync').onclick=async()=>{
     if(!secret||busy||pending||window.NOVA_PREVIEW_DATA)return;
-    const kind=$('paperEvolutionKind').value;if(!['feedback','registry'].includes(kind))return;
+    const kind=$('paperEvolutionKind').value;if(!['feedback','registry','exit','risk'].includes(kind))return;
     const generation=rev,requestId=crypto.randomUUID();
     window.dispatchEvent(new CustomEvent('nova-paper-evolution-start',{detail:{requestId,kind}}));
     const r=await request('evolution/'+kind);if(generation!==rev)return;
