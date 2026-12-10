@@ -62,7 +62,37 @@ function registry(x){
  }
  return {type:'registry',status:rgStates[x.state],lines,cards};
 }
-function validate(x){if(Object.hasOwn(fbStates,x?.state))return feedback(x);if(Object.hasOwn(rgStates,x?.state))return registry(x);throw Error('REPORT_TYPE');}
+const exitStates={AUDIT_DISABLED:'청산 연구 비활성',EXIT_RESEARCH_REPORT_ONLY:'가상 청산 기록 연구',NO_ENTRY_RECORDS:'진입 기록 없음'};
+const riskStates={VARIANT_DISABLED:'위험관리 연구 비활성',VARIANT_COLLECTING:'비교 표본 수집 중',VARIANT_DISCOVERY_REVIEW_ONLY:'개선 후보 연구',VARIANT_DATA_QUALITY_HOLD:'자료 품질 보류',VARIANT_SOURCE_BLOCKED:'원본 연구 차단'};
+const riskNames={half_slot:'종목당 투자금 절반',up_side_only:'상승·횡보장 선별',regime_bracket:'시장 국면별 ATR',half_slot_regime_bracket:'복합 위험관리'};
+function reportScope(x){require(object(x)&&x.virtual_only===true&&x.orders_enabled===false&&x.db_write===false&&x.signal_authorized===false&&x.production_mutation===false&&x.independent_performance_verified===false&&x.actual_fill_verified===false&&x.provider_calls===0);}
+function exitReport(x){
+ reportScope(x);require(Object.hasOwn(exitStates,x.state)&&x.continuous_monitoring_verified===false);
+ const lines=['실제 체결 및 연속 감시 미검증 · 가상 청산 연구'],cards=[];
+ if(x.state==='AUDIT_DISABLED')return {type:'exit',status:exitStates[x.state],lines,cards};
+ require(count(x.entry_rounds,60)&&count(x.events,3000)&&same(x.arms,ids)&&x.accounting_scope==='CLOSED_POSITIONS_ONLY_NOT_PORTFOLIO_RETURN');
+ let events=0;for(const id of ids){const a=x.arms[id],max=x.entry_rounds*5;
+ require(object(a)&&['positions','closed','partial_or_pending','without_exit_record'].every(k=>count(a[k],max))&&a.closed+a.partial_or_pending===a.positions&&a.without_exit_record<=a.partial_or_pending&&count(a.events,x.events)&&Number.isSafeInteger(a.closed_pnl_krw)&&Math.abs(a.closed_pnl_krw)<=1e15&&(a.closed>0||a.closed_pnl_krw===0));
+ events+=a.events;
+ cards.push({title:arms[id],lines:['진입 '+a.positions+' / 청산 완료 '+a.closed,'미완료 '+a.partial_or_pending+' / 청산 기록 없음 '+a.without_exit_record,'청산 이벤트 '+a.events+'건','완료 포지션 손익 '+(a.closed?a.closed_pnl_krw.toLocaleString('ko-KR')+'원':'—')]});}
+ require(events===x.events&&(x.state!=='NO_ENTRY_RECORDS'||x.entry_rounds===0));lines.push('진입 '+x.entry_rounds+'회 · 청산 이벤트 '+events+'건','전체 포트폴리오 수익률 아님');
+ return {type:'exit',status:exitStates[x.state],lines,cards};
+}
+function riskReport(x){
+ reportScope(x);require(Object.hasOwn(riskStates,x.state)&&hash(x.policy_sha256)&&x.auto_apply===false&&x.adoption==='HOLD');
+ const n=x.settled_rounds??0,metrics=x.metrics??{},lines=['완료 회차 '+n+' · 운영 미적용'],cards=[];
+ require(count(n,60)&&object(metrics)&&Object.keys(metrics).every(k=>Object.hasOwn(riskNames,k))&&(!n||same(metrics,Object.keys(riskNames))));
+ const proposals=x.proposal_variants??(Array.isArray(x.proposals)?x.proposals.map(p=>p.variant):[]);
+ require(Array.isArray(proposals)&&proposals.length<=4&&new Set(proposals).size===proposals.length&&proposals.every(k=>Object.hasOwn(riskNames,k))&&(!proposals.length||x.state==='VARIANT_DISCOVERY_REVIEW_ONLY'));
+ for(const [id,a] of Object.entries(metrics)){
+ require(object(a)&&['fills','baseline_fills','excluded'].every(k=>count(a[k],n*5))&&count(a.fees_krw,1e15));
+ require(['mean_difference_pp','mean_return_pct','worst_daily_mark_mdd_pct','baseline_worst_mdd_pct'].every(k=>n?num(a[k],-1e15,1e15):a[k]===null));
+ if(n)require(num(a.worst_daily_mark_mdd_pct,-100,0)&&num(a.baseline_worst_mdd_pct,-100,0));
+ cards.push({title:riskNames[id],lines:['가상 체결 '+a.fills+' / 제외 '+a.excluded,'회차 평균 '+pct(a.mean_return_pct),'기준 전략 대비 '+(n?a.mean_difference_pp.toFixed(2)+'%p':'—'),'최악 일별 평가 낙폭 '+pct(a.worst_daily_mark_mdd_pct),proposals.includes(id)?'개선 후보 · 미래 검증 필요':'운영 적용 보류']});
+ }
+ return {type:'risk',status:riskStates[x.state],lines,cards};
+}
+function validate(x){if(Object.hasOwn(exitStates,x?.state))return exitReport(x);if(Object.hasOwn(riskStates,x?.state))return riskReport(x);if(Object.hasOwn(fbStates,x?.state))return feedback(x);if(Object.hasOwn(rgStates,x?.state))return registry(x);throw Error('REPORT_TYPE');}
 if(typeof module!=='undefined'&&module.exports){module.exports={validate};return;}
 const $=id=>document.getElementById(id),file=$('paperEvolutionFile'),status=$('paperEvolutionStatus'),target=$('paperEvolutionCards');
 if(!file||!status||!target)return;
@@ -85,7 +115,7 @@ file.onchange=async e=>{
  catch{if(id===generation)status.textContent='연구 보고서 검증 실패 · 표시 차단';}
 };
 window.addEventListener('nova-paper-evolution-start',e=>{
- const d=e.detail;if(!d||!['feedback','registry'].includes(d.kind)||typeof d.requestId!=='string')return;
+ const d=e.detail;if(!d||!['feedback','registry','exit','risk'].includes(d.kind)||typeof d.requestId!=='string')return;
  generation++;pendingRequest=d.requestId;serverSource=false;file.value='';target.replaceChildren();
  status.textContent='서버 자료 조회 중';if(syncStatus)syncStatus.textContent='서버 자료 조회 중';
 });
