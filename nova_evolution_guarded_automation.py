@@ -9,7 +9,10 @@ from nova_evolution_forward_runner import run as runner
 
 BASE=dict(provider_calls=0,orders_enabled=False,signal_authorized=False,independent_observation_verified=False)
 def run(mode,*,env=None,now=None):
-    if mode not in ("preflight","observe","outcomes"):raise ValueError("MODE")
+    if mode not in ("preflight","observe","observe_after_archive","outcomes"):raise ValueError("MODE")
+    # Identical observation policy for scheduled and archive-triggered runs.
+    # Never convert late observations into outcomes or backfill them.
+    if mode=="observe_after_archive":mode="observe"
     env=os.environ if env is None else env
     if mode!="preflight" and env.get("NOVA_EVOLUTION_FORWARD_ENABLED")!="1":return dict(BASE,state="DISABLED")
     now=local(now or datetime.now(KST))
@@ -22,6 +25,7 @@ def run(mode,*,env=None,now=None):
     if mode=="preflight":return q
     if mode=="observe" and not q["source"]["observation_window_ready"]:return dict(BASE,state="NOT_OBSERVATION_WINDOW")
     if not q["source"]["source_metadata_ready"]:return dict(BASE,state="SOURCE_NOT_READY",source=q["source"])
+    if mode=="observe" and q.get("writer_entry_day_exists") is True:return dict(BASE,state="EXISTING_LANE_HOLD",db_write=False)
     if mode=="observe" and not q["writer_capacity_ready"]:return dict(BASE,state="CAPACITY_BLOCKED")
     if mode=="outcomes" and q["writer_batch_count"]==0:
         from nova_paper_league_report import empty
@@ -33,7 +37,7 @@ def run(mode,*,env=None,now=None):
         return runner(path,apply=mode=="observe",env=env,mode=mode)
 
 if __name__=="__main__":
-    p=argparse.ArgumentParser();p.add_argument("mode",choices=("preflight","observe","outcomes"));a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument("mode",choices=("preflight","observe","observe_after_archive","outcomes"));a=p.parse_args()
     try:
         from nova_sre import research_diagnostic
         result=run(a.mode)
