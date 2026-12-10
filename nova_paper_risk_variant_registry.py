@@ -90,7 +90,8 @@ def sync(source,depth,registry,*,register=False,connect=None):
         require(db.execute(PERMISSIONS).fetchone()==(True,),"SCOPE")
         if register:require(db.execute("SELECT pg_try_advisory_xact_lock(%s)",(LOCK,)).fetchone()==(True,),"BUSY")
         now=local(db.execute("SELECT clock_timestamp()").fetchone()[0])
-        ds=list(reviewed_sessions(FIRST,now.date()))
+        checked_day=now.date()
+        ds=list(reviewed_sessions(FIRST,checked_day))
         existing=rows(db)
         current={}
         for row in existing:
@@ -102,7 +103,7 @@ def sync(source,depth,registry,*,register=False,connect=None):
                 require(name in risk.VARIANTS,"VARIANT")
                 if name in current:continue
                 now=local(db.execute("SELECT clock_timestamp()").fetchone()[0])
-                require(now.date()==ds[-1] or now.date()>=ds[-1],"CLOCK")
+                require(now.date()==checked_day,"CLOCK")
                 args=pack(latest,name,now,ds)
                 db.execute(f"INSERT INTO {TABLE}(policy_sha256,variant,freeze_sha256,frozen_at,digest,packed) VALUES(%s,%s,%s,%s,%s,%s)",args)
                 current[name]=True;added.append(args[2])
