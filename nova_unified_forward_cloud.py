@@ -16,7 +16,7 @@ import nova_unified_signal_forward as f
 
 WORKFLOW=".github/workflows/nova-unified-forward.yml"
 MEMBER="unified-preopen.json"
-PIN_PATHS=(":(glob)**/*.py", "requirements.txt", WORKFLOW, ".github/workflows/nova-unified-forward-archive.yml", "research_unified_forward_archive_v1.sql")
+PIN_PATHS=(WORKFLOW, ".github/workflows/nova-unified-forward-archive.yml")
 MAX_ZIP=32768
 MAX_BODY=8192
 SAFETY=dict(adoption="HOLD",signal_authorized=False,orders_enabled=False,db_write=False,provider_calls=0)
@@ -24,10 +24,23 @@ SAFETY=dict(adoption="HOLD",signal_authorized=False,orders_enabled=False,db_writ
 def check_head(pin, head):
     for value in (pin,head):
         f.need(isinstance(value,str) and re.fullmatch("[0-9a-f]{40}",value) is not None,"REVIEWED_REVISION")
+    # The runner checks out the immutable, operator-reviewed revision.
+    # The event's main-branch SHA and historical capture/review run SHA
+    # must descend from that revision with unchanged workflow definitions.
+    current=os.getenv("GITHUB_SHA","")
+    f.need(re.fullmatch("[0-9a-f]{40}",current) is not None,"EVENT_HEAD")
+    actual=subprocess.run(["git","rev-parse","HEAD"],capture_output=True,text=True,check=True,timeout=10).stdout.strip()
+    f.need(actual==pin,"CHECKOUT_PIN")
     for args in (["merge-base","--is-ancestor",pin,head],
-                 ["merge-base","--is-ancestor",head,"HEAD"],
-                 ["diff","--exit-code",pin,head,"--",*PIN_PATHS]):
+                 ["merge-base","--is-ancestor",head,current],
+                 ["diff","--exit-code",pin,head,"--",*PIN_PATHS],
+                 ["diff","--exit-code","HEAD","--"]):
         f.need(subprocess.run(["git",*args],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=20).returncode==0,"SOURCE_REVISION")
+
+def bound_source(source_sha,pin):
+    f.need(isinstance(pin,str) and re.fullmatch("[0-9a-f]{40}",pin) is not None,"REVIEWED_REVISION")
+    f.need(isinstance(source_sha,str) and re.fullmatch("[0-9a-f]{64}",source_sha) is not None,"SOURCE_SHA")
+    return f.digest(dict(source_sha256=source_sha,reviewed_revision=pin))
 
 def scope(now, *, sessions=reviewed_sessions, opening=session_open):
     f.need(now.tzinfo is not None,"CLOCK")
@@ -79,7 +92,7 @@ def capture(env, *, clock=lambda:datetime.now(f.KST), read=read_prefix, select=f
     raw,idx,days,h=read(env["NOVA_VOLUME_RESEARCH_DSN"],d,start)
     rows=select(raw,idx,days)
     if scope_for(clock())!=first:return dict(state="CAPTURE_DEADLINE_PASSED",**SAFETY),None
-    receipt=f.commitment(rows,d,e,op,h,key(env),int(env["GITHUB_RUN_ID"]))
+    receipt=f.commitment(rows,d,e,op,bound_source(h,env["NOVA_UNIFIED_FORWARD_REVIEWED_SHA"]),key(env),int(env["GITHUB_RUN_ID"]))
     return dict(state="DRAFT_CAPTURED",**SAFETY),receipt
 
 def metadata(run,listing,run_id,now):
@@ -125,6 +138,7 @@ def review(env,run_id,*,client=None,clock=lambda:datetime.now(f.KST),read=read_p
     actual=[x.strftime("%Y%m%d") for x in reviewed_sessions(date.fromisoformat(d),date.fromisoformat(dates[-1]))]
     f.need(dates[dates.index(d):]==actual,"REVIEWED_CALENDAR")
     opening=datetime.fromisoformat(op)
+    h=bound_source(h,env["NOVA_UNIFIED_FORWARD_REVIEWED_SHA"])
     f.verify(receipt,rows,key(env),dates,created,h,opening,run_id)
     i=dates.index(d)
     if i+5>=len(dates):return dict(state="CALENDAR_EXTENSION_REQUIRED",receipt_verified=True,**SAFETY)
