@@ -25,6 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          ref: ${{ vars.NOVA_UNIFIED_FORWARD_REVIEWED_SHA }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -54,6 +55,7 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          ref: ${{ vars.NOVA_UNIFIED_FORWARD_REVIEWED_SHA }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -83,6 +85,7 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          ref: ${{ vars.NOVA_UNIFIED_FORWARD_REVIEWED_SHA }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@v5
