@@ -37,7 +37,10 @@ def main():
     args=a.pack(q,meta,days)
     assert a.store(WRITER,args,days,connect=conn) is True
     assert a.store(WRITER,args,days,connect=conn) is False
-    assert a.read(WRITER,days,connect=conn)==[q]
+    assert a.read(WRITER,days,connect=conn,expected_pin=meta["reviewed_pin"])==[q]
+    try:a.read(WRITER,days,connect=conn,expected_pin="f"*40)
+    except ValueError as exc:assert str(exc)=="ARCHIVE_PIN"
+    else:raise AssertionError("different cohort pin accepted")
     conflict=dict(q,run_id=99)
     try:a.store(WRITER,a.pack(conflict,meta,days),days,connect=conn)
     except ValueError as exc:assert str(exc)=="CONFLICTING_DAY"
