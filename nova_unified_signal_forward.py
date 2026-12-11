@@ -48,10 +48,16 @@ def calendar(days):
     need(bool(days) and list(days)==sorted(set(days)) and all(valid_day(d) for d in days),"CALENDAR")
 
 def capture_rows(raw, idx, days):
-    """Use as-of stock/index input only. Membership is ephemeral and private."""
+    """Prospective entry point. Historical diagnostics cannot create receipts."""
+    calendar(days)
+    need(days[-1]>=FIRST,"DECISION_SCOPE")
+    return candidate_rows(raw,idx,days)
+
+def candidate_rows(raw,idx,days):
+    """Outcome-free common feature kernel shared with historical preflight."""
     calendar(days)
     decision=days[-1]
-    need(decision>=FIRST and len(days)>=145,"DECISION_SCOPE")
+    need(len(days)>=145,"DECISION_SCOPE")
     need(sorted(raw.BAS_DD.unique())==days and sorted(idx.day.unique())==days,"SOURCE_CUTOFF")
     need(not raw.duplicated(["BAS_DD","ISU_CD"]).any(),"STOCK_ID")
     reg=orig.regimes(idx,days)["KOSPI"][decision]
