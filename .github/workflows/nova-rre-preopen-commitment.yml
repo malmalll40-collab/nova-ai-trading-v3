@@ -1,0 +1,50 @@
+name: NOVA RRE preopen commitment
+on:
+  push:
+    branches: [main]
+    paths: ['nova_rre_preopen_commitment.py', '.github/workflows/nova-rre-preopen-commitment.yml']
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Read-only preflight or actual pre-open commitment'
+        type: choice
+        options: [preflight, capture]
+        default: preflight
+permissions:
+  contents: read
+concurrency:
+  group: nova-rre-preopen-commitment
+  cancel-in-progress: false
+jobs:
+  commitment:
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    environment: nova-atr-research
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check frozen window and source
+        run: |
+          set -euo pipefail
+          pin=27e774d86d69b4bacca4a35d3a70ef2fade789f9
+          git merge-base --is-ancestor "$pin" HEAD
+          git diff --exit-code "$pin" HEAD -- nova_rre_future_window.py nova_regime_reversal_v2.py nova_regime_reversal_v3.py nova_regime_reversal_v4.py nova_regime_reversal_v5.py nova_regime_reversal_v6.py nova_signal_evolution_batch.py nova_atr_reversal_research.py nova_rre_exit_audit.py nova_rre_path_diagnostic.py nova_regime_gap_recovery_audit.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.16'
+      - run: python -m pip install -r requirements.txt
+      - name: Read-only source preflight or manual commitment
+        env:
+          NOVA_ATR_SOURCE_READ_DSN: ${{ secrets.NOVA_ATR_SOURCE_READ_DSN }}
+          NOVA_RRE_COMMITMENT_KEY: ${{ secrets.NOVA_RRE_COMMITMENT_KEY }}
+          MODE: ${{ inputs.mode || 'preflight' }}
+        run: python -m nova_rre_preopen_commitment "$MODE" --output "$RUNNER_TEMP/rre-preopen-commitment.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rre-preopen-commitment-${{ github.run_id }}
+          path: ${{ runner.temp }}/rre-preopen-commitment.json
+          retention-days: 90
+          if-no-files-found: error
