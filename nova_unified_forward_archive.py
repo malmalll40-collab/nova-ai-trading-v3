@@ -112,13 +112,16 @@ def store(dsn,args,days,connect=connection):
         need(q["report"]==json.loads(args[6])["report"],"READBACK_CONFLICT")
     return not bool(old)
 
-def read(dsn,days,connect=connection):
+def read(dsn,days,connect=connection,expected_pin=None):
     with connect(dsn) as db:
         identity(db,True)
         now=db.execute("SELECT clock_timestamp()").fetchone()[0]
         rows=db.execute(f"SELECT {COLS} FROM {TABLE} ORDER BY decision_day LIMIT 261").fetchall()
         need(len(rows)<=MAX_ROWS,"ROW_CAP")
-        return [decode(r,days,now)["report"] for r in rows]
+        envelopes=[decode(r,days,now) for r in rows]
+        if expected_pin is not None:
+            need(all(q["metadata"]["reviewed_pin"]==expected_pin for q in envelopes),"ARCHIVE_PIN")
+        return [q["report"] for q in envelopes]
 
 def run(env,mode,artifact_id=0):
     need(env.get("GITHUB_REPOSITORY")==c.REPO and env.get("GITHUB_REF")=="refs/heads/main" and env.get("GITHUB_RUN_ATTEMPT")=="1" and env.get("GITHUB_EVENT_NAME")=="workflow_dispatch"  ,"TRUSTED_MAIN")
@@ -126,7 +129,7 @@ def run(env,mode,artifact_id=0):
     c.check_head(env["NOVA_UNIFIED_FORWARD_REVIEWED_SHA"],env["GITHUB_SHA"])
     days=days_config();dsn=env["NOVA_UNIFIED_ARCHIVE_WRITER_DSN"];now=datetime.now(f.KST)
     if mode=="preflight":
-        rows=read(dsn,days)
+        rows=read(dsn,days,expected_pin=env["NOVA_UNIFIED_FORWARD_REVIEWED_SHA"])
         return dict(state="ARCHIVE_READ_ONLY_PREFLIGHT_OK",rows=len(rows),db_write=False,signal_authorized=False,orders_enabled=False,adoption="HOLD")
     if mode=="archive":
         need(type(artifact_id) is int and artifact_id>0,"ARTIFACT_ID")
@@ -137,7 +140,7 @@ def run(env,mode,artifact_id=0):
     eligible,_=c.cr.analysis_publication(now)
     expected=[d for i,d in enumerate(days) if i+5<len(days) and days[i+5] in eligible]
     extension=now.date()>date.fromisoformat(days[-1]) or any(d in eligible for d in days[-5:])
-    result=m.aggregate(read(dsn,days),days,expected,calendar_extension_required=extension)
+    result=m.aggregate(read(dsn,days,expected_pin=env["NOVA_UNIFIED_FORWARD_REVIEWED_SHA"]),days,expected,calendar_extension_required=extension)
     result.update(archive_integrity_verified=True,provenance_authenticated_at_archival=True,external_provenance_reverified_now=False)
     return result
 
