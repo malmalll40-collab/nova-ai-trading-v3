@@ -133,7 +133,7 @@ def review(env,run_id,*,client=None,clock=lambda:datetime.now(f.KST),read=read_p
     rr,_,dd,_=read(dsn,end,now)
     f.need(dd==dates[:i+6],"OUTCOME_CALENDAR")
     q=f.review_committed(receipt,rows,key(env),dates,created,h,opening,run_id,rr[rr.BAS_DD.isin(dates[i:i+6])],end)
-    return dict(state="AUTHENTICATED_SINGLE_RECEIPT_RESEARCH_ONLY",receipt_verified=True,run_id=run_id,decision_day=d,results=q["results"],independent_performance_verified=False,**SAFETY)
+    return dict(state="AUTHENTICATED_SINGLE_RECEIPT_RESEARCH_ONLY",receipt_verified=True,run_id=run_id,decision_day=d,entry_day=e,exit_day=end,policy_sha256=f.digest(f.POLICY),capture_artifact_id=aid,capture_artifact_sha256=sha,results=q["results"],independent_performance_verified=False,**SAFETY)
 
 def main():
     p=argparse.ArgumentParser();p.add_argument("mode",choices=("capture","review"));p.add_argument("--run-id",type=int,default=0);a=p.parse_args()
@@ -150,6 +150,8 @@ def main():
             with open(env["GITHUB_OUTPUT"],"a") as x:x.write("committed="+str(receipt is not None).lower()+"\n")
         else:
             q=review(env,a.run_id)
+            if q["state"]=="AUTHENTICATED_SINGLE_RECEIPT_RESEARCH_ONLY":
+                Path(env["RUNNER_TEMP"],"unified-daily-review.json").write_bytes(f.canonical(q))
         print("UNIFIED_FORWARD_STATUS",json.dumps(q,allow_nan=False),flush=True)
     except Exception as exc:
         print("UNIFIED_FORWARD_BLOCKED",json.dumps(dict(error_type=type(exc).__name__,**SAFETY)),flush=True)
