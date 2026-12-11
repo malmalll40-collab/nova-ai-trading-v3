@@ -56,11 +56,11 @@ def test_capture_rows_actual_feature_pipeline(monkeypatch):
     for j,m in enumerate(('KOSPI','KOSDAQ')):
         codes=[f'{j*10000+i+1:06d}' for i in range(400)]
         k=np.repeat(np.arange(400),n);t=np.tile(np.arange(n),400)
-        px=10000+20*k+80*t
+        px=10000+20*k+80*t+350*(t==n-1)
         hi=px+400;lo=px-350
         v=np.where(t==n-1,30000,20000)
         frames.append(pd.DataFrame(dict(market=m,BAS_DD=np.tile(dates,400),ISU_CD=np.repeat(codes,n),
-            TDD_CLSPRC=px,CMPPREVDD_PRC=80,TDD_OPNPRC=px-100,TDD_HGPRC=hi,TDD_LWPRC=lo,
+            TDD_CLSPRC=px,CMPPREVDD_PRC=np.where(t==n-1,430,80),TDD_OPNPRC=px-100,TDD_HGPRC=hi,TDD_LWPRC=lo,
             ACC_TRDVOL=v,ACC_TRDVAL=px*v,LIST_SHRS=1000000,MKTCAP=px*1000000)))
         indices.append(pd.DataFrame(dict(day=dates,market=m,close=1000+3*np.arange(n))))
     raw=pd.concat(frames,ignore_index=True);idx=pd.concat(indices,ignore_index=True)
@@ -70,6 +70,7 @@ def test_capture_rows_actual_feature_pipeline(monkeypatch):
     assert all(r[0]=='core_pps_up' for r in rows)
     assert len({r[1] for r in rows})==400
     assert all(type(r[2]) is bool for r in rows)
+    assert any(r[2] for r in rows)
     # The exact latest-day baseline must agree with the independent historical
     # feature-panel calculation, not just an arbitrary positive fixture.
     from research_energy_pro.pps_historical import feature_panel,selection_rows
@@ -78,5 +79,9 @@ def test_capture_rows_actual_feature_pipeline(monkeypatch):
     ready=ready[(ready.day==dates[-1])&f.native.ready_features(ready)]
     want=set(base.loc[base.day.eq(dates[-1]),'code'])&set(ready.code)&set(frames[0].ISU_CD)
     assert {r[1] for r in rows}==want
+    core=set(base.loc[base.day.eq(dates[-1])&base.core,'code'])
+    lookup=ready.set_index('code').to_dict('index')
+    want_hits={c for c in want&core if f.flags(lookup[c])['core_pps'] is True}
+    assert {r[1] for r in rows if r[2]}==want_hits
     with pytest.raises(ValueError,match='SOURCE_CUTOFF'):
         f.capture_rows(raw,idx,dates[:-1])
