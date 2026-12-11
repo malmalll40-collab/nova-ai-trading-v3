@@ -75,3 +75,18 @@ def test_auto_archive_only_approved_daily_review(monkeypatch,tmp_path):
     with pytest.raises(ValueError,match="REVIEW_RUN"):z.run(env,"auto")
     run["head_branch"]="main";env["NOVA_UNIFIED_ARCHIVE_ENABLED"]="0"
     with pytest.raises(ValueError,match="DISABLED"):z.run(env,"auto")
+
+def test_environment_flags_checked_after_job_admission():
+    from pathlib import Path
+    import re
+    root=Path(__file__).resolve().parents[1]/".github/workflows"
+    for name,expected in (("nova-unified-forward.yml",4),("nova-unified-forward-archive.yml",1)):
+        body=(root/name).read_text()
+        assert not any("vars.NOVA_UNIFIED_" in line for line in body.splitlines() if line.startswith("    if:"))
+        blocks=re.split(r"(?m)^  [a-z_]+:\n",body.split("jobs:\n",1)[1])
+        gates=[x for x in blocks if "id: enabled" in x]
+        assert len(gates)==expected
+        for block in gates:
+            steps=re.split(r"(?m)^      - ",block.split("    steps:\n",1)[1])[1:]
+            assert "id: enabled" in steps[0] and "secrets." not in steps[0]
+            assert all("if: steps.enabled.outputs.ready == '1'" in step for step in steps[1:])
