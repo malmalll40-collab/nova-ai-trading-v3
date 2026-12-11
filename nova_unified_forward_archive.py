@@ -121,9 +121,13 @@ def read(dsn,days,connect=connection):
         return [decode(r,days,now)["report"] for r in rows]
 
 def run(env,mode,artifact_id=0):
-    need(env.get("GITHUB_REPOSITORY")==c.REPO and env.get("GITHUB_REF")=="refs/heads/main" and env.get("GITHUB_RUN_ATTEMPT")=="1" and env.get("GITHUB_EVENT_NAME")=="workflow_dispatch" and env.get("NOVA_UNIFIED_FORWARD_ENABLED")=="1" and env.get("NOVA_UNIFIED_ARCHIVE_ENABLED")=="1","DISABLED")
+    need(env.get("GITHUB_REPOSITORY")==c.REPO and env.get("GITHUB_REF")=="refs/heads/main" and env.get("GITHUB_RUN_ATTEMPT")=="1" and env.get("GITHUB_EVENT_NAME")=="workflow_dispatch"  ,"TRUSTED_MAIN")
+    need(mode=="preflight" or (env.get("NOVA_UNIFIED_FORWARD_ENABLED")=="1" and env.get("NOVA_UNIFIED_ARCHIVE_ENABLED")=="1"),"DISABLED")
     c.check_head(env["NOVA_UNIFIED_FORWARD_REVIEWED_SHA"],env["GITHUB_SHA"])
     days=days_config();dsn=env["NOVA_UNIFIED_ARCHIVE_WRITER_DSN"];now=datetime.now(f.KST)
+    if mode=="preflight":
+        rows=read(dsn,days)
+        return dict(state="ARCHIVE_READ_ONLY_PREFLIGHT_OK",rows=len(rows),db_write=False,signal_authorized=False,orders_enabled=False,adoption="HOLD")
     if mode=="archive":
         need(type(artifact_id) is int and artifact_id>0,"ARTIFACT_ID")
         args=authenticate(env,artifact_id,days,now,c.GitHub(env["GH_TOKEN"]))
@@ -139,7 +143,7 @@ def run(env,mode,artifact_id=0):
 
 if __name__=="__main__":
     import argparse
-    p=argparse.ArgumentParser();p.add_argument("mode",choices=("archive","aggregate"));p.add_argument("--artifact-id",type=int,default=0);a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument("mode",choices=("preflight","archive","aggregate"));p.add_argument("--artifact-id",type=int,default=0);a=p.parse_args()
     try:print("UNIFIED_ARCHIVE_STATUS",json.dumps(run(os.environ,a.mode,a.artifact_id),allow_nan=False),flush=True)
     except Exception as e:
         print("UNIFIED_ARCHIVE_BLOCKED",json.dumps(dict(error_type=type(e).__name__,db_write=None if a.mode=="archive" else False,signal_authorized=False,orders_enabled=False,adoption="HOLD")),flush=True)
