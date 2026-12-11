@@ -38,3 +38,8 @@ test("public anonymous read is explicit opt-in; no credentials needed",async()=>
  assert.equal(q.reports.atr,"DRY_RUN_AUDIT_MISSING");
  assert.equal(q.dispatch_requested,false);
 });
+
+test("recovery treats receipt in a failed completed run as a hold",async()=>{
+ const get=async(p,q)=>p.endsWith("/artifacts")?{total_count:1,artifacts:[{name:"nova-sre-atr-night-20261214",expired:false}]}:p.endsWith("/runs")?q.status?{total_count:0}:{total_count:1,workflow_runs:[{id:123,head_branch:"main",head_repository:{full_name:"malmalll40-collab/nova-ai-trading-v3"},event:"schedule",status:"completed",conclusion:"failure"}]}:{state:"active",path:".github/workflows/"+p.split("/").at(-1)};
+ assert.equal(await inspect("atr",now,get,{conservative:true}),"AUDIT_RECEIPT_METADATA_EXISTS");
+});
