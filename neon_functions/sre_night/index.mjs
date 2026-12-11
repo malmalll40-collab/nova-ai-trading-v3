@@ -14,7 +14,7 @@ export function admissible(scheduled,now){
  const s=kst(scheduled),n=kst(now);
  return DAYS.has(n.slice(0,10).replaceAll("-",""))&&s.slice(0,10)===n.slice(0,10)&&s.slice(11,16)==="22:40"&&n.slice(11,16)>="22:40"&&n.slice(11,16)<"23:20"&&now>=scheduled;
 }
-export async function inspect(lane,now,get){
+export async function inspect(lane,now,get,{conservative=false}={}){
  const day=kst(now).slice(0,10),target="nova-sre-"+lane+"-night-"+day.replaceAll("-","");
  const start=new Date(Date.parse(day+"T00:00:00+09:00")-86400000).toISOString();
  const ids=new Set();
@@ -30,7 +30,7 @@ export async function inspect(lane,now,get){
   for(const run of page(await get(base+"/runs",{branch:"main",created:">="+start,per_page:100}),"workflow_runs")){
    if(!Number.isSafeInteger(run.id)||run.id<=0||run.head_branch!=="main"||run.head_repository?.full_name!==REPO||!["schedule","workflow_dispatch","workflow_run"].includes(run.event))throw Error("RUN_IDENTITY");
    if(run.status!=="completed")return "ACTIVE_RUN_HOLD";
-   if(run.conclusion==="success")ids.add(run.id);
+   if(conservative||run.conclusion==="success")ids.add(run.id);
   }
  }
  for(const id of ids){
