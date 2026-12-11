@@ -19,7 +19,7 @@ def test_capture_clock_and_calendar():
 
 def test_capture_deadline_and_no_manual_backfill(monkeypatch):
     monkeypatch.setattr(c.cr,"analysis_publication",lambda t:(["20261214"],[]))
-    env=dict(NOVA_VOLUME_RESEARCH_DSN="test",NOVA_UNIFIED_FORWARD_KEY="a"*64,GITHUB_RUN_ID="42")
+    env=dict(NOVA_VOLUME_RESEARCH_DSN="test",NOVA_UNIFIED_FORWARD_KEY="a"*64,NOVA_UNIFIED_FORWARD_REVIEWED_SHA="c"*40,GITHUB_RUN_ID="42")
     read=lambda dsn,day,t:(None,None,["20261214"],"b"*64)
     select=lambda *a:[("core_pps_up","000001",True)]
     times=iter([NOW,OP])
@@ -27,6 +27,8 @@ def test_capture_deadline_and_no_manual_backfill(monkeypatch):
     assert q["state"]=="CAPTURE_DEADLINE_PASSED" and r is None
     q,r=c.capture(env,clock=lambda:NOW,read=read,select=select,scope_for=sc)
     assert q["state"]=="DRAFT_CAPTURED" and r["run_id"]==42
+    assert r["source_sha256"]==c.bound_source("b"*64,"c"*40)
+    assert c.bound_source("b"*64,"c"*40)!=c.bound_source("b"*64,"d"*40)
 
 def artifact_fixture():
     run=dict(id=42,path=c.WORKFLOW,event="schedule",repository=dict(id=c.REPO_ID),head_repository=dict(id=c.REPO_ID),head_branch="main",run_attempt=1,status="completed",conclusion="success",head_sha="a"*40,created_at="2026-12-14T23:26:00Z",run_started_at="2026-12-14T23:27:00Z",updated_at="2026-12-14T23:45:00Z")
