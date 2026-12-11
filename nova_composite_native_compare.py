@@ -96,7 +96,8 @@ def evaluate(raw,idx,days,source_sha):
         scope_losses[m]["rre_union"]=sum(1 for market,day,code in rre if market==m and (day,code) not in allowed)
         for period in ("ALL",*sorted(set(d[:4] for d in days))):
             for g in ("ALL","A","D","S"):
-                a=x[(x.day.str[:4].eq(period) if period!="ALL" else True)&(x.regime.eq(g) if g!="ALL" else True)]
+                a=x if period=="ALL" else x[x.day.str[:4].eq(period)]
+                if g!="ALL":a=a[a.regime.eq(g)]
                 results.extend(report_rows(a,m,period,g,core,hits,rre))
     return dict(state="NATIVE_SELECTOR_COMMON_SCOPE_RESEARCH_ONLY",source_sha256=source_sha,
         first_day=days[0],last_day=days[-1],sessions=len(days),coverage=coverage,
