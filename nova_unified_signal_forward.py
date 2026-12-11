@@ -161,6 +161,7 @@ def summarize(rows):
             k=[x for x in a if x["known"]];n=len(a);u=n-len(k)
             out[rule+"_"+arm]=dict(signals=n,known=len(k),unknown=u,
                 clean=sum(x["net"]>=3 and x["mae"]>-5 for x in k),
+                adverse5=sum(x["mae"]<=-5 for x in k),
                 stress_mean=sum(x["stress"] for x in k)/len(k) if k else None,
                 conservative=(sum(x["stress"] for x in k)-100*u)/n if n else None)
     return dict(state="PRIVATE_OUTCOME_DIAGNOSTIC_ONLY",results=out,
