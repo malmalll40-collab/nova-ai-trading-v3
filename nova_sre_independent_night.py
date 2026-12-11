@@ -14,7 +14,7 @@ from nova_sre_krx_watchdog import github,ACTIVE
 ROLE="nova_sre_night_claim_writer"
 TABLE="nova_sre_night_v2.claim"
 SAFETY=dict(provider_calls=0,orders_enabled=False,signal_authorized=False,
-            research_db_write=False,independent_observation_verified=False,
+            observation_write=False,independent_observation_verified=False,
             claim_release=False,automatic_retry=False)
 def window(now):
     now=local(now)
@@ -23,6 +23,14 @@ def result(lane,state,*,requested=False,claim_written=False,now=None):
     return dict(version="SRE_INDEPENDENT_NIGHT_V2",lane=lane,state=state,
                 checked_kst=local(now).isoformat() if now else None,
                 dispatch_requested=requested,claim_written=claim_written,**SAFETY)
+
+def dispatched_window(expected_day,now,mode,is_session):
+    """Receiver-side guard, distinct from the sender's shorter window."""
+    now=local(now)
+    return (mode=="outcomes" and expected_day==now.date().isoformat()
+            and "2026-12-11"<=expected_day<="2026-12-30"
+            and time(22,35)<=now.time()<time(23,45)
+            and is_session(now.date()))
 
 def inspect(lane,now,token,is_session):
     def get(path,query):return api_get(path,query,token)
@@ -102,7 +110,7 @@ def run(lane,*,dispatch=False,env=None,clock=None,is_session=None,observer=inspe
         if state!="NO_RECEIPT_READ_ONLY_FALLBACK":return out("CLAIMED_"+state,written=True)
         fresh=local(clock())
         if fresh.date()!=now.date() or not window(fresh):return out("CLAIMED_WINDOW_CLOSED",written=True)
-        ok=sender(token,"/actions/workflows/"+PRIMARY[lane]+"/dispatches",{"ref":"main","inputs":{"mode":"outcomes"}})
+        ok=sender(token,"/actions/workflows/"+PRIMARY[lane]+"/dispatches",{"ref":"main","inputs":{"mode":"outcomes","sre_day":now.date().isoformat()}})
         return out("DISPATCH_ACCEPTED_NOT_AUDIT" if ok is True else "DISPATCH_UNCONFIRMED",True,True)
     except Exception:
         return out("CLAIMED_RESULT_UNCONFIRMED",None,True)
