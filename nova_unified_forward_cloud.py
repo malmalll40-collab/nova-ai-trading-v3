@@ -30,12 +30,16 @@ def check_head(pin, head):
         f.need(subprocess.run(["git",*args],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=20).returncode==0,"SOURCE_REVISION")
 
 def scope(now, *, sessions=reviewed_sessions, opening=session_open):
+    f.need(now.tzinfo is not None,"CLOCK")
     t=now.astimezone(f.KST)
     if not time(8)<=t.time()<time(8,55):return None
     ds=list(sessions(t.date()-timedelta(days=14),t.date()))
+    f.need(ds==sorted(set(ds)) and all(t.date()-timedelta(days=14)<=d<=t.date() for d in ds),"SESSION_SCOPE")
     if len(ds)<2 or ds[-1]!=t.date():return None
     op=opening(t.date())
-    if op is None or op-t<timedelta(minutes=2):return None
+    if op is None:return None
+    f.need(op.tzinfo is not None and op.astimezone(f.KST).date()==t.date(),"OPEN_SCOPE")
+    if op-t<timedelta(minutes=2):return None
     d,e=(x.strftime("%Y%m%d") for x in ds[-2:])
     if d<f.FIRST or d not in cr.EXPECTED or e not in cr.EXPECTED:return None
     return d,e,op.isoformat()
