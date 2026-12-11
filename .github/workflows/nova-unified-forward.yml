@@ -3,10 +3,12 @@ on:
   schedule:
     # Independent opt-in lane, after the existing PPS stage collector and KRX retry.
     - cron: '26 23 * * 0-4'
+    # After the morning publication window: review the latest matured capture.
+    - cron: '15 3 * * 1-5'
   workflow_dispatch:
     inputs:
       capture_run_id:
-        description: Completed scheduled capture run ID, or 0 for all authenticated daily reviews
+        description: Capture run ID, 0 for aggregate, or preflight for historical parity
         required: true
         default: '0'
         type: string
@@ -18,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   capture:
-    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && github.event_name == 'schedule' && vars.NOVA_UNIFIED_FORWARD_ENABLED == '1'
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && github.event_name == 'schedule' && github.event.schedule == '26 23 * * 0-4' && vars.NOVA_UNIFIED_FORWARD_ENABLED == '1'
     runs-on: ubuntu-24.04
     environment: nova-collection
     timeout-minutes: 26
@@ -48,7 +50,7 @@ jobs:
           retention-days: 90
           if-no-files-found: error
   review:
-    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && github.event_name == 'workflow_dispatch' && inputs.capture_run_id != '0' && vars.NOVA_UNIFIED_FORWARD_ENABLED == '1'
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && github.event_name == 'workflow_dispatch' && inputs.capture_run_id != '0' && inputs.capture_run_id != 'preflight' && vars.NOVA_UNIFIED_FORWARD_ENABLED == '1'
     runs-on: ubuntu-24.04
     environment: nova-collection
     timeout-minutes: 40
@@ -98,3 +100,53 @@ jobs:
           NOVA_UNIFIED_FORWARD_REVIEWED_SHA: ${{ vars.NOVA_UNIFIED_FORWARD_REVIEWED_SHA }}
           GH_TOKEN: ${{ github.token }}
         run: python -m nova_unified_multiday_review
+  preflight:
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && github.event_name == 'workflow_dispatch' && inputs.capture_run_id == 'preflight'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: nova-collection
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ vars.NOVA_UNIFIED_FORWARD_REVIEWED_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.16'
+      - run: python -m pip install -r requirements.txt 'psycopg[binary]>=3,<4'
+      - name: Read-only historical candidate and runtime parity
+        env:
+          NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
+          NOVA_UNIFIED_FORWARD_KEY: ${{ secrets.NOVA_UNIFIED_FORWARD_KEY }}
+          NOVA_UNIFIED_FORWARD_REVIEWED_SHA: ${{ vars.NOVA_UNIFIED_FORWARD_REVIEWED_SHA }}
+        run: python -m nova_unified_forward_preflight
+  auto_review:
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && github.event_name == 'schedule' && github.event.schedule == '15 3 * * 1-5' && vars.NOVA_UNIFIED_FORWARD_ENABLED == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: nova-collection
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ vars.NOVA_UNIFIED_FORWARD_REVIEWED_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.16'
+      - run: python -m pip install -r requirements.txt 'psycopg[binary]>=3,<4'
+      - name: Review latest mature authenticated capture
+        env:
+          NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
+          NOVA_UNIFIED_FORWARD_KEY: ${{ secrets.NOVA_UNIFIED_FORWARD_KEY }}
+          NOVA_UNIFIED_FORWARD_ENABLED: ${{ vars.NOVA_UNIFIED_FORWARD_ENABLED }}
+          NOVA_UNIFIED_FORWARD_REVIEWED_SHA: ${{ vars.NOVA_UNIFIED_FORWARD_REVIEWED_SHA }}
+          GH_TOKEN: ${{ github.token }}
+        run: python -m nova_unified_auto_review
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unified-daily-review
+          path: ${{ runner.temp }}/unified-daily-review.json
+          retention-days: 90
+          if-no-files-found: ignore
