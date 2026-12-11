@@ -40,17 +40,25 @@ export async function inspect(lane,now,get){
  return "DRY_RUN_AUDIT_MISSING";
 }
 function getter(token){
+ // Public repository only. Share the budget/cache across both lane scans.
+ let remaining=45;
+ const cache=new Map();
  return async(path,query)=>{
   const url=ROOT+path+"?"+new URLSearchParams(query);
-  const response=await fetch(url,{method:"GET",redirect:"error",headers:{Authorization:"Bearer "+token,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"},signal:AbortSignal.timeout(10000)});
+  if(cache.has(url))return cache.get(url);
+  if(remaining--<=0)throw Error("API_BUDGET");
+  const headers={Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"};
+  if(token)headers.Authorization="Bearer "+token;
+  const response=await fetch(url,{method:"GET",redirect:"error",headers,signal:AbortSignal.timeout(10000)});
   if(!response.ok)throw Error("ACTIONS_READ_FAILED");
   const buf=await response.arrayBuffer();
   if(buf.byteLength>4000000)throw Error("RESPONSE_CAP");
-  return JSON.parse(new TextDecoder().decode(buf));
+  const q=JSON.parse(new TextDecoder().decode(buf));
+  cache.set(url,q);return q;
  };
 }
 export async function handle(request,{env=process.env,clock=()=>new Date(),get}={}){
- const out=(state,extra={})=>Response.json({state,...safety,...extra});
+ const out=(state,extra={})=>{const q={state,...safety,...extra};console.log(JSON.stringify(q));return Response.json(q);};
  if(request.method!=="POST"||new URL(request.url).pathname!=="/"||!request.headers.get("x-neon-trigger-invocation-id"))return new Response(null,{status:401});
  try{
   const body=await request.json();
@@ -59,7 +67,7 @@ export async function handle(request,{env=process.env,clock=()=>new Date(),get}=
   if(!admissible(new Date(body.data.scheduled_at),now))return out("OUTSIDE_REVIEWED_OCCURRENCE");
   if(env.NOVA_SRE_NEON_READ_ENABLED!=="1")return out("DRY_RUN_DISABLED");
   const token=env.NOVA_SRE_NIGHT_READ_TOKEN;
-  if(!token)return out("READ_CREDENTIAL_NOT_READY");
+  if(!token&&env.NOVA_SRE_PUBLIC_READ_ENABLED!=="1")return out("READ_CREDENTIAL_NOT_READY");
   const read=get||getter(token);
   const reports={};
   for(const lane of Object.keys(PRIMARY)){
@@ -67,8 +75,7 @@ export async function handle(request,{env=process.env,clock=()=>new Date(),get}=
    reports[lane]=await inspect(lane,now,read);
   }
   const q={state:"READ_ONLY_REVIEW",scheduled_at:body.data.scheduled_at,reports};
-  console.log(JSON.stringify({...q,...safety}));
-  return out(q.state,{reports});
+  return out(q.state,{scheduled_at:q.scheduled_at,reports});
  }catch{return out("READ_UNCONFIRMED");}
 }
 export default {fetch:request=>handle(request)};
