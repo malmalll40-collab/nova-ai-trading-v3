@@ -16,7 +16,7 @@ import nova_unified_signal_forward as f
 
 WORKFLOW=".github/workflows/nova-unified-forward.yml"
 MEMBER="unified-preopen.json"
-PIN_PATHS=(":(glob)**/*.py", "requirements.txt", WORKFLOW)
+PIN_PATHS=(":(glob)**/*.py", "requirements.txt", WORKFLOW, ".github/workflows/nova-unified-forward-archive.yml", "research_unified_forward_archive_v1.sql")
 MAX_ZIP=32768
 MAX_BODY=8192
 SAFETY=dict(adoption="HOLD",signal_authorized=False,orders_enabled=False,db_write=False,provider_calls=0)
