@@ -44,6 +44,7 @@ def hexstr(x,n):
     return isinstance(x,str) and re.fullmatch("[0-9a-f]{"+str(n)+"}",x) is not None
 
 def pack(q,meta,days):
+    need(set(q)=={"state","receipt_verified","run_id","decision_day","entry_day","exit_day","policy_sha256","capture_artifact_id","capture_artifact_sha256","results","independent_performance_verified",*c.SAFETY},"REPORT_SCHEMA")
     m.validate_daily(q,days)
     need(set(meta)=={"review_artifact_id","review_run_id","review_artifact_sha256","reviewed_at","head_sha","reviewed_pin"},"METADATA")
     for k in ("review_artifact_id","review_run_id"):
@@ -92,9 +93,9 @@ def authenticate(env,artifact_id,days,now,client):
     return pack(q,meta,days)
 
 def store(dsn,args,days,connect=connection):
-    now=datetime.now(f.KST)
     with connect(dsn) as db:
         identity(db,False)
+        now=db.execute("SELECT clock_timestamp()").fetchone()[0]
         need(db.execute("SELECT pg_try_advisory_xact_lock(601576487)").fetchone()==(True,),"ARCHIVE_BUSY")
         old=db.execute(f"SELECT {COLS} FROM {TABLE} WHERE decision_day=%s",(args[0],)).fetchone()
         if old:
@@ -107,7 +108,7 @@ def store(dsn,args,days,connect=connection):
         identity(db,True)
         row=db.execute(f"SELECT {COLS} FROM {TABLE} WHERE decision_day=%s",(args[0],)).fetchone()
         need(row is not None,"MISSING_READBACK")
-        q=decode(row,days,datetime.now(f.KST))
+        q=decode(row,days,db.execute("SELECT clock_timestamp()").fetchone()[0])
         need(q["report"]==json.loads(args[6])["report"],"READBACK_CONFLICT")
     return not bool(old)
 
