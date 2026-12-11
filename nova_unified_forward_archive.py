@@ -123,6 +123,14 @@ def read(dsn,days,connect=connection,expected_pin=None):
             need(all(q["metadata"]["reviewed_pin"]==expected_pin for q in envelopes),"ARCHIVE_PIN")
         return [q["report"] for q in envelopes]
 
+def aggregate_stored(dsn,days,pin,now):
+    eligible,_=c.cr.analysis_publication(now)
+    expected=[d for i,d in enumerate(days) if i+5<len(days) and days[i+5] in eligible]
+    extension=now.date()>date.fromisoformat(days[-1]) or any(d in eligible for d in days[-5:])
+    result=m.aggregate(read(dsn,days,expected_pin=pin),days,expected,calendar_extension_required=extension)
+    result.update(archive_integrity_verified=True,provenance_authenticated_at_archival=True,external_provenance_reverified_now=False)
+    return result
+
 def run(env,mode,artifact_id=0):
     need(env.get("GITHUB_REPOSITORY")==c.REPO and env.get("GITHUB_REF")=="refs/heads/main" and env.get("GITHUB_RUN_ATTEMPT")=="1" and env.get("GITHUB_EVENT_NAME")==("workflow_run" if mode=="auto" else "workflow_dispatch"),"TRUSTED_MAIN")
     need(mode=="preflight" or (env.get("NOVA_UNIFIED_FORWARD_ENABLED")=="1" and env.get("NOVA_UNIFIED_ARCHIVE_ENABLED")=="1"),"DISABLED")
@@ -148,19 +156,15 @@ def run(env,mode,artifact_id=0):
         need(len(matches)==1 and matches[0]["expired"] is False,"REVIEW_ARTIFACT")
         args=authenticate(env,matches[0]["id"],days,now,client)
         wrote=store(dsn,args,days)
-        return dict(state="AUTO_ARCHIVE_READBACK_VERIFIED",db_write=wrote,adoption="HOLD",signal_authorized=False,orders_enabled=False)
+        result=aggregate_stored(dsn,days,env["NOVA_UNIFIED_FORWARD_REVIEWED_SHA"],now)
+        return dict(state="AUTO_ARCHIVE_READBACK_VERIFIED",db_write=wrote,adoption="HOLD",signal_authorized=False,orders_enabled=False,multiday=result)
     if mode=="archive":
         need(type(artifact_id) is int and artifact_id>0,"ARTIFACT_ID")
         args=authenticate(env,artifact_id,days,now,c.GitHub(env["GH_TOKEN"]))
         wrote=store(dsn,args,days)
         return dict(state="ARCHIVE_READBACK_VERIFIED",db_write=wrote,adoption="HOLD",signal_authorized=False,orders_enabled=False)
     need(mode=="aggregate","MODE")
-    eligible,_=c.cr.analysis_publication(now)
-    expected=[d for i,d in enumerate(days) if i+5<len(days) and days[i+5] in eligible]
-    extension=now.date()>date.fromisoformat(days[-1]) or any(d in eligible for d in days[-5:])
-    result=m.aggregate(read(dsn,days,expected_pin=env["NOVA_UNIFIED_FORWARD_REVIEWED_SHA"]),days,expected,calendar_extension_required=extension)
-    result.update(archive_integrity_verified=True,provenance_authenticated_at_archival=True,external_provenance_reverified_now=False)
-    return result
+    return aggregate_stored(dsn,days,env["NOVA_UNIFIED_FORWARD_REVIEWED_SHA"],now)
 
 if __name__=="__main__":
     import argparse
