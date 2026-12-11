@@ -1,6 +1,7 @@
-import {test} from "node:test";
-import assert from "node:assert/strict";
-import {handle,admissible,inspect} from "../neon_functions/sre_night/index.mjs";
+const {test,before}=require("node:test");
+const assert=require("node:assert/strict");
+let handle,admissible,inspect;
+before(async()=>{({handle,admissible,inspect}=await import("../neon_functions/sre_night/index.mjs"));});
 const now=new Date("2026-12-14T13:45:00Z"),scheduled="2026-12-14T13:40:00Z";
 const request=(header=true,s=scheduled)=>new Request("https://example.invalid/",{method:"POST",headers:{"content-type":"application/json",...(header?{"x-neon-trigger-invocation-id":"fixture"}:{})},body:JSON.stringify({data:{scheduled_at:s}})});
 const opt={clock:()=>now,env:{NOVA_SRE_NEON_READ_ENABLED:"1",NOVA_SRE_NIGHT_READ_TOKEN:"fixture"}};
