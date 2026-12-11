@@ -26,7 +26,7 @@ SELECT r.rolcanlogin AND NOT(r.rolinherit OR r.rolsuper OR r.rolcreatedb OR r.ro
       AND has_column_privilege(current_user,a.attrelid,a.attnum,'INSERT'))=%s::text[]
  AND NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
    WHERE n.nspname NOT IN ('pg_catalog','information_schema','nova_unified_forward_v1')
-   AND n.nspname NOT LIKE 'pg_toast%' AND c.relkind IN ('r','p','v','m','f')
+   AND left(n.nspname,8)<>'pg_toast' AND c.relkind IN ('r','p','v','m','f')
    AND (has_table_privilege(current_user,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER,REFERENCES')
    OR has_any_column_privilege(current_user,c.oid,'SELECT,INSERT,UPDATE,REFERENCES')))
  FROM pg_roles r WHERE r.rolname=current_user
