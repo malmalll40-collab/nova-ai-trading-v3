@@ -173,3 +173,5 @@ jobs:
 
       - name: Verify dedicated paper cloud account storage
         run: python integration_checks/paper_cloud_postgres.py
+      - name: Verify independent SRE night claim storage
+        run: python integration_checks/sre_night_claim_postgres.py
