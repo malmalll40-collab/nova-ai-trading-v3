@@ -1,5 +1,9 @@
 name: NOVA unified forward archive
 on:
+  workflow_run:
+    workflows: ['NOVA unified forward research']
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       mode:
@@ -20,7 +24,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   archive:
-    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && github.event_name == 'workflow_dispatch'
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == 'malmalll40-collab/nova-ai-trading-v3' && github.event.workflow_run.head_branch == 'main' && vars.NOVA_UNIFIED_FORWARD_ENABLED == '1' && vars.NOVA_UNIFIED_ARCHIVE_ENABLED == '1'))
     runs-on: ubuntu-24.04
     environment: nova-collection
     timeout-minutes: 15
@@ -41,6 +45,6 @@ jobs:
           NOVA_UNIFIED_FORWARD_REVIEWED_SHA: ${{ vars.NOVA_UNIFIED_FORWARD_REVIEWED_SHA }}
           NOVA_UNIFIED_ARCHIVE_WRITER_DSN: ${{ secrets.NOVA_UNIFIED_ARCHIVE_WRITER_DSN }}
           GH_TOKEN: ${{ github.token }}
-          MODE: ${{ inputs.mode }}
-          ARTIFACT_ID: ${{ inputs.artifact_id }}
+          MODE: ${{ github.event_name == 'workflow_run' && 'auto' || inputs.mode }}
+          ARTIFACT_ID: ${{ inputs.artifact_id || '0' }}
         run: python -m nova_unified_forward_archive "$MODE" --artifact-id "$ARTIFACT_ID"
