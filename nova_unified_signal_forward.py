@@ -93,20 +93,21 @@ def check_rows(rows):
         seen.add(code);kinds.add(rule)
     need(len(kinds)<=1,"REGIME")
 
-def commitment(rows,decision,entry,opening,source_sha,key):
+def commitment(rows,decision,entry,opening,source_sha,key,run_id):
     check_rows(rows)
     need(valid_day(decision) and valid_day(entry) and FIRST<=decision<entry,"DATE")
     need(isinstance(key,bytes) and len(key)==32,"KEY")
     need(isinstance(source_sha,str) and re.fullmatch("[0-9a-f]{64}",source_sha) is not None,"SOURCE_SHA")
+    need(type(run_id) is int and run_id>0,"RUN_ID")
     op=datetime.fromisoformat(opening)
     need(op.tzinfo is not None and op.astimezone(KST).strftime("%Y%m%d")==entry,"OPEN")
     meta=dict(policy_sha256=digest(POLICY),decision_day=decision,entry_day=entry,
-              opening=opening,source_sha256=source_sha)
+              opening=opening,source_sha256=source_sha,run_id=run_id)
     tag=hmac.new(key,canonical(dict(meta=meta,rows=sorted(rows))),hashlib.sha256).hexdigest()
     return dict(meta,commitment_hmac_sha256=tag,state="UNIFIED_PREOPEN_DRAFT",
                 external_provenance_verified=False,signal_authorized=False,orders_enabled=False)
 
-def verify(receipt,rows,key,days,created,source_sha,opening):
+def verify(receipt,rows,key,days,created,source_sha,opening,run_id):
     # created/opening/source_sha must come from trusted callers, not the draft.
     calendar(days)
     d,e=receipt["decision_day"],receipt["entry_day"]
@@ -114,7 +115,7 @@ def verify(receipt,rows,key,days,created,source_sha,opening):
     need(created.tzinfo is not None and opening.tzinfo is not None,"TIMEZONE")
     t=created.astimezone(KST);op=opening.astimezone(KST)
     need(t.strftime("%Y%m%d")==e and time(8)<=t.time()<time(8,55) and op-t>=timedelta(minutes=2),"PREOPEN")
-    expect=commitment(rows,d,e,opening.isoformat(),source_sha,key)
+    expect=commitment(rows,d,e,opening.isoformat(),source_sha,key,run_id)
     need(hmac.compare_digest(canonical(expect),canonical(receipt)),"COMMITMENT")
     return True
 
@@ -165,3 +166,14 @@ def summarize(rows):
     return dict(state="PRIVATE_OUTCOME_DIAGNOSTIC_ONLY",results=out,
                 external_provenance_verified=False,independent_performance_verified=False,
                 signal_authorized=False,orders_enabled=False,adoption="HOLD")
+
+def review_committed(receipt,rows,key,days,created,source_sha,opening,run_id,raw,published_through):
+    """Validate the local commitment before consuming any outcomes.
+    External provenance must be authenticated separately by a trusted runner.
+    """
+    verify(receipt,rows,key,days,created,source_sha,opening,run_id)
+    need(published_through in days,"PUBLICATION")
+    i=days.index(receipt["decision_day"])
+    if i+5>=len(days) or days[i+5]>published_through:
+        return dict(state="PENDING_MATURITY",signal_authorized=False,orders_enabled=False,adoption="HOLD")
+    return summarize(outcomes(rows,receipt["decision_day"],days,raw))
