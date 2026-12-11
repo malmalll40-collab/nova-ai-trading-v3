@@ -1,0 +1,77 @@
+from datetime import datetime,timedelta
+import json
+import pandas as pd
+import pytest
+import nova_unified_forward_preflight as p
+import nova_unified_auto_review as a
+import nova_unified_forward_archive as z
+
+NOW=datetime.fromisoformat("2026-12-23T12:15:00+09:00")
+
+def test_preflight_historical_membership_and_time(monkeypatch):
+    days=pd.bdate_range(end="2026-12-09",periods=146).strftime("%Y%m%d").tolist()
+    raw=pd.DataFrame({"BAS_DD":days})
+    idx=pd.DataFrame({"day":days})
+    regimes={d:"S" for d in days}
+    regimes[days[-2]]="A";regimes[days[-1]]="D"
+    monkeypatch.setattr(p.f.orig,"regimes",lambda i,d:{"KOSPI":regimes})
+    def rows(r,i,d):
+        assert r.BAS_DD.max()==i.day.max()==d[-1]
+        return [("core_pps_up" if regimes[d[-1]]=="A" else "relative_turn_down","000001",True)]
+    ticks=iter(range(8))
+    q=p.evaluate(raw,idx,days,"a"*64,3,select=rows,compare=rows,clock=lambda:next(ticks))
+    assert q["state"]=="HISTORICAL_PREFLIGHT_OK" and q["prospective_receipt"] is False
+    assert [x["regime"] for x in q["diagnostics"]]==["A","D"]
+    assert q["db_write"] is False and q["signal_authorized"] is False
+    with pytest.raises(ValueError,match="MEMBERSHIP_PARITY"):
+        p.evaluate(raw,idx,days,"a"*64,0,select=rows,compare=lambda *x:[])
+
+def test_preflight_rejects_prospective_date():
+    with pytest.raises(ValueError,match="HISTORICAL_ONLY"):
+        p.evaluate(None,None,[p.f.FIRST],"a"*64,0)
+
+def test_due_waits_exact_five_sessions(monkeypatch):
+    days=["20261214","20261215","20261216","20261217","20261218","20261221","20261222"]
+    monkeypatch.setattr(a.c.cr,"EXPECTED",days)
+    monkeypatch.setattr(a.c.cr,"analysis_publication",lambda t:(days[:5],[]))
+    assert a.due(NOW) is None
+    monkeypatch.setattr(a.c.cr,"analysis_publication",lambda t:(days[:6],[]))
+    assert a.due(NOW)==("20261214","20261215")
+    monkeypatch.setattr(a.c.cr,"analysis_publication",lambda t:(days,[]))
+    assert a.due(NOW)==("20261215","20261216")
+
+def test_missing_capture_never_calls_review(monkeypatch,tmp_path):
+    monkeypatch.setattr(a.c,"check_head",lambda *args:None)
+    monkeypatch.setattr(a,"due",lambda now:("20261214","20261215"))
+    monkeypatch.setattr(a,"capture_run",lambda *args:None)
+    env=dict(GITHUB_REPOSITORY=a.c.REPO,GITHUB_REF="refs/heads/main",
+        GITHUB_RUN_ATTEMPT="1",GITHUB_EVENT_NAME="schedule",
+        NOVA_UNIFIED_FORWARD_ENABLED="1",NOVA_UNIFIED_FORWARD_REVIEWED_SHA="a"*40,
+        GITHUB_SHA="a"*40,RUNNER_TEMP=str(tmp_path))
+    def fail(*args,**kw):raise AssertionError("unexpected review")
+    q=a.run(env,clock=lambda:NOW,client=object(),review=fail)
+    assert q["state"]=="MISSING_PREOPEN_CAPTURE"
+    assert not list(tmp_path.iterdir()) and q["db_write"] is False
+
+def test_auto_archive_only_approved_daily_review(monkeypatch,tmp_path):
+    event=tmp_path/"event.json";event.write_text(json.dumps({"workflow_run":{"id":123}}))
+    env=dict(GITHUB_REPOSITORY=z.c.REPO,GITHUB_REF="refs/heads/main",GITHUB_RUN_ATTEMPT="1",
+        GITHUB_EVENT_NAME="workflow_run",GITHUB_EVENT_PATH=str(event),GITHUB_SHA="a"*40,
+        NOVA_UNIFIED_FORWARD_ENABLED="1",NOVA_UNIFIED_ARCHIVE_ENABLED="1",
+        NOVA_UNIFIED_FORWARD_REVIEWED_SHA="a"*40,NOVA_UNIFIED_ARCHIVE_WRITER_DSN="test",GH_TOKEN="test")
+    monkeypatch.setattr(z.c,"check_head",lambda *args:None)
+    monkeypatch.setattr(z,"days_config",lambda:["20261214"])
+    run=dict(id=123,path=z.c.WORKFLOW,repository=dict(id=z.c.REPO_ID),
+        head_repository=dict(id=z.c.REPO_ID),head_branch="main",run_attempt=1,
+        status="completed",conclusion="success",event="schedule",head_sha="a"*40)
+    listing=dict(total_count=1,artifacts=[dict(name="unified-preopen-123")])
+    class Client:
+        def get(self,path):return listing if "/artifacts" in path else run
+    monkeypatch.setattr(z.c,"GitHub",lambda token:Client())
+    def fail(*args,**kw):raise AssertionError("unexpected DB operation")
+    monkeypatch.setattr(z,"store",fail)
+    assert z.run(env,"auto")["state"]=="NO_DAILY_REVIEW_TO_ARCHIVE"
+    run["head_branch"]="feature"
+    with pytest.raises(ValueError,match="REVIEW_RUN"):z.run(env,"auto")
+    run["head_branch"]="main";env["NOVA_UNIFIED_ARCHIVE_ENABLED"]="0"
+    with pytest.raises(ValueError,match="DISABLED"):z.run(env,"auto")
