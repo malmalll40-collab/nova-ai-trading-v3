@@ -72,10 +72,10 @@ def aggregate(reports,days,expected,*,calendar_extension_required=False):
     return dict(state="MULTIDAY_RESEARCH_ONLY",policy_sha256=f.digest(f.POLICY),expected=expected,verified=sorted(by_day),missing=missing,results=out,overlapping_opportunities=True,independent_performance_verified=False,**cloud.SAFETY)
 
 def artifact(client,a,now,pin):
-    # Verify the successful main-branch manual review workflow; it itself
+    # Verify the successful main-branch review workflow; it itself
     # verified capture HMAC and source-prefix before emitting this aggregate.
     rid=a["workflow_run"]["id"];run=client.get("/actions/runs/"+str(rid))
-    need(run["id"]==rid and run["path"]==cloud.WORKFLOW and run["event"]=="workflow_dispatch" and run["head_branch"]=="main" and run["run_attempt"]==1 and run["status"]=="completed" and run["conclusion"]=="success","REVIEW_RUN")
+    need(run["id"]==rid and run["path"]==cloud.WORKFLOW and run["event"] in ("workflow_dispatch","schedule") and run["head_branch"]=="main" and run["run_attempt"]==1 and run["status"]=="completed" and run["conclusion"]=="success","REVIEW_RUN")
     need(run["repository"]["id"]==run["head_repository"]["id"]==cloud.REPO_ID,"REVIEW_ORIGIN")
     link=a["workflow_run"];need(link["repository_id"]==link["head_repository_id"]==cloud.REPO_ID and link["head_branch"]=="main" and link["head_sha"]==run["head_sha"],"ARTIFACT_ORIGIN")
     cloud.check_head(pin,run["head_sha"])
