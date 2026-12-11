@@ -124,13 +124,31 @@ def read(dsn,days,connect=connection,expected_pin=None):
         return [q["report"] for q in envelopes]
 
 def run(env,mode,artifact_id=0):
-    need(env.get("GITHUB_REPOSITORY")==c.REPO and env.get("GITHUB_REF")=="refs/heads/main" and env.get("GITHUB_RUN_ATTEMPT")=="1" and env.get("GITHUB_EVENT_NAME")=="workflow_dispatch"  ,"TRUSTED_MAIN")
+    need(env.get("GITHUB_REPOSITORY")==c.REPO and env.get("GITHUB_REF")=="refs/heads/main" and env.get("GITHUB_RUN_ATTEMPT")=="1" and env.get("GITHUB_EVENT_NAME")==("workflow_run" if mode=="auto" else "workflow_dispatch"),"TRUSTED_MAIN")
     need(mode=="preflight" or (env.get("NOVA_UNIFIED_FORWARD_ENABLED")=="1" and env.get("NOVA_UNIFIED_ARCHIVE_ENABLED")=="1"),"DISABLED")
     c.check_head(env["NOVA_UNIFIED_FORWARD_REVIEWED_SHA"],env["GITHUB_SHA"])
     days=days_config();dsn=env["NOVA_UNIFIED_ARCHIVE_WRITER_DSN"];now=datetime.now(f.KST)
     if mode=="preflight":
         rows=read(dsn,days,expected_pin=env["NOVA_UNIFIED_FORWARD_REVIEWED_SHA"])
         return dict(state="ARCHIVE_READ_ONLY_PREFLIGHT_OK",rows=len(rows),db_write=False,signal_authorized=False,orders_enabled=False,adoption="HOLD")
+    if mode=="auto":
+        # The completion event is a locator, never proof. Verify through the API.
+        from pathlib import Path
+        event=json.loads(Path(env["GITHUB_EVENT_PATH"]).read_text())
+        rid=event["workflow_run"]["id"]
+        need(type(rid) is int and rid>0,"REVIEW_RUN_ID")
+        client=c.GitHub(env["GH_TOKEN"])
+        run=client.get("/actions/runs/"+str(rid))
+        need(run["id"]==rid and run["path"]==c.WORKFLOW and run["repository"]["id"]==run["head_repository"]["id"]==c.REPO_ID and run["head_branch"]=="main" and run["run_attempt"]==1 and run["status"]=="completed" and run["conclusion"]=="success" and run["event"] in ("schedule","workflow_dispatch"),"REVIEW_RUN")
+        c.check_head(env["NOVA_UNIFIED_FORWARD_REVIEWED_SHA"],run["head_sha"])
+        listing=client.get("/actions/runs/"+str(rid)+"/artifacts?per_page=100")
+        need(listing["total_count"]==len(listing["artifacts"])<=1,"REVIEW_INVENTORY")
+        matches=[x for x in listing["artifacts"] if x["name"]==m.NAME]
+        if not matches:return dict(state="NO_DAILY_REVIEW_TO_ARCHIVE",**c.SAFETY)
+        need(len(matches)==1 and matches[0]["expired"] is False,"REVIEW_ARTIFACT")
+        args=authenticate(env,matches[0]["id"],days,now,client)
+        wrote=store(dsn,args,days)
+        return dict(state="AUTO_ARCHIVE_READBACK_VERIFIED",db_write=wrote,adoption="HOLD",signal_authorized=False,orders_enabled=False)
     if mode=="archive":
         need(type(artifact_id) is int and artifact_id>0,"ARTIFACT_ID")
         args=authenticate(env,artifact_id,days,now,c.GitHub(env["GH_TOKEN"]))
@@ -146,8 +164,8 @@ def run(env,mode,artifact_id=0):
 
 if __name__=="__main__":
     import argparse
-    p=argparse.ArgumentParser();p.add_argument("mode",choices=("preflight","archive","aggregate"));p.add_argument("--artifact-id",type=int,default=0);a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument("mode",choices=("preflight","archive","aggregate","auto"));p.add_argument("--artifact-id",type=int,default=0);a=p.parse_args()
     try:print("UNIFIED_ARCHIVE_STATUS",json.dumps(run(os.environ,a.mode,a.artifact_id),allow_nan=False),flush=True)
     except Exception as e:
-        print("UNIFIED_ARCHIVE_BLOCKED",json.dumps(dict(error_type=type(e).__name__,db_write=None if a.mode=="archive" else False,signal_authorized=False,orders_enabled=False,adoption="HOLD")),flush=True)
+        print("UNIFIED_ARCHIVE_BLOCKED",json.dumps(dict(error_type=type(e).__name__,db_write=None if a.mode in ("archive","auto") else False,signal_authorized=False,orders_enabled=False,adoption="HOLD")),flush=True)
         raise SystemExit(1) from None
