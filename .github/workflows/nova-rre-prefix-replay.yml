@@ -1,0 +1,43 @@
+name: NOVA RRE exact prefix reproduction
+on:
+  push:
+    branches: [main]
+    paths: ['nova_rre_prefix_replay.py', '.github/workflows/nova-rre-prefix-replay.yml']
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [preflight, verify]
+        default: preflight
+      run_id:
+        type: string
+        default: '48692992905'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: nova-rre-prefix-reproduction
+  cancel-in-progress: false
+jobs:
+  reproduction:
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    environment: nova-atr-research
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.16'
+      - run: python -m pip install -r requirements.txt
+      - name: Exact source prefix and parent admission replay
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOVA_ATR_SOURCE_READ_DSN: ${{ secrets.NOVA_ATR_SOURCE_READ_DSN }}
+          NOVA_RRE_COMMITMENT_KEY: ${{ secrets.NOVA_RRE_COMMITMENT_KEY }}
+          MODE: ${{ inputs.mode || 'preflight' }}
+          RUN_ID: ${{ inputs.run_id || '48692992905' }}
+        run: python -m nova_rre_prefix_replay "$MODE" --run-id "$RUN_ID"
