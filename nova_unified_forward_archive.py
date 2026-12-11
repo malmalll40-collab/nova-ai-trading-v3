@@ -81,11 +81,11 @@ def identity(db,readonly):
 
 def authenticate(env,artifact_id,days,now,client):
     # No caller-supplied report or claimed provenance enters the writer.
-    listing=client.get("/actions/artifacts?name="+m.NAME+"&per_page=100")
-    need(listing["total_count"]==len(listing["artifacts"])<=100,"INVENTORY")
-    found=[x for x in listing["artifacts"] if x["id"]==artifact_id and x["expired"] is False]
-    need(len(found)==1,"ARTIFACT_NOT_FOUND")
-    a=found[0];pin=env["NOVA_UNIFIED_FORWARD_REVIEWED_SHA"]
+    need(type(artifact_id) is int and artifact_id>0,"ARTIFACT_ID")
+    # Direct authenticated lookup avoids the 100-artifact inventory cap.
+    a=client.get("/actions/artifacts/"+str(artifact_id))
+    need(a["id"]==artifact_id and a["name"]==m.NAME and a["expired"] is False,"ARTIFACT_NOT_FOUND")
+    pin=env["NOVA_UNIFIED_FORWARD_REVIEWED_SHA"]
     q=m.artifact(client,a,now,pin)
     eligible,_=c.cr.analysis_publication(now)
     need(q["exit_day"] in eligible,"MATURITY")
