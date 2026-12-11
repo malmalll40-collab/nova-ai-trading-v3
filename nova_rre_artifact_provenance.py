@@ -16,6 +16,9 @@ REPO_ID=1450967919
 WORKFLOW=".github/workflows/nova-rre-preopen-commitment.yml"
 PIN="311e60b935b7ac19e77fc818729ff0760025f346"
 PREFLIGHT_RUN=48692992905
+SCHEDULED_WORKFLOW=".github/workflows/nova-rre-scheduled-capture.yml"
+SCHEDULED_BLOBS={SCHEDULED_WORKFLOW:"57450b8d02bdbc867e9e65e280d47dcf88054a85",
+    "nova_rre_scheduled_capture.py":"1c69c586390631f2ee7aebaca85b213d3802dc12"}
 MAX_ZIP=32768
 MAX_BODY=8192
 FILES=(WORKFLOW,"nova_rre_preopen_commitment.py","nova_rre_future_window.py",
@@ -32,13 +35,20 @@ def check_head(head):
                  ["diff","--exit-code",PIN,head,"--",*FILES]):
         r=subprocess.run(["git",*args],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=15)
         require(r.returncode==0,"FROZEN_SOURCE")
+def check_scheduled_head(head):
+    check_head(head)
+    for path,expected in SCHEDULED_BLOBS.items():
+        got=subprocess.run(["git","rev-parse",head+":"+path],capture_output=True,text=True,timeout=10)
+        require(got.returncode==0 and got.stdout.strip()==expected,"SCHEDULED_CAPTURE_PIN")
 def utc(s):
     require(isinstance(s,str),"TIME")
     t=datetime.fromisoformat(s.replace("Z","+00:00"));local(t);return t
 def metadata(run,listing,run_id,*,preflight=False):
-    require(ledger.posint(run_id) and run["id"]==run_id and run["path"]==WORKFLOW,"RUN_ID")
+    require(ledger.posint(run_id) and run["id"]==run_id,"RUN_ID")
+    event=run["event"]
+    path=SCHEDULED_WORKFLOW if event=="schedule" else WORKFLOW
+    require(run["path"]==path and event in (("push",) if preflight else ("workflow_dispatch","schedule")),"WORKFLOW_EVENT")
     require(run["repository"]["id"]==run["head_repository"]["id"]==REPO_ID and run["head_branch"]=="main","ORIGIN")
-    event="push" if preflight else "workflow_dispatch"
     require(run["event"]==event and type(run["run_attempt"]) is int and run["run_attempt"]==1 and run["status"]=="completed" and run["conclusion"]=="success","RUN_STATE")
     if preflight:require(run_id==PREFLIGHT_RUN and run["head_sha"]==PIN,"PREFLIGHT_PIN")
     require(listing["total_count"]==1 and len(listing["artifacts"])==1,"ARTIFACT_COUNT")
@@ -48,7 +58,7 @@ def metadata(run,listing,run_id,*,preflight=False):
     dg=a["digest"];require(isinstance(dg,str) and dg.startswith("sha256:") and ledger.hex64(dg[7:]),"ARTIFACT_HASH")
     created=utc(a["created_at"])
     require(utc(run["created_at"])<=utc(run["run_started_at"])<=created<=utc(run["updated_at"]) and created<=datetime.now(created.tzinfo),"ARTIFACT_CLOCK")
-    return dict(repository=REPO,workflow_path=WORKFLOW,event=event,branch="main",run_id=run_id,
+    return dict(repository=REPO,workflow_path=path,event=event,branch="main",run_id=run_id,
         run_attempt=1,run_status="completed",run_conclusion="success",head_sha=run["head_sha"],
         artifact_id=a["id"],artifact_name=name,artifact_created_at=created.isoformat(),artifact_sha256=dg[7:]),a["size_in_bytes"]
 def parse_zip(data,sha,size):
@@ -97,6 +107,7 @@ def verify(client,run_id,*,preflight=False,head_check=check_head):
     listing=client.get("/actions/runs/"+str(run_id)+"/artifacts?per_page=100")
     meta,size=metadata(run,listing,run_id,preflight=preflight)
     head_check(meta["head_sha"])
+    if meta["event"]=="schedule":check_scheduled_head(meta["head_sha"])
     q=parse_zip(client.download(meta["artifact_id"]),meta["artifact_sha256"],size)
     if preflight:
         require(q.get("state")=="SOURCE_PREFLIGHT_ONLY" and all(q.get(k) is False for k in ("signal_authorized","orders_enabled","db_write","external_artifact_timestamp_verified")) and q.get("provider_calls")==0,"PREFLIGHT_CONTENT")
@@ -112,12 +123,7 @@ def main():
         q,meta=verify(GitHub(os.getenv("GH_TOKEN")),args.run_id,preflight=args.mode=="preflight")
         out=dict(state="PREFLIGHT_ARTIFACT_PROVENANCE_OK" if args.mode=="preflight" else "COMMITMENT_ARTIFACT_PROVENANCE_OK",run_id=meta["run_id"],artifact_id=meta["artifact_id"],
             github_api_artifact_provenance_checked=True,hmac_content_verified=False,independent_holdout=False,db_write=False,signal_authorized=False,orders_enabled=False)
-        if args.mode=="archive":
-            require(os.getenv("NOVA_RRE_ARCHIVE_ENABLED")=="1","ARCHIVE_DISABLED")
-            dsn=os.getenv("NOVA_RRE_COMMITMENT_WRITER_DSN");require(bool(dsn),"WRITER_DSN")
-            import psycopg
-            stored=ledger.store(lambda:psycopg.connect(dsn,connect_timeout=8),q,meta)
-            out.update(state=stored["state"],db_write=stored["state"]=="ENVELOPE_INSERT_READBACK",decision_day=stored["decision_day"])
+        require(args.mode!="archive","USE_VERIFIED_ARCHIVE_PIPELINE")
         print("RRE_ARTIFACT_STATUS",json.dumps(out,allow_nan=False),flush=True)
     except Exception as exc:
         print("RRE_ARTIFACT_BLOCKED",json.dumps(dict(error_type=type(exc).__name__,signal_authorized=False,orders_enabled=False,db_write=None if args.mode=="archive" else False)),flush=True)

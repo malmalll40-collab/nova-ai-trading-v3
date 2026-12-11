@@ -30,7 +30,7 @@ def validate(receipt,meta,*,scope_for=scope):
     require(hex64(receipt["source_archive_sha256"]) and hex64(receipt["commitment_hmac_sha256"]),"DIGEST")
     require(all(receipt[k] is False for k in ("external_artifact_timestamp_verified","raw_codes_exported","independent_holdout","orders_enabled","signal_authorized","ranking_authorized","db_write")) and type(receipt["provider_calls"]) is int and receipt["provider_calls"]==0,"SAFETY")
     require(isinstance(meta,dict) and set(meta)==META_KEYS,"METADATA_SCHEMA")
-    require(meta["repository"]=="malmalll40-collab/nova-ai-trading-v3" and meta["workflow_path"]==".github/workflows/nova-rre-preopen-commitment.yml" and meta["event"]=="workflow_dispatch" and meta["branch"]=="main","METADATA_ORIGIN")
+    require(meta["repository"]=="malmalll40-collab/nova-ai-trading-v3" and (meta["workflow_path"],meta["event"]) in ((".github/workflows/nova-rre-preopen-commitment.yml","workflow_dispatch"),(".github/workflows/nova-rre-scheduled-capture.yml","schedule")) and meta["branch"]=="main","METADATA_ORIGIN")
     require(posint(meta["run_id"]) and posint(meta["artifact_id"]) and type(meta["run_attempt"]) is int and meta["run_attempt"]==1 and meta["run_status"]=="completed" and meta["run_conclusion"]=="success","RUN")
     require(isinstance(meta["head_sha"],str) and re.fullmatch("[0-9a-f]{40}",meta["head_sha"]) is not None and hex64(meta["artifact_sha256"]),"ARTIFACT_DIGEST")
     require(receipt["run_id"]==str(meta["run_id"]) and meta["artifact_name"]=="rre-preopen-commitment-"+receipt["run_id"],"ARTIFACT_IDENTITY")
