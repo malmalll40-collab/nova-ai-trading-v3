@@ -28,3 +28,13 @@ test("incomplete inventory and expired receipt never authorize anything",async()
  const get=async(p,q)=>p.endsWith("/artifacts")?{total_count:1,artifacts:[{name:"nova-sre-atr-night-20261214",expired:true}]}:p.endsWith("/runs")?q.status?{total_count:0}:{total_count:1,workflow_runs:[{id:123,head_branch:"main",head_repository:{full_name:"malmalll40-collab/nova-ai-trading-v3"},event:"schedule",status:"completed",conclusion:"success"}]}:{state:"active",path:".github/workflows/"+p.split("/").at(-1)};
  assert.equal(await inspect("atr",now,get),"DRY_RUN_AUDIT_MISSING");
 });
+
+test("public anonymous read is explicit opt-in; no credentials needed",async()=>{
+ const env={NOVA_SRE_NEON_READ_ENABLED:"1"};
+ const get=async(p,q)=>p.endsWith("/runs")?q.status?{total_count:0}:{total_count:0,workflow_runs:[]}:{state:"active",path:".github/workflows/"+p.split("/").at(-1)};
+ assert.equal((await (await handle(request(),{...opt,env,get})).json()).state,"READ_CREDENTIAL_NOT_READY");
+ const q=await (await handle(request(),{...opt,env:{...env,NOVA_SRE_PUBLIC_READ_ENABLED:"1"},get})).json();
+ assert.equal(q.state,"READ_ONLY_REVIEW");
+ assert.equal(q.reports.atr,"DRY_RUN_AUDIT_MISSING");
+ assert.equal(q.dispatch_requested,false);
+});
