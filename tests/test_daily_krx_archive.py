@@ -67,7 +67,7 @@ def test_catchup_push_identity_is_main_workflow_only():
 def test_provider_failure_is_allowlisted_and_backward_compatible(monkeypatch):
     from datetime import date
     for state,category in {**a.c.ProviderUnavailable.STATES,'untrusted raw response secret':'UNKNOWN_PROVIDER_STATE'}.items():
-        monkeypatch.setattr(a.c,'read_one_diagnostic',lambda *args:(state,None,None))
+        monkeypatch.setattr(a.c,'read_one_diagnostic',lambda *args,**kwargs:(state,None,None))
         with pytest.raises(ValueError,match='^PROVIDER_RESPONSE_UNAVAILABLE$') as exc:
             a.c.get_payload(None,'stk_bydd_trd','20261203','not-a-real-key')
         assert isinstance(exc.value,a.c.ProviderUnavailable)
@@ -81,7 +81,7 @@ def test_provider_failure_is_allowlisted_and_backward_compatible(monkeypatch):
     network={'day':'20261203','service':'stk_bydd_trd','category':'NETWORK_ERROR'}
     assert a.safe_provider_failure(dict(network,transport='READ_TIMEOUT'))==dict(network,transport='READ_TIMEOUT')
     assert a.safe_provider_failure(dict(network,transport='raw request details'))==network
-    monkeypatch.setattr(a.c,'read_one_diagnostic',lambda *args:('success',{'OutBlock_1':[]},None))
+    monkeypatch.setattr(a.c,'read_one_diagnostic',lambda *args,**kwargs:('success',{'OutBlock_1':[]},None))
     assert json.loads(a.c.get_payload(None,'stk_bydd_trd','20261203','not-a-real-key'))=={'OutBlock_1':[]}
 
 
@@ -152,3 +152,22 @@ def test_same_slot_provider_retry_requires_explicit_network_evidence():
         assert a.resume_slot(stamp,('FAILED',dict(q,**change)),identity) is None
     assert a.resume_slot(stamp,('RUNNING',q),identity) is None
     assert a.resume_slot(stamp,('FAILED',q),identity,retry_used=True) is None
+
+
+def test_daily_archive_extends_only_kospi_stock_read_timeout():
+    import requests
+
+    attempts = []
+
+    class SlowSession:
+        def get(self, url, **options):
+            attempts.append((options['timeout'], options['allow_redirects']))
+            raise requests.ReadTimeout()
+
+    session = SlowSession()
+    for service in ('stk_bydd_trd', 'ksq_bydd_trd', 'kospi_dd_trd'):
+        with pytest.raises(a.c.ProviderUnavailable) as exc:
+            a.c.get_payload(session, service, '20261210', 'fixture')
+        assert (exc.value.category, exc.value.transport) == ('NETWORK_ERROR', 'READ_TIMEOUT')
+
+    assert attempts == [((5, 25), False), ((5, 14), False), ((5, 14), False)]

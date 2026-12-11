@@ -140,12 +140,12 @@ def read_one(session,key,service,day):
     return status,payload
 
 
-def read_one_diagnostic(session,key,service,day):
+def read_one_diagnostic(session,key,service,day,*,read_timeout=14):
     if service not in URLS:raise ValueError('KRX_INVALID_SERVICE')
     try:
         with session.get(URLS[service],params={'basDd':day.strftime('%Y%m%d')},
             headers={'AUTH_KEY':key,'Accept':'application/json'},
-            timeout=(5,14),allow_redirects=False,stream=True) as resp:
+            timeout=(5,read_timeout),allow_redirects=False,stream=True) as resp:
             if resp.status_code in (401,403,429):
                 return classify_krx_response(resp.status_code,None,'kospi')['state'],None,None
             chunks=[];size=0;deadline=time.monotonic()+25
