@@ -1,0 +1,78 @@
+name: NOVA RRE fixed future window
+on:
+  push:
+    branches: [main]
+    paths: ['nova_rre_future_window.py', '.github/workflows/nova-rre-future-window.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nova-rre-fixed-future-window
+  cancel-in-progress: false
+jobs:
+  fixed_window:
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: nova-atr-research
+    timeout-minutes: 20
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify frozen research sources and pre-start commitment
+        run: |
+          set -euo pipefail
+          pin=e77e8e24dbda088736dd4697dfab03a86aadc39b
+          git merge-base --is-ancestor "$pin" HEAD
+          git diff --exit-code "$pin" HEAD -- nova_regime_reversal_v2.py nova_regime_reversal_v3.py nova_regime_reversal_v4.py nova_regime_reversal_v5.py nova_regime_reversal_v6.py nova_signal_evolution_batch.py nova_atr_reversal_research.py nova_rre_exit_audit.py nova_rre_path_diagnostic.py nova_regime_gap_recovery_audit.py
+          created=$(git log --diff-filter=A --format=%H -- nova_rre_future_window.py)
+          test "$(printf '%s\n' "$created" | wc -l)" -eq 1
+          test -n "$created"
+          test "$(git show -s --format=%ct "$created")" -lt "$(date -u -d '2026-12-13 15:00:00' +%s)"
+          git diff --exit-code "$created" HEAD -- nova_rre_future_window.py
+          echo "RRE_WINDOW_COMMITMENT $created"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.16'
+      - run: python -m pip install -r requirements.txt
+      - name: Read-only fixed-window status or mature evaluation
+        env:
+          NOVA_ATR_SOURCE_READ_DSN: ${{ secrets.NOVA_ATR_SOURCE_READ_DSN }}
+        run: |
+          set -euo pipefail
+          if ! python -m nova_rre_future_window > "$RUNNER_TEMP/nova-rre-window.json"; then
+            python - <<'PY'
+          import json,os
+          from pathlib import Path
+          allowed={"TypeError","ValueError","KeyError","AssertionError","RuntimeError","ArchiveError","OperationalError","TimeoutError","MemoryError","OSError","PermissionError","ResearchBlocked"}
+          try:
+              q=json.loads((Path(os.environ["RUNNER_TEMP"])/"nova-rre-window.json").read_text())
+              kind=q.get("error_type") if q.get("state")=="RESEARCH_BLOCKED" else None
+          except Exception:
+              kind=None
+          print("RRE_WINDOW_RESEARCH_BLOCKED",json.dumps({"error_type":kind if isinstance(kind,str) and kind in allowed else "UNCLASSIFIED"}))
+          PY
+            exit 1
+          fi
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          q=json.loads((Path(os.environ['RUNNER_TEMP'])/'nova-rre-window.json').read_text())
+          assert q['state'] in ('WINDOW_NOT_MATURE','FIXED_WINDOW_REPLAY_COMPLETE')
+          assert q['orders_enabled'] is False and q['signal_authorized'] is False and q['ranking_authorized'] is False and q['db_write'] is False and q['provider_calls']==0
+          assert q['independent_holdout_verified'] is False and q['contemporaneous_signal_log'] is False
+          assert (q['results'] is None)==(q['state']=='WINDOW_NOT_MATURE')
+          print('RRE_WINDOW_STATUS',json.dumps({k:v for k,v in q.items() if k!='results'}))
+          if q['results'] is not None:
+              for r in q['results']:print('RRE_WINDOW_RESULT',json.dumps(r))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nova-rre-fixed-window
+          path: ${{ runner.temp }}/nova-rre-window.json
+          retention-days: 14
+          if-no-files-found: error
