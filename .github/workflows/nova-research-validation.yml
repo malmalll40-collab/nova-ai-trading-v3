@@ -32,6 +32,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Verify Neon read-only watchdog adapter
+        run: node --test tests/test_sre_neon_read.cjs
       - name: Validate signal pattern UI
         run: |
           node --check static/pattern_research.js
