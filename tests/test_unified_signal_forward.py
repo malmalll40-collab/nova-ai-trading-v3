@@ -51,7 +51,7 @@ def test_capture_rows_actual_feature_pipeline(monkeypatch):
     # Synthetic 400+400 cohort, real feature/eligibility/peer-rank equations.
     # Only the historical universe digest is bypassed for these fake symbols.
     import numpy as np
-    dates=pd.bdate_range(end='20261214',periods=160).strftime('%Y%m%d').tolist()
+    dates=pd.bdate_range(end='20261215',periods=160).strftime('%Y%m%d').tolist()
     n=len(dates);frames=[];indices=[]
     for j,m in enumerate(('KOSPI','KOSDAQ')):
         codes=[f'{j*10000+i+1:06d}' for i in range(400)]
