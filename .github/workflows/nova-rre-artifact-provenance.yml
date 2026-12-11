@@ -1,0 +1,43 @@
+name: NOVA RRE artifact provenance
+on:
+  push:
+    branches: [main]
+    paths: ['nova_rre_artifact_provenance.py', '.github/workflows/nova-rre-artifact-provenance.yml']
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [preflight, verify, archive]
+        default: preflight
+      run_id:
+        type: string
+        default: '48692992905'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: nova-rre-artifact-provenance
+  cancel-in-progress: false
+jobs:
+  provenance:
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    environment: nova-atr-research
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.16'
+      - run: python -m pip install -r requirements.txt
+      - name: Authenticate existing artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.mode || 'preflight' }}
+          RUN_ID: ${{ inputs.run_id || '48692992905' }}
+          NOVA_RRE_ARCHIVE_ENABLED: ${{ vars.NOVA_RRE_ARCHIVE_ENABLED }}
+          NOVA_RRE_COMMITMENT_WRITER_DSN: ${{ secrets.NOVA_RRE_COMMITMENT_WRITER_DSN }}
+        run: python -m nova_rre_artifact_provenance "$MODE" --run-id "$RUN_ID"
