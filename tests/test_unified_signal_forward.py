@@ -46,3 +46,37 @@ def test_duplicate_members_and_mixed_regimes():
         f.check_rows([ROWS[0],ROWS[0]])
     with pytest.raises(ValueError,match='REGIME'):
         f.check_rows([ROWS[0],('relative_turn_down','000002',False)])
+
+def test_capture_rows_actual_feature_pipeline(monkeypatch):
+    # Synthetic 400+400 cohort, real feature/eligibility/peer-rank equations.
+    # Only the historical universe digest is bypassed for these fake symbols.
+    import numpy as np
+    dates=pd.bdate_range(end='20261214',periods=160).strftime('%Y%m%d').tolist()
+    n=len(dates);frames=[];indices=[]
+    for j,m in enumerate(('KOSPI','KOSDAQ')):
+        codes=[f'{j*10000+i+1:06d}' for i in range(400)]
+        k=np.repeat(np.arange(400),n);t=np.tile(np.arange(n),400)
+        px=10000+20*k+80*t
+        hi=px+400;lo=px-350
+        v=np.where(t==n-1,30000,20000)
+        frames.append(pd.DataFrame(dict(market=m,BAS_DD=np.tile(dates,400),ISU_CD=np.repeat(codes,n),
+            TDD_CLSPRC=px,CMPPREVDD_PRC=80,TDD_OPNPRC=px-100,TDD_HGPRC=hi,TDD_LWPRC=lo,
+            ACC_TRDVOL=v,ACC_TRDVAL=px*v,LIST_SHRS=1000000,MKTCAP=px*1000000)))
+        indices.append(pd.DataFrame(dict(day=dates,market=m,close=1000+3*np.arange(n))))
+    raw=pd.concat(frames,ignore_index=True);idx=pd.concat(indices,ignore_index=True)
+    monkeypatch.setattr(f.orig,'verify_panel',lambda market,codes:None)
+    rows=f.capture_rows(raw,idx,dates)
+    assert len(rows)==400
+    assert all(r[0]=='core_pps_up' for r in rows)
+    assert len({r[1] for r in rows})==400
+    assert all(type(r[2]) is bool for r in rows)
+    # The exact latest-day baseline must agree with the independent historical
+    # feature-panel calculation, not just an arbitrary positive fixture.
+    from research_energy_pro.pps_historical import feature_panel,selection_rows
+    base=selection_rows(raw,idx,dates)
+    ready=feature_panel(raw,dates)
+    ready=ready[(ready.day==dates[-1])&f.native.ready_features(ready)]
+    want=set(base.loc[base.day.eq(dates[-1]),'code'])&set(ready.code)&set(frames[0].ISU_CD)
+    assert {r[1] for r in rows}==want
+    with pytest.raises(ValueError,match='SOURCE_CUTOFF'):
+        f.capture_rows(raw,idx,dates[:-1])
