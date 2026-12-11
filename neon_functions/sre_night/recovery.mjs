@@ -89,7 +89,7 @@ export async function recover(lane,scheduled,{env=process.env,clock=()=>new Date
  if(env.NOVA_SRE_NIGHT_DISPATCH_ENABLED!=="1")return out("RECOVERY_DISABLED");
  const token=env.NOVA_SRE_NIGHT_ACTIONS_TOKEN,dsn=env.NOVA_SRE_NIGHT_CLAIM_DSN;
  if(!token||!dsn)return out("CREDENTIALS_NOT_READY");
- const a=api(token),scan=observer||((l,t)=>inspect(l,t,a.get)),check=receiver||(()=>verifyReceiver(a.get)),send=sender||a.send;
+ const a=api(token),scan=observer||((l,t)=>inspect(l,t,a.get,{conservative:true})),check=receiver||(()=>verifyReceiver(a.get)),send=sender||a.send;
  let state;
  try{
   if(!await check())return out("RECEIVER_NOT_REVIEWED");
