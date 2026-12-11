@@ -166,6 +166,8 @@ jobs:
         run: python integration_checks/paper_depth_store_postgres.py
       - name: Verify isolated challenger registry
         run: python integration_checks/paper_challenger_registry_postgres.py
+      - name: Verify unified forward archive permissions and committed readback
+        run: python integration_checks/unified_forward_archive_postgres.py
       - name: Verify isolated risk variant registry
         run: python integration_checks/paper_risk_variant_registry_postgres.py
       - name: Verify immutable live exit journal
