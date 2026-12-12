@@ -124,4 +124,45 @@ export async function handleRecovery(request,{env=process.env,clock=()=>new Date
   return reply({state:"RECOVERY_REVIEW",reports,...SAFETY});
  }catch{return reply({state:"RECOVERY_UNCONFIRMED",...SAFETY});}
 }
-export default {fetch:request=>handleRecovery(request)};
+
+// Authenticated cloud preflight: no INSERT, no dispatch, no provider API.
+export async function preflightDb(dsn,makeClient){
+ const cfg=parseDsn(dsn),client=makeClient?makeClient(cfg):new (await import("pg")).Client(cfg);
+ try{
+  await client.connect();
+  if(client.connection?.stream?.encrypted!==true||client.connection?.stream?.authorized!==true)throw Error("TLS_NOT_VERIFIED");
+  await client.query("BEGIN READ ONLY");
+  await client.query("SET LOCAL statement_timeout='5s'");
+  const identity=(await client.query("SELECT current_database() AS db,current_user AS role,current_setting('transaction_read_only') AS ro")).rows;
+  if(identity.length!==1||identity[0].db!=="nova_research"||identity[0].role!==ROLE||identity[0].ro!=="on")throw Error("PREFLIGHT_IDENTITY");
+  const permissions=(await client.query("SELECT ("+PERMISSIONS+") AS allowed")).rows;
+  if(permissions.length!==1||permissions[0].allowed!==true)throw Error("PREFLIGHT_PERMISSIONS");
+  const result=(await client.query("SELECT clock_timestamp() AS actual")).rows;
+  if(result.length!==1||!Number.isFinite(new Date(result[0].actual).getTime())||Math.abs(Date.now()-new Date(result[0].actual))>30000)throw Error("PREFLIGHT_CLOCK");
+  await client.query("ROLLBACK");
+  return true;
+ }finally{try{await client.end();}catch{}}
+}
+export async function handlePreflight(request,{env=process.env,clock=()=>new Date(),checkReceiver,checkDb=preflightDb}={}){
+ const header=request.headers.get("x-neon-trigger-invocation-id");
+ if(request.method!=="POST"||new URL(request.url).pathname!=="/preflight"||!header)return new Response(null,{status:401});
+ const out=(state,extra={})=>{const q={state,...SAFETY,db_write:false,dispatch_requested:false,...extra};console.log(JSON.stringify(q));return Response.json(q);};
+ try{
+  const b=await request.json(),at=env.NOVA_SRE_PREFLIGHT_SCHEDULED_AT;
+  if(b.version!==1||b.invocation_id!==header||b.trigger?.type!=="schedule"||!env.NOVA_SRE_PREFLIGHT_TRIGGER_ID||b.trigger.id!==env.NOVA_SRE_PREFLIGHT_TRIGGER_ID||typeof b.data?.scheduled_at!=="string"||!at)return out("PREFLIGHT_TRIGGER_HOLD");
+  const scheduled=new Date(b.data.scheduled_at),expected=new Date(at),now=clock();
+  if(!Number.isFinite(+scheduled)||!Number.isFinite(+expected)||+scheduled!==+expected||+now<+scheduled||+now-+scheduled>=15*60000)return out("PREFLIGHT_WINDOW_HOLD");
+  if(env.NOVA_SRE_NIGHT_DISPATCH_ENABLED!=="0")return out("PREFLIGHT_DISPATCH_NOT_DISABLED");
+  const token=env.NOVA_SRE_NIGHT_ACTIONS_TOKEN,dsn=env.NOVA_SRE_NIGHT_CLAIM_DSN;
+  if(!token||!dsn)return out("PREFLIGHT_CREDENTIALS_MISSING");
+  const check=checkReceiver||(()=>verifyReceiver(api(token).get));
+  let receiverOk=false;
+  try{receiverOk=await check()===true;}catch{return out("PREFLIGHT_GITHUB_UNCONFIRMED");}
+  if(!receiverOk)return out("PREFLIGHT_RECEIVER_MISMATCH");
+  try{
+   if(await checkDb(dsn)!==true)return out("PREFLIGHT_DB_UNCONFIRMED",{github_read_verified:true});
+  }catch{return out("PREFLIGHT_DB_UNCONFIRMED",{github_read_verified:true});}
+  return out("PREFLIGHT_OK",{github_read_verified:true,db_tls_verified:true,db_permissions_verified:true,scheduled_at:scheduled.toISOString(),github_write_verified:false});
+ }catch{return out("PREFLIGHT_UNCONFIRMED");}
+}
+export default {fetch:request=>new URL(request.url).pathname==="/preflight"?handlePreflight(request):handleRecovery(request)};
