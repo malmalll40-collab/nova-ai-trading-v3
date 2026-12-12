@@ -72,3 +72,30 @@ test("claim enforces restricted TLS role, DB clock, commit and no false success"
  await assert.rejects(claim(DSN.replace("verify-full","disable"),"atr",NOW,fail),/CLAIM_CONFIG/);
  await assert.rejects(claim(DSN.replace("nova_sre_night_claim_writer","owner"),"atr",NOW,fail),/CLAIM_CONFIG/);
 });
+
+test("live preflight only exact scheduled trigger, with recovery disabled",async()=>{
+ const {handlePreflight}=await import("../neon_functions/sre_night/recovery.mjs");
+ const at="2026-12-13T00:00:00.000Z",clock=()=>new Date("2026-12-13T00:01:00Z");
+ const env={...ENV,NOVA_SRE_NIGHT_DISPATCH_ENABLED:"0",NOVA_SRE_PREFLIGHT_TRIGGER_ID:"trigger-preflight",NOVA_SRE_PREFLIGHT_SCHEDULED_AT:at};
+ const request=(id="trigger-preflight",scheduled=at,head="fixture")=>new Request("https://fixture.invalid/preflight",{method:"POST",headers:{"content-type":"application/json",...(head?{"x-neon-trigger-invocation-id":head}:{})},body:JSON.stringify({version:1,invocation_id:"fixture",trigger:{type:"schedule",id},data:{scheduled_at:scheduled}})});
+ const deps={env,clock,checkReceiver:async()=>true,checkDb:async()=>true};
+ assert.equal((await handlePreflight(request("trigger-preflight",at,""),deps)).status,401);
+ assert.equal((await (await handlePreflight(request("wrong"),deps)).json()).state,"PREFLIGHT_TRIGGER_HOLD");
+ assert.equal((await (await handlePreflight(request("trigger-preflight","2026-12-13T00:02:00Z"),deps)).json()).state,"PREFLIGHT_WINDOW_HOLD");
+ assert.equal((await (await handlePreflight(request(),{...deps,env:{...env,NOVA_SRE_NIGHT_DISPATCH_ENABLED:"1"},checkDb:fail})).json()).state,"PREFLIGHT_DISPATCH_NOT_DISABLED");
+ assert.equal((await (await handlePreflight(request(),{...deps,checkReceiver:async()=>false,checkDb:fail})).json()).state,"PREFLIGHT_RECEIVER_MISMATCH");
+ assert.equal((await (await handlePreflight(request(),{...deps,checkDb:async()=>false})).json()).state,"PREFLIGHT_DB_UNCONFIRMED");
+ const ok=await (await handlePreflight(request(),deps)).json();
+ assert.equal(ok.state,"PREFLIGHT_OK");assert.equal(ok.db_write,false);assert.equal(ok.dispatch_requested,false);assert.equal(ok.github_write_verified,false);
+});
+test("cloud database preflight only reads and checks verified TLS",async()=>{
+ const {preflightDb}=await import("../neon_functions/sre_night/recovery.mjs");
+ const statements=[];
+ const client=(tls=true)=>()=>({connection:{stream:{encrypted:true,authorized:tls}},connect:async()=>{},end:async()=>{},query:async(sql)=>{statements.push(sql);if(sql.includes("current_database() AS db"))return {rows:[{db:"nova_research",role:"nova_sre_night_claim_writer",ro:"on"}]};if(sql.endsWith("AS allowed"))return {rows:[{allowed:true}]};if(sql.includes("clock_timestamp() AS actual"))return {rows:[{actual:new Date()}]};return {rows:[]};}});
+ await assert.rejects(preflightDb(DSN,client(false)),/TLS_NOT_VERIFIED/);
+ assert.equal(statements.length,0);
+ assert.equal(await preflightDb(DSN,client()),true);
+ assert.equal(statements[0],"BEGIN READ ONLY");
+ assert.equal(statements.at(-1),"ROLLBACK");
+ assert.ok(!statements.some(s=>/^INSERT|^UPDATE|^DELETE|^COMMIT/.test(s)));
+});
