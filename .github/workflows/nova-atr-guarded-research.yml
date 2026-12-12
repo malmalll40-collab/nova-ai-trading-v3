@@ -17,6 +17,11 @@ on:
         type: choice
         options: [observe, outcomes]
         default: outcomes
+      sre_day:
+        description: 'Optional independent watchdog request date (KST); strict receiver deadline'
+        type: string
+        required: false
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -50,8 +55,19 @@ jobs:
           NOVA_ATR_DOWN_FORWARD_ENABLED: ${{ vars.NOVA_ATR_DOWN_FORWARD_ENABLED }}
           NOVA_ATR_ARCHIVE_TRIGGER_ENABLED: ${{ vars.NOVA_ATR_ARCHIVE_TRIGGER_ENABLED || '0' }}
           MODE: ${{ github.event_name == 'workflow_run' && 'observe_after_archive' || github.event_name == 'schedule' && (github.event.schedule == '45 23 * * 0-4' && 'observe' || github.event.schedule == '50 23 * * 0-4' && 'morning_fallback' || 'outcomes') || inputs.mode }}
+          SRE_DAY: ${{ github.event_name == 'workflow_dispatch' && inputs.sre_day || '' }}
         run: |
-          set -o pipefail
+          set -e -o pipefail
+          if [ -n "$SRE_DAY" ]; then
+            python - <<'PY'
+          import os
+          from datetime import datetime,timedelta
+          from nova_sre_independent_night import dispatched_window
+          from nova_atr_reviewed_calendar import reviewed_sessions
+          from krx_publication import KST
+          assert dispatched_window(os.environ["SRE_DAY"],datetime.now(KST),os.environ["MODE"],lambda d:d in reviewed_sessions(d-timedelta(days=7),d)), "INDEPENDENT_AUDIT_WINDOW_CLOSED"
+          PY
+          fi
           if [ "$MODE" = morning_fallback ]; then
             python -m nova_sre_morning fallback atr | tee "$RUNNER_TEMP/nova-atr-report.json"
             exit 0
