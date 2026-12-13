@@ -29,7 +29,7 @@ def responsive_routes(page):
             open_view(page, name)
             expect(page.locator(selector)).to_be_visible()
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), (width, name)
-        assert page.locator('.terminal-nav > button').count() == 6
+        assert page.locator('.terminal-nav > button').count() == 5
         assert page.locator('.terminal-nav > button').evaluate_all(
             '(buttons) => buttons.every(b => b.getBoundingClientRect().height >= 44)'
         )
@@ -80,6 +80,8 @@ def independent_searches(page):
     page.route('**/api/recommendations/run', scanner)
     page.route('**/api/recommendations/cancel', scanner)
     open_view(page, 'recommendations')
+    expect(page.locator('#signalSearchMenu')).to_be_visible()
+    page.locator('[data-v6-recommend-target="fullMarketMenu"]').click()
     expect(page.locator('#patternMenu')).to_be_hidden()
     page.locator('#recommendMarket').select_option('kospi')
     page.locator('#recommendScan').click()
@@ -131,6 +133,7 @@ def independent_searches(page):
     expect(page.locator('#signalSearchStatus')).to_contain_text('검색 완료 · 0건')
     assert signal_requests==[(True,None)]
     expect(page.locator('#signalSearchDay')).to_have_attribute('max','2026-12-03')
+    page.locator('#goldDate summary').click()
     page.locator('#signalSearchDay').fill('2026-12-02')
     page.locator('#signalSearchLatest').click()
     expect(page.locator('#signalSearchDay')).to_have_value('')
@@ -375,6 +378,13 @@ def demo_chart(page, output):
 
 
 def public_chart(page):
+    expect(page.locator('#view-home')).to_be_visible()
+    page.locator('#goldHero [data-gold="signals"]').click()
+    expect(page.locator('#signalSearchMenu')).to_be_visible()
+    page.locator('#goldTheme').click()
+    expect(page.locator('html')).to_have_attribute('data-theme','light')
+    page.locator('#goldTheme').click()
+    open_view(page, 'analyze')
     price = page.locator('#terminalPrice')
     expect(page.locator('#terminalSource')).to_have_text('예시 데이터')
     expect(price).to_contain_text('원')
@@ -502,6 +512,8 @@ def connected_chart(page, url, sample):
         'price':1114,'change':10,'change_pct':0.9,'trade_time_kst':'15:30:00',
         'retrieved_at':'2026-11-10T15:31:00+09:00','realtime_stream':False}))
     page.goto(url,wait_until='domcontentloaded')
+    expect(page.locator('#goldLatest')).to_be_visible()
+    open_view(page,'analyze')
     expect(page.locator('#terminalTicker')).to_contain_text('005930 · KOSPI')
     expect(page.locator('#terminalName')).to_have_text('삼성전자')
     expect(page.locator('#terminalGuest')).to_be_hidden()

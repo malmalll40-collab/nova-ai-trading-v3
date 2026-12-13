@@ -750,6 +750,17 @@ def _kis_creds():
         raise HTTPException(503, 'KIS 앱 키가 미설정입니다. Render에 KIS_APP_KEY와 KIS_APP_SECRET을 설정하세요.')
     return key, secret
 
+@app.get('/api/market/snapshot')
+def market_snapshot(request: Request):
+    _authorize(request)
+    _limit(request)
+    try:
+        from nova_market_snapshot import read_snapshot
+        payload = read_snapshot(os.getenv('DATABASE_URL', '').strip())
+        return JSONResponse(payload, headers={'Cache-Control': 'private, no-store'})
+    except Exception:
+        raise HTTPException(503, 'MARKET_SNAPSHOT_UNAVAILABLE') from None
+
 @app.get('/api/market/session')
 def market_session(request: Request):
     """Regular KRX session only: read-only, never a trading permission."""

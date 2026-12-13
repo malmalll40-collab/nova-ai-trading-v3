@@ -79,9 +79,9 @@
       for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));
       if(content!==undefined)el.textContent=content;svg.append(el);return el;
     };
-    add('polyline',{points:pts.map(r=>r.x+','+r.y).join(' '),fill:'none',stroke:'#2dd4bf','stroke-width':3});
+    add('polyline',{points:pts.map(r=>r.x+','+r.y).join(' '),fill:'none',stroke:'var(--accent)','stroke-width':3});
     for(const r of pts){
-      add('circle',{cx:r.x,cy:r.y,r:4,fill:'#2dd4bf','data-day':r.day});
+      add('circle',{cx:r.x,cy:r.y,r:4,fill:'var(--accent)','data-day':r.day});
       add('text',{x:r.x,y:r.y-9,fill:'#aebed4','text-anchor':'middle','font-size':14},String(r.v));
       add('text',{x:r.x,y:165,fill:'#aebed4','text-anchor':'middle','font-size':13},r.day.slice(5));
     }
@@ -144,7 +144,7 @@
       ['foreign','institution'].forEach((k,j)=>{
         const v=r[k];if(v===null)return;
         const h=Math.abs(v)/scale*maxHeight,w=Math.min(12,step*.35);
-        const rect=add('rect',{x:20+i*step+step/2+(j===0?-w-1:1),y:v>0?y0-h:y0,width:w,height:v===0?1:Math.max(.25,h),fill:j===0?'#2dd4bf':'#818cf8','data-day':r.date,'data-investor':k});
+        const rect=add('rect',{x:20+i*step+step/2+(j===0?-w-1:1),y:v>0?y0-h:y0,width:w,height:v===0?1:Math.max(.25,h),fill:j===0?'var(--accent)':'#818cf8','data-day':r.date,'data-investor':k});
         const title=document.createElementNS('http://www.w3.org/2000/svg','title');title.textContent=r.iso+' '+(j===0?'외국인 ':'기관 ')+qty(v)+'주';rect.append(title);
       });
       row(table,[r.iso,qty(r.foreign),qty(r.institution)]);

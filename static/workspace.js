@@ -15,6 +15,8 @@
     if (!Object.hasOwn(scanGroups, key)) return;
     const changedFlow = (activeScan === 'popularPanel') !== (key === 'popularPanel');
     activeScan = key;
+    document.body.dataset.scan = key;
+    byId('recommendTitle').textContent = key === 'signalSearchMenu' ? '매수신호 찾기' : '종목 추천';
     const visible = scanGroups[key];
     Object.values(scanGroups).flat().forEach(id => {
       byId(id)?.classList.toggle('workspace-off', !visible.includes(id));
@@ -70,6 +72,7 @@
   }
 
   function syncDataState(view, hasAnalysis) {
+    window.NOVAGold?.sync(view, hasAnalysis);
     byId('analysisWelcome').hidden = true;
     document.body.classList.toggle('terminal-no-result', !hasAnalysis);
     byId('backtestWelcome').hidden = view !== 'backtest' || hasAnalysis;
@@ -104,7 +107,7 @@
     });
     if (view === 'home') {
       const today = new Intl.DateTimeFormat('ko-KR', {
-        month:'long', day:'numeric', weekday:'long', timeZone:'Asia/Seoul'
+        month:'numeric', day:'numeric', timeZone:'Asia/Seoul'
       }).format(new Date());
       byId('homeToday').textContent = today + ' · 한국시간';
     }
