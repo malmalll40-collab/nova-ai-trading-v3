@@ -25,6 +25,12 @@ on:
     branches: [main]
     paths: ['.github/workflows/daily-krx-archive.yml']
   workflow_dispatch:
+    inputs:
+      backup_epoch:
+        description: 'Independent clock UTC epoch seconds, refuse stale delivery'
+        type: string
+        required: false
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -53,6 +59,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: Reject stale independent clock requests
+        if: github.event_name == 'workflow_dispatch' && inputs.backup_epoch != ''
+        shell: bash
+        env:
+          EXPECTED: ${{ inputs.backup_epoch }}
+        run: |
+          set -eu
+          [[ "$EXPECTED" =~ ^[0-9]{10}$ ]] || exit 1
+          age=$(( $(date +%s) - 10#$EXPECTED ))
+          (( age >= 0 && age < 480 )) || { echo '::error::Independent clock request expired'; exit 1; }
       - name: Wake server, request short-lived identity, collect and verify
         shell: bash
         run: |

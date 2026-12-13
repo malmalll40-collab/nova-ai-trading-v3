@@ -6,7 +6,7 @@ const PRIMARY={atr:"nova-atr-guarded-research.yml",evolution:"nova-evolution-gua
 const BACKUP="nova-sre-night-audit.yml";
 const ACTIVE=["queued","in_progress","waiting","requested","pending"];
 // Exact remaining December cohort from cloud_runner.EXPECTED. No 2027 inference.
-const DAYS=new Set("20261211 20261214 20261215 20261216 20261217 20261218 20261221 20261222 20261223 20261224 20261228 20261229 20261230".split(" "));
+export const DAYS=new Set("20261211 20261214 20261215 20261216 20261217 20261218 20261221 20261222 20261223 20261224 20261228 20261229 20261230".split(" "));
 const safety={provider_calls:0,orders_enabled:false,db_write:false,dispatch_requested:false,signal_authorized:false};
 function kst(t){if(!Number.isFinite(t.getTime()))throw Error("CLOCK");return new Date(t.getTime()+9*3600000).toISOString();}
 function page(q,k){if(!Array.isArray(q[k])||!Number.isInteger(q.total_count)||q.total_count!==q[k].length||q.total_count>100)throw Error("INCOMPLETE_PAGE");return q[k];}
