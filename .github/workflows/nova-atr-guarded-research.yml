@@ -12,6 +12,11 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      backup_epoch:
+        description: 'Independent clock UTC epoch seconds, refuse stale delivery'
+        type: string
+        required: false
+        default: ''
       mode:
         description: 'Research-only operation'
         type: choice
@@ -43,6 +48,16 @@ jobs:
         with:
           python-version: '3.12.16'
       - run: python -m pip install -r requirements.txt
+      - name: Reject stale independent clock requests
+        if: github.event_name == 'workflow_dispatch' && inputs.backup_epoch != ''
+        shell: bash
+        env:
+          EXPECTED: ${{ inputs.backup_epoch }}
+        run: |
+          set -eu
+          [[ "$EXPECTED" =~ ^[0-9]{10}$ ]] || exit 1
+          age=$(( $(date +%s) - 10#$EXPECTED ))
+          (( age >= 0 && age < 480 )) || { echo '::error::Independent clock request expired'; exit 1; }
       - name: Guarded ATR research only
         id: atr
         # Environment-scoped vars resolve only after job admission; Python

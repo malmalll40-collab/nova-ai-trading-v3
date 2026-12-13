@@ -72,3 +72,77 @@ test("claim enforces restricted TLS role, DB clock, commit and no false success"
  await assert.rejects(claim(DSN.replace("verify-full","disable"),"atr",NOW,fail),/CLAIM_CONFIG/);
  await assert.rejects(claim(DSN.replace("nova_sre_night_claim_writer","owner"),"atr",NOW,fail),/CLAIM_CONFIG/);
 });
+
+test("live preflight only exact scheduled trigger, with recovery disabled",async()=>{
+ const {handlePreflight}=await import("../neon_functions/sre_night/recovery.mjs");
+ const at="2026-12-13T00:00:00.000Z",clock=()=>new Date("2026-12-13T00:01:00Z");
+ const env={...ENV,NOVA_SRE_NIGHT_DISPATCH_ENABLED:"0",NOVA_SRE_PREFLIGHT_TRIGGER_ID:"trigger-preflight",NOVA_SRE_PREFLIGHT_SCHEDULED_AT:at};
+ const request=(id="trigger-preflight",scheduled=at,head="fixture")=>new Request("https://fixture.invalid/preflight",{method:"POST",headers:{"content-type":"application/json",...(head?{"x-neon-trigger-invocation-id":head}:{})},body:JSON.stringify({version:1,invocation_id:"fixture",trigger:{type:"schedule",id},data:{scheduled_at:scheduled}})});
+ const deps={env,clock,checkReceiver:async()=>true,checkDb:async()=>true};
+ assert.equal((await handlePreflight(request("trigger-preflight",at,""),deps)).status,401);
+ assert.equal((await (await handlePreflight(request("wrong"),deps)).json()).state,"PREFLIGHT_TRIGGER_HOLD");
+ assert.equal((await (await handlePreflight(request("trigger-preflight","2026-12-13T00:02:00Z"),deps)).json()).state,"PREFLIGHT_WINDOW_HOLD");
+ assert.equal((await (await handlePreflight(request(),{...deps,env:{...env,NOVA_SRE_NIGHT_DISPATCH_ENABLED:"1"},checkDb:fail})).json()).state,"PREFLIGHT_DISPATCH_NOT_DISABLED");
+ assert.equal((await (await handlePreflight(request(),{...deps,checkReceiver:async()=>false,checkDb:fail})).json()).state,"PREFLIGHT_RECEIVER_MISMATCH");
+ assert.equal((await (await handlePreflight(request(),{...deps,checkDb:async()=>false})).json()).state,"PREFLIGHT_DB_UNCONFIRMED");
+ const ok=await (await handlePreflight(request(),deps)).json();
+ assert.equal(ok.state,"PREFLIGHT_OK");assert.equal(ok.db_write,false);assert.equal(ok.dispatch_requested,false);assert.equal(ok.github_write_verified,false);
+});
+test("cloud database preflight only reads and checks verified TLS",async()=>{
+ const {preflightDb}=await import("../neon_functions/sre_night/recovery.mjs");
+ const statements=[];
+ const client=(tls=true)=>()=>({connection:{stream:{encrypted:true,authorized:tls}},connect:async()=>{},end:async()=>{},query:async(sql)=>{statements.push(sql);if(sql.includes("current_database() AS db"))return {rows:[{db:"nova_research",role:"nova_sre_night_claim_writer",ro:"on"}]};if(sql.endsWith("AS allowed"))return {rows:[{allowed:true}]};if(sql.includes("clock_timestamp() AS actual"))return {rows:[{actual:new Date()}]};return {rows:[]};}});
+ await assert.rejects(preflightDb(DSN,client(false)),/TLS_NOT_VERIFIED/);
+ assert.equal(statements.length,0);
+ assert.equal(await preflightDb(DSN,client()),true);
+ assert.equal(statements[0],"BEGIN READ ONLY");
+ assert.equal(statements.at(-1),"ROLLBACK");
+ assert.ok(!statements.some(s=>/^INSERT|^UPDATE|^DELETE|^COMMIT/.test(s)));
+});
+test("only fixed database diagnostics leave the function",async()=>{
+ const {preflightReason}=await import("../neon_functions/sre_night/recovery.mjs");
+ assert.equal(preflightReason({message:DSN,code:DSN}),"UNCLASSIFIED");
+ assert.equal(preflightReason({message:DSN,code:"28P01"}),"28P01");
+ assert.equal(preflightReason(new Error("TLS_NOT_VERIFIED")),"TLS_NOT_VERIFIED");
+});
+test("independent dispatch is time, trigger, receiver and inventory bound",async()=>{
+ const {backup}=await import("../neon_functions/sre_night/backup.mjs");
+ const env={...ENV,NOVA_SRE_BACKUP_ENABLED:"1",NOVA_SRE_ARCHIVE_TRIGGER_ID:"clock"};
+ const body={version:1,invocation_id:"i",trigger:{type:"schedule",id:"clock"},data:{scheduled_at:"2026-12-13T23:03:00Z"}};
+ const start=Date.parse(body.data.scheduled_at),clock=()=>start+1;
+ const path=".github/workflows/daily-krx-archive.yml";
+ const file={path,type:"file",sha:"37d41b3701f78250a2eabbc77e4e6e5c87d35712"};
+ const rows=[],writes=[];
+ const request=async (url,opts)=>{
+  if(opts.method==="POST"){writes.push(JSON.parse(opts.body));return {status:204};}
+  return Response.json(url.includes("/contents/")?file:url.includes("/runs?")?{total_count:rows.length,workflow_runs:rows}:{path,state:"active"});
+ };
+ const run=extra=>backup(body,"i",{env,clock,request,...extra});
+ assert.equal(await run({env:{}}),"TRIGGER_HOLD");
+ assert.equal(await run({env:{...env,NOVA_SRE_BACKUP_ENABLED:"0"}}),"DISABLED");
+ assert.equal(await run({clock:()=>start+120000}),"TIME_HOLD");
+ assert.equal(await run(),"DISPATCH_ACCEPTED_NOT_RESULT");
+ assert.deepEqual(writes,[{ref:"main",inputs:{backup_epoch:String(start/1000)}}]);
+ rows.push({created_at:body.data.scheduled_at,event:"schedule",status:"queued",head_branch:"main",head_repository:{full_name:"malmalll40-collab/nova-ai-trading-v3"}});
+ assert.equal(await run(),"ACTIVE_HOLD");rows[0].status="completed";
+ assert.equal(await run(),"SLOT_ALREADY_DELIVERED");
+ file.sha="changed";assert.equal(await run(),"REVIEW_REQUIRED");
+ body.data.scheduled_at="2026-12-12T23:03:00Z";
+ assert.equal(await run({clock:()=>Date.parse(body.data.scheduled_at)}),"SESSION_HOLD");
+ assert.equal(writes.length,1);
+});
+test("reviewed receiver hashes match the deployed files",async()=>{
+ const fs=require("node:fs"),crypto=require("node:crypto");
+ const {verifyReceiver}=await import("../neon_functions/sre_night/recovery.mjs");
+ function blob(path){
+  const bytes=fs.readFileSync(path);
+  return crypto.createHash("sha1").update("blob "+bytes.length+"\0").update(bytes).digest("hex");
+ }
+ assert.equal(await verifyReceiver(async url=>{
+  const path=url.slice("/contents/".length);
+  return {type:"file",path,sha:blob(path)};
+ }),true);
+ const src=fs.readFileSync("neon_functions/sre_night/backup.mjs","utf8");
+ for(const wf of ["daily-krx-archive","aae-etf-daily","nova-atr-guarded-research","nova-evolution-guarded-research"])
+  assert.ok(src.includes(blob(".github/workflows/"+wf+".yml")));
+});
