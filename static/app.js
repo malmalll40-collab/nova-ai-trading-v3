@@ -371,7 +371,7 @@ function renderChart(container, series, opts={}){
   }
   const grid=Array.from({length:4},(_,i)=>{let y=top+i*h/3;return `<line x1="${left}" x2="${left+w}" y1="${y}" y2="${y}" stroke="#ffffff15" stroke-width="1" />`}).join('');
   const label=Number.isFinite(max)?format(max):'—';
-  container.innerHTML=`<svg viewBox="0 0 680 240" role="img" aria-label="${sanitize(opts.label||'가격 그래프')}" preserveAspectRatio="xMidYMid meet"><defs><linearGradient id="graphFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#58e2c2" stop-opacity=".13"/><stop offset="100%" stop-color="#58e2c2" stop-opacity="0"/></linearGradient></defs>${grid}${paths}<text x="668" y="13" text-anchor="end" font-size="11" fill="#83aab5">${sanitize(label)}</text><text x="668" y="232" text-anchor="end" font-size="11" fill="#83aab5">${sanitize(format(min))}</text></svg>`;
+  container.innerHTML=`<svg viewBox="0 0 680 240" role="img" aria-label="${sanitize(opts.label||'가격 그래프')}" preserveAspectRatio="xMidYMid meet"><defs><linearGradient id="graphFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--accent)" stop-opacity=".13"/><stop offset="100%" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>${grid}${paths}<text x="668" y="13" text-anchor="end" font-size="11" fill="#83aab5">${sanitize(label)}</text><text x="668" y="232" text-anchor="end" font-size="11" fill="#83aab5">${sanitize(format(min))}</text></svg>`;
 }
 function renderRoles(d){
   const box=$('roleList');box.innerHTML='';
@@ -443,7 +443,7 @@ function renderBacktest(d){
   const problem = t.directional_samples<30||t.closed_trades<10||t.last_20pct_samples<20;
   $('sampleWarning').hidden=!problem;
   renderChart($('equityChart'),[
-    {values:t.curve.strategy,color:'#58e2c2',width:2.9},
+    {values:t.curve.strategy,color:'var(--accent)',width:2.9},
     {values:t.curve.benchmark,color:'#81a6f9',width:2.2}
   ],{label:'모의 자산 곡선'});
   const list=$('tradeList');list.innerHTML='';
@@ -669,6 +669,13 @@ function render(d){
   setText('v6SignalReason',decisionDisplayReason(d));
   setText('v6Reference',format(d.reference,d.currency));setText('v6Stop',format(d.long_stop_reference,d.currency));setText('v6Target',format(d.long_target_reference,d.currency));
   rememberRecent(d);
+  if(!d.is_demo && !d.asof_evaluation_only){
+    window.NOVAGold?.recent({
+      name:getStockName(d.symbol)||d.symbol, symbol:d.symbol, mode:d.mode,
+      price:format(d.reference,d.currency), time:shortTime(d.last_completed_bar),
+      label:decisionDisplayLabel(d), current:!d.is_stale && hasCurrentDecision(d)
+    });
+  }
   const displaySignal=(d.is_demo===true||hasCurrentDecision(d))?d.signal:'HOLD';
   setText('signalCircle',compareIcon(displaySignal));
   const sig=document.querySelector('.signal-card');sig.classList.toggle('sell',displaySignal==='SELL');sig.classList.toggle('hold',displaySignal==='HOLD');
@@ -940,7 +947,10 @@ function init(){
     submitStockForm();
   });
   document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{config.mode=b.dataset.mode;storeConfig();displayMode();window.NOVAWorkspace?.closeSymbolEditor();analyze({jumpToChart:true});});
-  document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>selectView(b.dataset.view));
+  document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
+    if(b.dataset.view==='recommendations')window.NOVAWorkspace?.selectScan('signalSearchMenu');
+    selectView(b.dataset.view);
+  });
   $('v6MarketRefresh')?.addEventListener('click',refreshHomeMarket);
   document.querySelectorAll('[data-research-target]').forEach(b=>b.onclick=()=>{if(view!=='research')selectView('research');window.NOVAWorkspace?.selectReport(b.dataset.researchTarget);$(b.dataset.researchTarget)?.scrollIntoView({behavior:'smooth',block:'start'});});
   document.querySelectorAll('[data-scroll-target]').forEach(b=>b.addEventListener('click',()=>{
@@ -1006,14 +1016,14 @@ function init(){
   window.addEventListener('offline',()=>setConnection('오프라인',false,true));
   window.NOVAJournal?.init();
   scheduleRefresh();renderWatchlist();window.NOVAMonitor?.afterChange();
-  selectView('analyze');
+  selectView(PREVIEW ? 'analyze' : 'home');
   if(PREVIEW){analyze();return;}
   const initialSymbol=$('symbolInput').value;
   const launchGeneration=analysisGeneration;
   window.NOVACandles?.showExample();
   initialAuth.then(status=>{
     if(status?.authenticated && (status.token_required || selectedStock?.symbol===initialSymbol) &&
-       view==='analyze' && !pending && !latest && analysisGeneration===launchGeneration &&
+       (view==='analyze'||view==='home') && !pending && !latest && analysisGeneration===launchGeneration &&
        $('symbolInput').value===initialSymbol && !document.body.classList.contains('workspace-editing-symbol'))analyze();
   });
 }

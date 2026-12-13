@@ -6,11 +6,11 @@ import server
 def html():
     return BeautifulSoup(server.index().body.decode(),'html.parser')
 
-def test_six_primary_tabs_and_existing_research_destinations():
+def test_five_primary_tabs_and_existing_research_destinations():
     s=html()
-    assert [b.get('data-view') or b.get('id') for b in s.select('.terminal-nav > button')]==['home','analyze','recommendations','watchlist','finance','news']
-    assert s.select_one('header #v5MoreNav')['aria-controls']=='v5MoreMenu'
-    assert {b['data-view'] for b in s.select('#v5MoreMenu button[data-view]')}=={'guide','backtest','research','paper'}
+    assert [b.get('data-view') or b.get('id') for b in s.select('.terminal-nav > button')]==['home','recommendations','analyze','research','v5MoreNav']
+    assert s.select_one('.terminal-nav #v5MoreNav')['aria-controls']=='v5MoreMenu'
+    assert {b['data-view'] for b in s.select('#v5MoreMenu button[data-view]')}=={'guide','backtest','watchlist','finance','news','paper'}
     for x in ('home','analyze','recommendations','watchlist','finance','news','guide','backtest','research','paper'):
         assert len(s.select('#view-'+x))==1
 

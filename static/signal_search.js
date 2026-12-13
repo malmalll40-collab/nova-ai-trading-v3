@@ -8,7 +8,7 @@
  function selected(){return [...$('signalSearchKinds').querySelectorAll('input:checked')].map(e=>e.value);}
  function reset(msg='조건 변경 · 새 검색을 실행하세요.'){revision++;active?.abort();previewActive?.abort();active=null;previewActive=null;$('signalSearchResults').replaceChildren();$('signalSearchStatus').textContent=msg;$('signalSearchRun').disabled=!selected().length;$('signalSearchCancel').disabled=true;$('signalSearchRun').setAttribute('aria-busy','false');}
  async function run(){
-   reset('검색 중…');const keys=selected();if(!keys.length)return;
+   reset('확정 일봉과 선택 신호를 확인하고 있습니다…');const keys=selected();if(!keys.length)return;
    const rev=revision,controller=new AbortController();active=controller;
    $('signalSearchRun').disabled=true;$('signalSearchRun').setAttribute('aria-busy','true');$('signalSearchCancel').disabled=false;
    const timer=setTimeout(()=>controller.abort(),20000);
@@ -20,7 +20,7 @@
      const q=new URLSearchParams({signals:keys.join(','),mode:$('signalSearchMode').value,market:$('signalSearchMarket').value,day:$('signalSearchDay').value,lookback:$('signalSearchLookback').value});
      const r=await fetch('/api/research/signal-search?'+q,{headers,credentials:'same-origin',cache:'no-store',signal:controller.signal});
      if(rev!==revision)return;
-     if(!r.ok){$('signalSearchStatus').textContent=r.status===401?'로그인 필요 또는 만료 · 상단 로그인 설정을 확인하세요.':r.status===409?'해당 기준일 또는 검증 자료를 사용할 수 없습니다.':r.status===429?'조회 요청이 많습니다 · 잠시 후 직접 다시 검색하세요.':r.status>=500?'서버 또는 자료 공급원 응답 실패 · 신호 없음으로 판단하지 마세요.':'검색 자료 조회 실패';return;}
+     if(!r.ok){$('signalSearchStatus').textContent=r.status===401?'로그인 필요 또는 만료 · 상단 로그인 설정을 확인하세요.':r.status===409?'해당 기준일 또는 검증 자료를 사용할 수 없습니다.':r.status===429?'요청 제한 (429) · 조건을 유지했습니다. 잠시 후 직접 다시 검색하세요.':r.status===502?'시세 응답 오류 (502) · 신호 여부 미확인. 잠시 후 다시 검색하세요.':r.status>=500?'서버 또는 자료 공급원 응답 실패 · 신호 없음으로 판단하지 마세요.':'검색 자료 조회 실패';return;}
      const p=await r.json();if(rev!==revision)return;
      if(p.version!=='NOVA-SIGNAL-SEARCH-V1'||p.research_only!==true||p.orders_enabled!==false||!Array.isArray(p.rows)||!Array.isArray(p.days)||!Array.isArray(p.missing))throw Error('invalid');
      const box=$('signalSearchResults');
@@ -74,6 +74,7 @@
      if(!p.rows.length)box.append(node('p',p.status==='PARTIAL'?'검증된 신호에서 일치 결과 없음 · 미확인 신호는 판단 불가':'확인된 선택 조건 충족 신호 없음','recommend-empty'));
      const ranking=p.return_order;
      const ranked=ranking?.version==='NOVA-PPS-RETURN-ORDER-V1'&&ranking.research_only===true&&ranking.orders_enabled===false&&ranking.individual_prediction===false&&ranking.retrospective===true&&ranking.mature_cutoff==='20261126';
+     if(p.rows.length)box.append(node('p','과거 연구 결과 · 종목별 적중률, AI 신뢰도와 미래 기대수익률은 이 조회에서 제공하지 않습니다.','note'));
      if(ranked&&p.rows.length)box.append(node('p','과거 5거래일 평균 순수익 높은 순 · 편도 비용 0.15% · 같은 종목의 여러 신호일은 별도 표시 · 2026-11-26까지 성숙 표본, 개별 종목 예상 수익률 아님','note'));
      let index=0,previous=Infinity,unranked=false;
      for(const x of p.rows){

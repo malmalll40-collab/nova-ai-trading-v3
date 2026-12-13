@@ -868,6 +868,7 @@
    syncChartFlowLink();
    showChartProExplanation();
    const canvas=byId('candleCanvas');if(!canvas||!current||!valid(current)||canvas.clientWidth<60)return;
+   const light = document.documentElement?.dataset?.theme === 'light';
    const device=Math.min(window.devicePixelRatio||1,2.5),width=canvas.clientWidth,height=canvas.clientHeight||315;
    canvas.width=Math.round(width*device);canvas.height=Math.round(height*device);
    const ctx=canvas.getContext('2d');ctx.setTransform(device,0,0,device,0,0);ctx.clearRect(0,0,width,height);
@@ -883,11 +884,11 @@
    const bx=i=>left+((i-start)+.5)*cw/cnt,step=cw/cnt;
    ctx.font='11px system-ui, sans-serif';ctx.textAlign='right';ctx.textBaseline='middle';
    for(let i=0;i<4;i++){
-     const yy=top+i*pHeight/3;ctx.strokeStyle='#343435';ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(width-right+3,yy);ctx.stroke();ctx.fillStyle='#b5b4b5';ctx.fillText(fmt(max-i*(max-min)/3),width-4,yy);
+     const yy=top+i*pHeight/3;ctx.strokeStyle=(light?'#dddde2':'#343435');ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(width-right+3,yy);ctx.stroke();ctx.fillStyle=(light?'#5a5e6b':'#b5b4b5');ctx.fillText(fmt(max-i*(max-min)/3),width-4,yy);
    }
    const maxVol=Math.max(1,...x.volume.slice(start,end)),vy=height-bottom;
    for(let i=start;i<end;i++){
-     const open=x.open[i],close=x.close[i],high=x.high[i],low=x.low[i],up=close>=open,xx=bx(i),color=up?'#f26369':'#5d9eec',partial=!!x.partial?.[i],displayOnly=!!x.display_only?.[i];
+     const open=x.open[i],close=x.close[i],high=x.high[i],low=x.low[i],up=close>=open,xx=bx(i),color=up?(light?'#c72d46':'#ff7886'):(light?'#165ace':'#75b1ff'),partial=!!x.partial?.[i],displayOnly=!!x.display_only?.[i];
      const bodyWidth=Math.max(2,Math.min(18,step*.68));
      ctx.globalAlpha=(partial||displayOnly)?.60:1;
      if(mode==='candles'){
@@ -918,7 +919,7 @@
        const xx=bx(i),above=clamp(y(x.high[i])-10,top+5,pBottom-7),below=clamp(y(x.low[i])+11,top+6,pBottom-6);
        if((r.baseline==='BUY'&&enabled('legacyBuyOverlay'))||(r.baseline==='SELL'&&enabled('legacySellOverlay'))){
          const buy=r.baseline==='BUY';ctx.beginPath();ctx.arc(xx,buy?below:above,3.6,0,Math.PI*2);
-         ctx.fillStyle=buy?'#22dcc0':'#ff8790';ctx.fill();ctx.strokeStyle='#061b27';ctx.lineWidth=1.2;ctx.stroke();
+         ctx.fillStyle=buy?(light?'#855100':'#ffc566'):'#ff8790';ctx.fill();ctx.strokeStyle='#061b27';ctx.lineWidth=1.2;ctx.stroke();
        }
        if(r.five_core==='BUY'&&enabled('fiveCoreOverlay')){
          ctx.beginPath();ctx.arc(xx,clamp(above-8,top+4,pBottom-7),3.1,0,Math.PI*2);
@@ -978,9 +979,9 @@
        if(!x.partial?.[i]&&!x.display_only?.[i]&&covered.has(chartDate(x.dates[i]).replace(/-/g,'')))ppsCovered++;
        if(!ppsAt(x,i))continue;
        ppsMarks++;const xx=bx(i),yy=pBottom+(historical?48:19);
-       ctx.fillStyle='#39dbc9';ctx.fillRect(xx-2.5,yy-2.5,5,5);
+       ctx.fillStyle=(light?'#855100':'#ffc566');ctx.fillRect(xx-2.5,yy-2.5,5,5);
      }
-     ctx.font='10px system-ui';ctx.textAlign='left';ctx.fillStyle='#39dbc9';ctx.fillText('■ PPS',width-right+3,pBottom+(historical?48:19));
+     ctx.font='10px system-ui';ctx.textAlign='left';ctx.fillStyle=(light?'#855100':'#ffc566');ctx.fillText('■ PPS',width-right+3,pBottom+(historical?48:19));
    }
    if(ppsStatus)ppsStatus.textContent=!ppsEnabled?'PPS 표시 꺼짐':!ppsEligible?'PPS는 완료 일봉 연구 전용':!historical&&ppsPending?.key===ppsDailyKey(x)?.key?'PPS 연구 기록 조회 중':!ppsCovered?'PPS 연구 기록 미확인 · 0건으로 해석 금지':('PPS 날짜 신호 '+ppsMarks+'건 · 검증 기록 '+ppsCovered+'/'+cnt+'봉 · 가격 미대조 · 실전 미반영'+(ppsCovered<cnt?' · 일부 날짜 미확인':''));
    updateSignalExplorer(x,start,end);
@@ -997,7 +998,7 @@
      const count=window.NOVAATRResearch?.summary?.(historical?.symbol||base?.symbol,x,start,end);
      atrStatus.textContent=!byId('atrChartOverlay')?.checked?'저변동성 표시 꺼짐':!(timeframe==='1d'||(timeframe==='analysis'&&base.mode==='스윙'))?'저변동성은 완료 일봉 전용':!count?'연구 파일 확인 · 현재 표시 '+atrMarks+'건':count.total===0?'선택 종목은 연구 기간 최종 선정 기록 0건':count.inRange===0?'선택 종목 전체 '+count.total+'건 · 현재 차트 범위 내 0건':count.withBar===0?'차트용 OHLCV가 없는 파일 · 차트 전용 JSON을 선택하세요':'선택 종목 전체 '+count.total+'건 · 현재 날짜 '+count.inRange+'건 · 가격 일치 '+atrMarks+'건 · 날짜만 '+atrDates+'건(가격 불일치) · 미표시 '+(count.inRange-atrMarks-atrDates)+'건';
    }
-   [['long_stop_reference','#ee7a8a','손절'],['long_target_reference','#45c995','목표']].forEach(([k,color,label])=>{
+   [['long_stop_reference','#ee7a8a','손절'],['long_target_reference',(light?'#855100':'#ffc566'),'목표']].forEach(([k,color,label])=>{
      const v=current[k];if(!enabled('riskChartOverlay')||!Number.isFinite(v)||v<min||v>max)return;
      ctx.setLineDash([4,5]);ctx.strokeStyle=color;ctx.beginPath();ctx.moveTo(left,y(v));ctx.lineTo(width-right,y(v));ctx.stroke();ctx.setLineDash([]);
      ctx.fillStyle=color;ctx.font='10px system-ui';ctx.textAlign='left';ctx.fillText(label,left+4,y(v)-7);ctx.textAlign='right';
@@ -1012,7 +1013,7 @@
        ctx.fillStyle=color;ctx.font='10px system-ui';ctx.textAlign='left';ctx.fillText(label,left+4,y(v)+10);
      });
    }
-   ctx.fillStyle='#adabac';ctx.textAlign='left';ctx.font='10px system-ui';ctx.fillText('거래량',left+4,vy-volHeight+8);
+   ctx.fillStyle=(light?'#5a5e6b':'#adabac');ctx.textAlign='left';ctx.font='10px system-ui';ctx.fillText('거래량',left+4,vy-volHeight+8);
    [start,Math.floor((start+end-1)/2),end-1].forEach((i,j)=>{if(i<start||i>=end)return;
      ctx.textAlign=j===0?'left':j===2?'right':'center';ctx.fillText(periodStamp(x.dates[i]),bx(i),height-10);});
    if(historical){const i=x.dates.indexOf(historical.day);if(i>=start&&i<end){const xx=bx(i);ctx.strokeStyle='#f5d47f';ctx.setLineDash([4,3]);ctx.beginPath();ctx.moveTo(xx,top);ctx.lineTo(xx,vy);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#f5d47f';ctx.textAlign='center';ctx.fillText('기준일',clamp(xx,left+20,width-right-20),top+9);}}
