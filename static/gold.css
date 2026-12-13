@@ -281,3 +281,22 @@ body .footer-disclaimer {color:var(--muted)}
 #view-guide :is(.guide-shortcuts button,.guide-action,.guide-compare,.guide-step[open],.guide-content) {background:var(--panel);color:var(--text);border-color:var(--line)}
 #view-guide .guide-compare :is(span,b,strong) {color:var(--text)}
 #view-guide .guide-action {background:var(--accent);color:var(--ink)}
+
+/* Theme legacy research badges, scanner states and secondary chart actions. */
+#workspaceQuery .mode-row .segment {min-height:44px;box-shadow:none;font-size:12px}
+#view-recommendations .recommend-scan-state {background:var(--panel);border-color:var(--line);color:var(--text)}
+#view-recommendations .recommend-scan-state .recommend-scan-copy small {color:var(--muted)}
+#view-recommendations .recommend-scan-state .recommend-scan-copy strong {color:var(--text)}
+#view-recommendations .recommend-scan-state[data-state] .recommend-scan-icon {border-color:var(--accent);color:var(--accent);background:var(--wash)}
+#view-recommendations .recommend-scan-state[data-state] .recommend-progress-fill {background:var(--accent)}
+#view-recommendations .recommend-scan-state:is([data-state=failed],[data-state=unavailable]) {border-color:var(--red)}
+#view-recommendations .recommend-scan-state:is([data-state=failed],[data-state=unavailable]) .recommend-scan-icon {color:var(--red);border-color:var(--red)}
+body .suggestion-item:is(:hover,:focus-visible) {background:var(--wash);color:var(--accent);border-color:var(--accent)}
+body :is(.stat-icon,.role-tag.buy,.monitor-cap,.monitor-open,.monitor-buy,.quality-ok,.recommend-title em,.recommend-rank-number,.popular-rank,.candle-live-status.active,.intraday-risk-state.neutral,.chart-stock-identity,.signal-perf-item.active-now,.signal-perf-item .signal-perf-score) {
+  color:var(--accent);background:var(--wash);border-color:var(--accent)
+}
+body :is(.signal-circle,.structure-entry button,.popular-naver-link,.recommend-diag-button,.candle-research-head button) {border-color:var(--line);background:var(--panel2);color:var(--text)}
+body :is(.fusion-arrow,.journal-metric strong,.signal-perf-feature strong,.history-table thead th,.v5-tick-value b) {color:var(--accent)}
+body :is(.higher-trend-state.up,.v51-trade .v51-positive) {color:var(--red);background:var(--panel)}
+body .candle-research-dot.buy {background:var(--accent)}
+body :is(.popular-naver-link,.candle-research-head button,.popular-expander>summary):focus-visible {outline-color:var(--accent)}
