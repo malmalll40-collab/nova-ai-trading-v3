@@ -264,3 +264,20 @@ body :is(.terminal-notice,.terminal-ticker,.terminal-guest p,.v6-decision-summar
 @media(min-width:1024px) and (max-width:1150px) {
   .gold-wide button,body .terminal-nav .nav-item {font-size:12px;padding-inline:3px}
 }
+/* Legacy chart and help panels also need readable captions on ivory. */
+#chartPanel .candle-date-actions button,#chartPanel #terminalWatch {min-width:44px;min-height:44px}
+body .footer-disclaimer {color:var(--muted)}
+#terminalSettings :is(label,h4,summary,.candle-period-bar,.chart-explorer-nav,.chart-foot span,.chart-explorer-head span,.candle-toolbar span),
+#view-guide :is(.guide-step summary,.guide-content b,.guide-hero b,.guide-content strong),
+#settingsDialog #costDisplay {color:var(--text)}
+#terminalSettings :is(#ppsChartStatus,#energyChartStatus,#signalExploreStatus,#candleStatus,.note,.chart-help p),
+#view-guide :is(.guide-hero p,.guide-content p,.guide-disclaimer,.guide-content li) {color:var(--muted)}
+#view-guide .guide-no,#v5MoreMenu .nav-item.active {background:var(--wash);color:var(--accent)}
+#terminalSettings #v45ChartQuote {background:var(--panel2);color:var(--text);border-color:var(--line)}
+#terminalSettings :is(input,select),#view-guide .guide-step summary {background-color:var(--panel2);color:var(--text);border-color:var(--line)}
+#terminalSettings .chart-foot,#terminalSettings .chart-explorer-head {color:var(--text)}
+#installGuide summary span,#view-guide .guide-chevron {color:var(--accent)}
+#installGuide p {color:var(--muted)}
+#view-guide :is(.guide-shortcuts button,.guide-action,.guide-compare,.guide-step[open],.guide-content) {background:var(--panel);color:var(--text);border-color:var(--line)}
+#view-guide .guide-compare :is(span,b,strong) {color:var(--text)}
+#view-guide .guide-action {background:var(--accent);color:var(--ink)}
