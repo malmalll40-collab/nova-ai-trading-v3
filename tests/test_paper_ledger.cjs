@@ -55,7 +55,10 @@ test('paper navigation is independent of stock analysis, PWA assets and no broke
  const html=read('static/index.html'),app=read('static/app.js'),sw=read('static/sw.js');
  assert.ok(html.includes('data-view="paper"')&&html.includes('data-guide-target="paper"'));
  assert.ok(html.indexOf('id="view-paper"')<html.indexOf('id="results"'));
- assert.ok(app.includes("next==='paper'||!latest")&&app.includes("'recommendations','paper'].includes(view)"));
+ const showResults=require('node:vm').runInNewContext('('+app.match(/function showResults[^}]+}/)[0]+')',{latest:{symbol:'005930.KS'}});
+ assert.equal(showResults('paper'),false);
+ assert.equal(showResults('evolution'),false);
+ assert.equal(showResults('backtest'),true);
  assert.ok(html.indexOf('/static/paper_ledger.js')<html.indexOf('/static/paper_account.js'));
  for(const asset of ['paper_ledger.js','paper_account.js','paper_account.css'])assert.ok(sw.includes('/static/'+asset));
  for(const path of ['static/paper_ledger.js','static/paper_account.js']){

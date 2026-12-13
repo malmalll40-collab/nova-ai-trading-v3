@@ -642,8 +642,6 @@ async function liveButton(){
  finally{btn.disabled=false;}
 }
 function onViewChange(view){
- const menu=byId('v5MoreMenu'),more=byId('v5MoreNav');
- if(menu)menu.hidden=true;if(more){more.setAttribute('aria-expanded','false');more.classList.toggle('active',['backtest','research','finance','news','guide'].includes(view));}
  if(view!=='research'&&socket)stopSocket('종목 분석 화면을 벗어나 실시간 관찰을 종료했습니다.');
 }
 function renderV570(d){
@@ -690,10 +688,6 @@ function init(){
  const ledgerSelect=byId('v51TradeMethod');if(ledgerSelect)ledgerSelect.addEventListener('change',showTrades);
  const batchButton=byId('v51BatchRun');if(batchButton)batchButton.addEventListener('click',runBatch);
  const batchRefresh=byId('v51BatchRefresh');if(batchRefresh)batchRefresh.addEventListener('click',()=>{stopBatchPoll();batchStatus().catch(batchFailure);});
- const menu=byId('v5MoreMenu'),more=byId('v5MoreNav');
- if(more&&menu){more.addEventListener('click',()=>{
-   const opening=menu.hidden;menu.hidden=!opening;more.setAttribute('aria-expanded',String(opening));
- });}
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&socket)stopSocket('화면이 숨겨져 체결 관찰을 종료했습니다.');});
  window.addEventListener('pagehide',()=>{if(socket)stopSocket();stopBatchPoll();});
 }

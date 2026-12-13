@@ -8,9 +8,16 @@ def html():
 
 def test_five_primary_tabs_and_existing_research_destinations():
     s=html()
-    assert [b.get('data-view') or b.get('id') for b in s.select('.terminal-nav > button')]==['home','recommendations','analyze','research','v5MoreNav']
+    assert [b.get('data-view') or b.get('id') for b in s.select('.terminal-nav > button')]==['home','recommendations','analyze','research','more']
     assert s.select_one('.terminal-nav #v5MoreNav')['aria-controls']=='v5MoreMenu'
-    assert {b['data-view'] for b in s.select('#v5MoreMenu button[data-view]')}=={'guide','backtest','watchlist','finance','news','paper'}
+    assert {b['data-view'] for b in s.select('#v5MoreMenu button[data-view]')}=={'guide','watchlist','paper'}
+    assert len(s.select('#v5MoreMenu button'))==7
+    assert [x.text for x in s.select('#stockTabs .stock-switch button')]==['차트','분석','뉴스','재무·공시']
+    assert s.select_one('#researchDirectory [data-view="backtest"]')
+    assert s.select_one('#view-forward #forwardPanel')
+    assert s.select_one('#view-evolution #paperEvolutionTitle')
+    assert not s.select_one('#view-paper #paperEvolutionTitle')
+    assert s.select_one('#view-research #forwardShadowPanel')
     for x in ('home','analyze','recommendations','watchlist','finance','news','guide','backtest','research','paper'):
         assert len(s.select('#view-'+x))==1
 
@@ -78,7 +85,8 @@ def test_search_clarity_preserves_independent_preview_and_accessibility():
     s=html()
     assert s.select_one('#recommendStatus')['role']=='status'
     assert s.select_one('#signalSearchStatus')['aria-live']=='polite'
-    assert s.select_one('.research-shortcuts').has_attr('open')
+    assert not s.select_one('.research-shortcuts').has_attr('open')
+    assert len(s.select('.research-shortcuts [data-research-target]'))==13
     js=Path('static/signal_search.js').read_text()
     assert 'if(previewAvailable)appendPreviewControl' in js
     assert 'await appendPricePreview(box,p,headers,controller.signal,rev)' not in js

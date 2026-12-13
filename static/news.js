@@ -31,10 +31,12 @@
  }
  async function load(force=false){
    const q=getQuery();externalLink(q);
+   if(pending){pending.abort();pending=null;$('newsRefresh').disabled=false;}
+   $('newsList').replaceChildren();
+   $('newsMeta').textContent='';
    if(!q.name&&!q.symbol){status('종목 검색창에 종목명을 입력하거나 검색 결과에서 종목을 선택하세요.');return;}
    const key=q.symbol+'|'+q.name;
    if(!force && key===lastKey && articles){render(articles);return;}
-   if(pending){pending.abort();pending=null;}
    if(window.NOVA_PREVIEW_DATA){status('오프라인 체험판에서는 실제 뉴스 수집을 실행하지 않습니다. 서버에서 종목을 선택해 조회하세요.');$('newsList').replaceChildren();return;}
    const ctrl=new AbortController();pending=ctrl;
    $('newsRefresh').disabled=true;status('실제 종목뉴스를 조회하는 중입니다…');
@@ -47,7 +49,7 @@
      lastKey='';articles=null;$('newsList').replaceChildren();
      const alert=document.createElement('div');alert.className='news-empty';alert.textContent='뉴스 조회 실패: '+e.message+' · 아래 네이버 뉴스 검색 링크에서 직접 확인할 수 있습니다.';$('newsList').append(alert);
      status('뉴스 조회 실패 또는 공급원 제한');
-   }finally{if(pending===ctrl)pending=null;$('newsRefresh').disabled=false;}
+   }finally{if(pending===ctrl){pending=null;$('newsRefresh').disabled=false;}}
  }
  document.addEventListener('DOMContentLoaded',()=>{const b=$('newsRefresh');if(b)b.onclick=()=>load(true);externalLink(getQuery());});
  window.NOVANews={load};

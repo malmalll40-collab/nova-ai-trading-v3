@@ -10,17 +10,23 @@ from playwright.sync_api import sync_playwright, expect
 
 def open_view(page, name):
     button = page.locator(f'[data-view="{name}"]')
+    parent = {'news':'analyze','finance':'analyze','backtest':'research',
+              'guide':'more','paper':'more','watchlist':'more'}.get(name, name)
     if not button.is_visible():
-        page.locator('#v5MoreNav').click()
+        page.locator(f'.terminal-nav [data-view="{parent}"]').click()
     button.click()
     expect(button).to_have_attribute('aria-current', 'page')
+    active = page.locator('.terminal-nav > .active')
+    expect(active).to_have_count(1)
+    expect(active).to_have_attribute('data-view', parent)
+    expect(active).to_have_attribute('aria-current','page')
 
 
 def responsive_routes(page):
     routes = {
         'home': '#v6HomeTitle', 'analyze': '#candleCanvas',
         'recommendations': '#recommendTitle', 'watchlist': '#watchList',
-        'research': '#researchPicker', 'finance': '#financeStatus',
+        'research': '#reportSearch', 'finance': '#financeStatus',
         'news': '#newsTitle', 'guide': '#guideTitle', 'backtest': '#backtestWelcome',
     }
     for width in (320, 360, 384, 412, 768, 1366):
@@ -301,12 +307,57 @@ def shared_data_status(page):
     page.unroute('**/api/status',configuration)
 
 
+def navigation_groups(page):
+    page.set_viewport_size({'width': 412, 'height': 892})
+    open_view(page, 'recommendations')
+    page.locator('[data-v6-recommend-target="patternMenu"]').click()
+    open_view(page, 'home')
+    open_view(page, 'recommendations')
+    expect(page.locator('#patternMenu')).to_be_visible()
+    open_view(page, 'home')
+    page.locator('#goldHero [data-gold="signals"]').click()
+    expect(page.locator('#signalSearchMenu')).to_be_visible()
+    for action, target, active in [
+        ('evolution', '#paperEvolutionTitle', 'research'),
+        ('sector', '#reportMatches', 'research'),
+        ('system', '#view-system #novaConnectionPanel', 'more'),
+    ]:
+        open_view(page, 'more')
+        page.locator(f'#v5MoreMenu [data-gold="{action}"]').click()
+        expect(page.locator(target)).to_be_visible()
+        expect(page.locator('.terminal-nav > .active')).to_have_attribute('data-view', active)
+        expect(page.locator('#view-paper')).to_be_hidden()
+    open_view(page, 'more')
+    page.locator('#v5MoreMenu [data-guide-action="settings"]').click()
+    expect(page.locator('#settingsDialog')).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(page.locator('#v5MoreMenu')).to_be_visible()
+    open_view(page, 'research')
+    page.locator('#researchDirectory [data-gold="forward"]').click()
+    expect(page.locator('#forwardPanel')).to_be_visible()
+    expect(page.locator('#forwardShadowPanel')).to_be_hidden()
+    expect(page.locator('.terminal-nav > .active')).to_have_attribute('data-view', 'research')
+    page.locator('#navReturn').click()
+    page.locator('#reportSearch').click()
+    expect(page.locator('#reportMatches button')).to_have_count(26)
+    for width,height in [(892,412), (320,700), (1440,960)]:
+        page.set_viewport_size({'width':width,'height':height})
+        open_view(page, 'more')
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert page.locator('#v5MoreMenu button').evaluate_all(
+            '(nodes) => nodes.length===7 && nodes.every(n=>n.getBoundingClientRect().height>=44)')
+    page.set_viewport_size({'width':412,'height':892})
+
+
 def research_and_settings(page):
     open_view(page, 'research')
     picker = page.locator('#researchPicker')
     panels = page.locator('#view-research > *').count() - 1
     ids = picker.locator('option').evaluate_all('(nodes) => nodes.map(n => n.value)')
     assert len(ids) == panels + 1 and ids[-1] == 'all', ids
+    page.locator('#reportSearch').fill('PPS')
+    page.locator('#reportMatches button').first.click()
+    expect(picker).to_have_value('ppsResearchPanel')
     for report in ids[:-1]:
         picker.select_option(report)
         panel = page.locator('#' + report)
@@ -652,6 +703,23 @@ def connected_chart(page, url, sample):
     assert len(sockets)==1, 'No automatic reconnect after bounded trial'
     session_fixture.update(is_open=False,status='CLOSED')
     page.clock.set_fixed_time(datetime.now(timezone.utc))
+    # Switching symbols in a secondary tab must never relabel the old analysis.
+    page.locator('#stockTabs [data-stock="analysis"]').click()
+    expect(page.locator('#v6SignalLabel')).to_be_visible()
+    expect(page.locator('#candleCanvas')).to_be_hidden()
+    page.route('**/api/fundamentals?**',lambda r:r.fulfill(status=503,json={'detail':'fixture'}))
+    open_view(page,'finance')
+    page.locator('#view-finance [data-edit-symbol]').click()
+    page.locator('#symbolInput').fill('000660.KS')
+    page.locator('#searchForm button').click()
+    open_view(page,'analyze')
+    expect(page.locator('#stockPrompt')).to_contain_text('000660.KS')
+    expect(page.locator('#stockPrompt')).to_be_visible()
+    expect(page.locator('#chartPanel')).to_be_hidden()
+    open_view(page,'backtest')
+    expect(page.locator('#backtestWelcome')).to_be_visible()
+    expect(page.locator('#directionAccuracy')).to_be_hidden()
+    assert len(decisions)==1
 
 def assert_dialog_fits(page, selector):
     # A viewport change can be delivered one animation frame after set_viewport_size.
@@ -914,6 +982,7 @@ def main():
         responsive_routes(page)
         independent_searches(page)
         shared_data_status(page)
+        navigation_groups(page)
         research_and_settings(page)
         connected = browser.new_page(**mobile)
         connected.add_init_script("localStorage.setItem('nova-onboard-v2-seen','1');localStorage.setItem('nova-token-guide-hidden-until-v1',String(Date.now()+86400000))")

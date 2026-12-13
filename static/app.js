@@ -103,13 +103,16 @@ function displayMode(){
     button.setAttribute('aria-pressed',String(selected));
   });
 }
+const views = ['home','analyze','recommendations','backtest','research','finance','watchlist','news','guide','paper',
+  'more','system','evolution','forward'];
+function showResults(next){
+  return ['analyze','research','watchlist'].includes(next) || (next==='backtest' && Boolean(latest));
+}
 function selectView(next){
-  if(!['home','analyze','recommendations','backtest','research','finance','watchlist','news','guide','paper'].includes(next))return;
+  if(!views.includes(next))return;
   view=next;
   document.body.classList.toggle('home-open',next==='home');
-  if(next==='watchlist'||next==='research'||next==='analyze')$('results').hidden=false;
-  else if(next==='home'||next==='guide'||next==='news'||next==='recommendations'||next==='paper'||!latest)$('results').hidden=true;
-  else $('results').hidden=false;
+  $('results').hidden=!showResults(next);
   document.body.classList.toggle('research-open',next==='research');
   document.body.classList.toggle('research-no-stock',next==='research'&&!latest);
   document.body.classList.toggle('finance-open',next==='finance');
@@ -117,10 +120,11 @@ function selectView(next){
   document.body.classList.toggle('guide-open',next==='guide');
   document.body.classList.toggle('news-open',next==='news');
   document.body.classList.toggle('recommendations-open',next==='recommendations');
-  ['home','analyze','recommendations','backtest','research','finance','watchlist','news','guide','paper'].forEach(x=>{
-    const p=$('view-'+x);if(p)p.hidden=x!==next;
-    document.querySelector(`[data-view="${x}"]`)?.classList.toggle('active',x===next);
+  views.forEach(x => {
+    const panel=$('view-'+x);
+    if(panel)panel.hidden=x!==next;
   });
+  if(next==='forward')window.NOVAJournal?.render();
   window.NOVAV5?.onViewChange(next);
   window.NOVAWorkspace?.onViewChange(next,Boolean(latest));
   if(next==='home')renderHome();
@@ -659,7 +663,7 @@ function render(d){
   latest=d;
   window.NOVAWorkspace?.syncDataState(view,true);
   document.body.classList.remove('research-no-stock');
-  $('results').hidden=['home','guide','news','recommendations','paper'].includes(view);
+  $('results').hidden=!showResults(view);
   updateStockIdentity(d.is_demo?'DEMO':d.symbol);
   setText('dataMode',d.mode==='스윙'?'일봉 스윙 분석':d.mode+'봉 분석');
   setText('signalLabel',decisionDisplayLabel(d));
@@ -816,11 +820,13 @@ async function loadFinance(){
   const entered=$('symbolInput').value.trim().toUpperCase();
   const symbol=/^\d{6}\.(KS|KQ)$/.test(entered)?entered:(selectedStock?.symbol===entered?entered:'');
   $('financeContent').hidden=true;
+  if(financePending && financeSymbol!==symbol){financePending.abort();financePending=null;}
   if(!symbol){el.textContent='먼저 국내 종목을 검색하여 목록에서 선택하거나 005930.KS처럼 종목코드를 입력해 주세요. 시세 분석 없이 재무정보만 조회할 수 있습니다.';return;}
   if(!/^\d{6}\.(KS|KQ)$/.test(symbol)){
     el.textContent='재무·공시는 코스피·코스닥 종목만 지원합니다.';return;
   }
   if(financePayload && financeSymbol===symbol){renderFinance(financePayload);return;}
+  financePayload=null;
   if(financePending){financePending.abort();financePending=null;}
   financeSymbol=symbol;
   renderFusion(null);  // avoid showing the previous stock's final decision in this tab
@@ -948,9 +954,12 @@ function init(){
   });
   document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{config.mode=b.dataset.mode;storeConfig();displayMode();window.NOVAWorkspace?.closeSymbolEditor();analyze({jumpToChart:true});});
   document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
-    if(b.dataset.view==='recommendations')window.NOVAWorkspace?.selectScan('signalSearchMenu');
     selectView(b.dataset.view);
   });
+  $('stockLoad').onclick=()=>{
+    if(/^\d{6}\.(KS|KQ)$/i.test($('symbolInput').value.trim()))submitStockForm();
+    else window.NOVAWorkspace.focusSymbol();
+  };
   $('v6MarketRefresh')?.addEventListener('click',refreshHomeMarket);
   document.querySelectorAll('[data-research-target]').forEach(b=>b.onclick=()=>{if(view!=='research')selectView('research');window.NOVAWorkspace?.selectReport(b.dataset.researchTarget);$(b.dataset.researchTarget)?.scrollIntoView({behavior:'smooth',block:'start'});});
   document.querySelectorAll('[data-scroll-target]').forEach(b=>b.addEventListener('click',()=>{
@@ -1034,6 +1043,7 @@ window.NOVAConnect={
     return {symbol:d.symbol,reference:d.reference,day};
   },
   openGuide:()=>selectView('guide'),
+  selectView,
   stockName:getStockName,
   analyzedSymbol:()=>latest?.symbol,
   refreshVerified:async(symbol)=>{

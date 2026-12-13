@@ -19,9 +19,7 @@ html,body { background:var(--bg); }
 #terminalSearch .ui-icon { width:23px; height:23px; }
 .topbar #settingsButton,.topbar #v5MoreNav { color:var(--muted); }
 .topbar #connectionBadge { display:none; }
-#v5MoreMenu { position:absolute; right:0; top:100%; width:min(340px,100%); grid-template-columns:repeat(2,minmax(0,1fr)); background:var(--panel); border:1px solid var(--line); border-radius:6px; box-shadow:0 12px 22px #0006; padding:8px; }
-#v5MoreMenu .nav-item { flex-direction:row; border:0; }
-#v5MoreMenu .nav-item.active,.segment.active,.v6-scan-jump button[aria-pressed="true"] { background:#392e20; border-color:#756044; color:var(--accent); }
+.segment.active,.v6-scan-jump button[aria-pressed="true"] { background:#392e20; border-color:#756044; color:var(--accent); }
 .bottom-nav { background:var(--bg); border-top:1px solid #4b4849; }
 .bottom-nav .terminal-nav { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); width:100%; max-width:800px; gap:0; overflow:visible; }
 .terminal-nav .nav-item { position:relative; min-width:0; width:100%; min-height:66px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; padding:6px 0 8px; color:var(--muted); background:transparent; border:0; border-radius:0; font-size:13px; }
