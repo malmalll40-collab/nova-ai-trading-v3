@@ -117,3 +117,20 @@ def test_explicit_recovery_slot_bounded_and_no_implicit_extension():
     assert invoke(store,request,clock=lambda:recovery_now,recovery=True)['provider_calls_attempted']==0
     assert not b.window(NOW,recovery=True)
     assert not b.window(datetime(2026,12,10,22,tzinfo=e.stock.KST),recovery=True)
+
+def test_rolling_recovery_verifies_prefix_and_limits_batch():
+    days=list(b.DAYS)+['20261204','20261207','20261208','20261209','20261210','20261211']
+    rows=[archive(day) for day in days]
+    assert b.rolling_plan(PILOT,rows[:1],days)['targets']==days[1:4]
+    assert b.rolling_plan(PILOT,rows[:5],days)['targets']==days[5:8]
+    assert b.rolling_plan(PILOT,rows,days)['targets']==[]
+    with pytest.raises(ValueError):b.rolling_plan(PILOT,rows[:2]+rows[3:],days)
+    with pytest.raises(ValueError):b.rolling_plan(PILOT,rows,days[:-1])
+    with pytest.raises(OSError):b.rolling_plan(PILOT,rows[:-1]+[(days[-1],b'bad',*rows[-1][2:])],days)
+
+def test_rolling_session_boundaries():
+    at=datetime(2026,12,14,11,35,tzinfo=e.stock.KST)
+    assert b.window(at,rolling=True)
+    for early in [at.replace(day=13),at.replace(day=25),at.replace(hour=8),at.replace(hour=22),at.replace(day=31)]:
+        assert not b.window(early,rolling=True)
+    assert not b.window(at,recovery=True)

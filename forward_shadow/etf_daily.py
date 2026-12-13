@@ -57,7 +57,7 @@ def verify(packed,h,day,prior):
 def fetch(session,key,day):
     from market_scanner import classify_krx_response
     try:
-        with session.get(URL,params={'basDd':day},headers={'AUTH_KEY':key,'Accept':'application/json'},timeout=(5,14),allow_redirects=False,stream=True) as r:
+        with session.get(URL,params={'basDd':day},headers={'AUTH_KEY':key,'Accept':'application/json'},timeout=(5,25),allow_redirects=False,stream=True) as r:
             b=bytearray();deadline=time.monotonic()+25
             for chunk in r.iter_content(chunk_size=65536):
                 b.extend(chunk)
@@ -172,6 +172,10 @@ def catchup_dispatch(now,identity,env):
     from forward_shadow import etf_catchup
     t=now.astimezone(stock.KST)
     day=t.strftime('%Y%m%d')
+    if '20261214'<=day<='20261230' and env.get('NOVA_ETF_ROLLING_RECOVERY_ENABLED')=='1':
+        result=etf_catchup.run(env.get('DATABASE_URL','').strip(),env.get('KRX_API_KEY','').strip(),
+                               identity,stock.archive_admitted,rolling=True)
+        return dict(result,rolling_recovery=True)
     if day==etf_catchup.RECOVERY_SESSION and 20<=t.hour<22 and env.get('NOVA_ETF_PREFIX_RECOVERY_ENABLED')=='1':
         if env.get('NOVA_ETF_FIXED_CATCHUP_ENABLED')!='1':
             return dict(state='BLOCKED_RESEARCH_ONLY',reason='CATCHUP_DISABLED',provider_calls_attempted=0,added_days=[],orders_enabled=False,activation_authorized=False,recovery_slot=True)
