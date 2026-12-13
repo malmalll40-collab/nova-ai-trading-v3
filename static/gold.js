@@ -6,7 +6,7 @@
   const desktop = matchMedia('(min-width: 1024px)');
   const chart = $('chartPanel');
   const home = $('goldChart');
-  const nav = view => one('[data-view="' + view + '"]').click();
+  const nav = view => window.NOVAConnect.selectView(view);
   const root = document.documentElement;
   let generation = 0;
   function theme() {
@@ -55,26 +55,22 @@
     el.scrollIntoView({block:'start'});
   }
   function route(key) {
-    $('v5MoreMenu').hidden = true;
-    $('v5MoreNav').setAttribute('aria-expanded','false');
     if (key === 'signals' || key === 'full') {
+      window.NOVAWorkspace.selectScan(key === 'full' ? 'fullMarketMenu' : 'signalSearchMenu', {refreshFlow:false});
       nav('recommendations');
-      if (key === 'full') window.NOVAWorkspace.selectScan('fullMarketMenu');
     } else if (key === 'details') {
       if ($('goldLatest').hidden) $('terminalSearch').click();
-      else { nav('analyze'); jump('v6SignalLabel'); }
-    } else if (key === 'system') {
-      nav('home');
-      $('homeAaeStatus').open = true;
-      jump('novaConnectionPanel');
-    } else if (['history','sector','forward'].includes(key)) {
-      const id = {history:'aaeDashboardPanel',sector:'sectorProgramPanel',forward:'forwardShadowPanel'}[key];
-      nav('research');
-      window.NOVAWorkspace.selectReport(id);
-      jump(id);
-    } else {
-      const id = {paper:'paperTitle',cloud:'paperCloudTitle',league:'paperLeagueTitle',evolution:'paperEvolutionTitle'}[key];
-      if (id) { if (document.body.dataset.workspaceView !== 'paper') nav('paper'); jump(id); }
+      else { nav('analyze'); window.NOVAWorkspace.stockSection('analysis'); }
+    } else if (key === 'history') {
+      nav('backtest');
+    } else if (['system','evolution','forward','paper'].includes(key)) {
+      nav(key);
+    } else if (key === 'sector' || key === 'strategy') {
+      if (document.body.dataset.workspaceView !== 'research') nav('research');
+      window.NOVAWorkspace.browseReports(key);
+    } else if (key === 'cloud' || key === 'league') {
+      if (document.body.dataset.workspaceView !== 'paper') nav('paper');
+      jump(key === 'cloud' ? 'paperCloudTitle' : 'paperLeagueTitle');
     }
   }
   document.querySelectorAll('[data-gold]').forEach(button =>

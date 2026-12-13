@@ -49,18 +49,12 @@ body .terminal-nav .nav-item {font-size:13px;line-height:1.3;min-height:68px;pad
 body .terminal-nav .nav-item:is(.active,[aria-expanded=true]) {color:var(--accent)}
 body .terminal-nav .nav-item.active:after {top:0;bottom:auto;width:36px;left:calc(50% - 18px)}
 .gold-wide,#goldChart {display:none}
-#v5MoreMenu:not([hidden]) {
-  display:grid;position:fixed;inset:auto 12px calc(78px + env(safe-area-inset-bottom)) auto;
-  max-height:calc(100dvh - 104px - env(safe-area-inset-bottom));overflow:auto;
-  width:min(380px,calc(100vw - 24px));border-radius:18px;gap:5px;z-index:30;
-}
-#v5MoreMenu button,.gold-links button {
+.gold-links button {
   min-height:48px;border:1px solid var(--line);background:var(--panel2);font-size:14px;
   border-radius:10px;color:var(--text);font-weight:650;white-space:normal;padding:6px;
 }
-#v5MoreMenu .nav-icon {width:20px;height:20px;background:none}
 .gold-links {display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:6px;margin:12px 0}
-:is(.gold-links,#v5MoreMenu) button:hover {color:var(--accent);border-color:var(--accent)}
+.gold-links button:hover {color:var(--accent);border-color:var(--accent)}
 #view-home {
   display:grid;gap:12px;grid-template-columns:minmax(0,1fr);
   grid-template-areas:"title" "hero" "recent" "indices" "actions" "scans" "market";
@@ -173,7 +167,6 @@ body .suggestion-item {background:var(--inset);color:var(--text);border-color:va
   body .terminal-nav .nav-item.active:after {top:auto;bottom:0}
   .gold-wide button:hover {color:var(--accent)}
   .terminal-nav .nav-item .nav-icon {display:none}
-  #v5MoreMenu:not([hidden]) {inset:68px max(28px,calc(50vw - 680px)) auto auto}
   #view-home {grid-template-columns:minmax(0,2fr) minmax(324px,1fr);gap:16px;grid-template-rows:auto auto auto auto 1fr auto;
     grid-template-areas:"hero hero" "chart recent" "chart indices" "chart scans" "chart actions" "market market"}
   #view-home .v6-home-title {display:none}
@@ -241,7 +234,6 @@ body input:is([type=checkbox],[type=radio]) {accent-color:var(--accent)!importan
 #view-home #goldLatest[hidden]+#v6RecentStocks:has(.v6-recent-button) {margin-top:6px}
 #view-home #goldLatest small {color:var(--muted)}
 #view-paper .paper-error {color:var(--red)}
-#v5MoreMenu button.active {border-color:var(--accent);color:var(--accent)}
 body .nova-onboard.settings-dialog,body .settings-dialog {background:var(--panel);color:var(--text);border-color:var(--line)}
 body :is(.onboard-brand,.onboard-step,.onboard-body h2,.onboard-guide-list li b,.onboard-optout,.onboard-guide-list li span) {color:var(--text)}
 #onboardToken .onboard-body :is(p,li),#onboardToken .onboard-optout {color:var(--text)}
@@ -272,7 +264,7 @@ body .footer-disclaimer {color:var(--muted)}
 #settingsDialog #costDisplay {color:var(--text)}
 #terminalSettings :is(#ppsChartStatus,#energyChartStatus,#signalExploreStatus,#candleStatus,.note,.chart-help p),
 #view-guide :is(.guide-hero p,.guide-content p,.guide-disclaimer,.guide-content li) {color:var(--muted)}
-#view-guide .guide-no,#v5MoreMenu .nav-item.active {background:var(--wash);color:var(--accent)}
+#view-guide .guide-no {background:var(--wash);color:var(--accent)}
 #terminalSettings #v45ChartQuote {background:var(--panel2);color:var(--text);border-color:var(--line)}
 #terminalSettings :is(input,select),#view-guide .guide-step summary {background-color:var(--panel2);color:var(--text);border-color:var(--line)}
 #terminalSettings .chart-foot,#terminalSettings .chart-explorer-head {color:var(--text)}
@@ -300,3 +292,63 @@ body :is(.fusion-arrow,.journal-metric strong,.signal-perf-feature strong,.histo
 body :is(.higher-trend-state.up,.v51-trade .v51-positive) {color:var(--red);background:var(--panel)}
 body .candle-research-dot.buy {background:var(--accent)}
 body :is(.popular-naver-link,.candle-research-head button,.popular-expander>summary):focus-visible {outline-color:var(--accent)}
+
+/* Shared directory and stock navigation */
+.nav-directory,#view-research > .nav-directory {max-width:820px;margin:0 auto 16px}
+.nav-directory h2,.stock-heading h2,#view-forward>h2,#view-system>h2 {
+  font-size:24px;line-height:1.35;letter-spacing:-.045em;margin:12px 0 16px
+}
+.nav-directory h3 {font-size:14px;font-weight:600;color:var(--muted);margin:20px 0 8px}
+.nav-list,.nav-pair button,.nav-search {
+  background:var(--panel);border:1px solid var(--line);border-radius:16px
+}
+.nav-pair {display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.nav-pair button,.nav-list button {
+  display:flex;gap:13px;align-items:center;color:var(--text);font-size:16px;letter-spacing:-.025em;
+  text-align:left;font-weight:650;padding:11px 15px;line-height:1.45;width:100%;min-height:62px
+}
+.nav-pair button {flex-direction:column;justify-content:space-between;align-items:flex-start;min-height:103px;padding:15px;font-size:17px}
+.nav-list button {background:none;border:0;border-radius:0}
+.nav-list button + button {border-top:1px solid var(--line)}
+.nav-list button:first-child {border-radius:15px 15px 0 0}
+.nav-list button:last-child {border-radius:0 0 15px 15px}
+.nav-list button:only-child {border-radius:15px}
+.nav-list span {flex:1}
+.nav-list small {display:block;color:var(--muted);font-weight:450;font-size:13px;margin-top:3px}
+.nav-directory .ui-icon {color:var(--accent);width:21px;height:21px}
+.nav-pair .ui-icon {width:24px;height:24px}
+.nav-list .ui-icon:last-child {color:var(--muted);width:17px}
+.nav-directory button:hover {background:var(--panel2)}
+.nav-return,.stock-heading button {background:none;border:0;color:var(--accent);font-weight:650;font-size:14px;padding:0}
+.nav-search,.stock-heading {display:flex;align-items:center;gap:12px}
+.nav-search {padding:0 14px;border-radius:12px}
+.nav-search input {width:100%;min-width:0;min-height:50px;padding:0;border:0;background:transparent;color:var(--text)}
+.nav-search input::placeholder {color:var(--muted)}
+.nav-search .ui-icon {color:var(--muted)}
+#reportTools,#reportMatches {margin-top:14px}
+#reportMatches button {font-size:15px;min-height:52px}
+.stock-heading {justify-content:space-between}
+.stock-switch {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;background:var(--panel);border-radius:13px;padding:4px}
+.stock-switch button {border:1px solid transparent;border-radius:10px;padding:0;background:none;color:var(--muted);font-size:14px;font-weight:650}
+.stock-switch [aria-pressed=true] {border-color:var(--accent);color:var(--accent);background:var(--wash)}
+#stockLinks {margin:2px 0 8px;display:flex;justify-content:flex-end;gap:18px}
+#stockLinks button {font-size:13px;color:var(--accent);border:0;background:none;padding:0;min-height:44px}
+[data-stock="analysis"] #chartPanel > :not(.v6-decision-summary,.analysis-jump),
+.stock-changed:is([data-workspace-view=analyze],[data-workspace-view=backtest]) #results,
+.stock-changed #goldChart {display:none}
+#view-system .v6-home-status {margin-top:15px}
+@media(min-width:768px){
+  .nav-pair button {flex-direction:row;align-items:center;justify-content:flex-start;min-height:82px}
+  #view-more #v5MoreMenu {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:22px}
+  #v5MoreMenu :is(h2,h3:first-of-type,.nav-pair) {grid-column:1/-1}
+  #v5MoreMenu h3:last-of-type {grid-column:2;grid-row:4}
+  #v5MoreMenu .nav-list {align-self:start}
+}
+@media(max-width:360px){
+  .nav-directory .nav-list button {padding:10px;gap:9px;font-size:15px}
+  .stock-switch button {font-size:12px}
+}
+
+.stock-heading span {flex:1;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.stock-heading button,.stock-heading h2 {flex:none}
+[data-workspace-view=analyze][data-stock=chart]:not(.stock-changed) .stock-heading span {display:none}
