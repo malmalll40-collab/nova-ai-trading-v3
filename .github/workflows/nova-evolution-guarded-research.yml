@@ -12,11 +12,21 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      backup_epoch:
+        description: 'Independent clock UTC epoch seconds, refuse stale delivery'
+        type: string
+        required: false
+        default: ''
       mode:
         description: 'Research-only operation'
         type: choice
         options: [preflight, observe, outcomes, depth_audit]
         default: preflight
+      sre_day:
+        description: 'Optional independent watchdog request date (KST); strict receiver deadline'
+        type: string
+        required: false
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -38,6 +48,16 @@ jobs:
         with:
           python-version: '3.12.16'
       - run: python -m pip install -r requirements.txt
+      - name: Reject stale independent clock requests
+        if: github.event_name == 'workflow_dispatch' && inputs.backup_epoch != ''
+        shell: bash
+        env:
+          EXPECTED: ${{ inputs.backup_epoch }}
+        run: |
+          set -eu
+          [[ "$EXPECTED" =~ ^[0-9]{10}$ ]] || exit 1
+          age=$(( $(date +%s) - 10#$EXPECTED ))
+          (( age >= 0 && age < 480 )) || { echo '::error::Independent clock request expired'; exit 1; }
       - name: Guarded evolution research only
         id: evolution
         env:
@@ -45,8 +65,19 @@ jobs:
           NOVA_EVOLUTION_WRITER_DSN: ${{ secrets.NOVA_EVOLUTION_WRITER_DSN }}
           NOVA_EVOLUTION_FORWARD_ENABLED: ${{ vars.NOVA_EVOLUTION_FORWARD_ENABLED }}
           MODE: ${{ github.event_name == 'workflow_run' && 'observe_after_archive' || github.event_name == 'schedule' && (github.event.schedule == '40 23 * * 0-4' && 'observe' || github.event.schedule == '50 23 * * 0-4' && 'morning_fallback' || 'outcomes') || inputs.mode }}
+          SRE_DAY: ${{ github.event_name == 'workflow_dispatch' && inputs.sre_day || '' }}
         run: |
-          set -o pipefail
+          set -e -o pipefail
+          if [ -n "$SRE_DAY" ]; then
+            python - <<'PY'
+          import os
+          from datetime import datetime,timedelta
+          from nova_sre_independent_night import dispatched_window
+          from nova_atr_reviewed_calendar import reviewed_sessions
+          from krx_publication import KST
+          assert dispatched_window(os.environ["SRE_DAY"],datetime.now(KST),os.environ["MODE"],lambda d:d in reviewed_sessions(d-timedelta(days=7),d)), "INDEPENDENT_AUDIT_WINDOW_CLOSED"
+          PY
+          fi
           if [ "$MODE" = morning_fallback ]; then
             python -m nova_sre_morning fallback evolution | tee "$RUNNER_TEMP/nova-evolution-report.json"
             exit 0
