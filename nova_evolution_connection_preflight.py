@@ -23,7 +23,7 @@ def scope(now,sessions,rows):
     if anchor:
         opening=local(get_krx_calendar(now.date()).session_open(now.date().isoformat()).to_pydatetime())
         preopen=now<opening and pub==sessions[sessions.index(now.date())-1]
-    return dict(latest_published=pub.isoformat() if pub else None,latest_stored=max(found,default=None),missing_days=missing,unexpected_days=unexpected,invalid_days=invalid,source_metadata_ready=bool(expected) and not(missing or unexpected or invalid),observation_window_ready=bool(anchor and preopen),first_anchor_reached=now.date()>=ANCHOR)
+    return dict(latest_published=pub.isoformat() if pub else None,latest_stored=max(found,default=None),missing_days=missing,unexpected_days=unexpected,invalid_days=invalid,source_metadata_ready=bool(expected) and not(missing or unexpected or invalid),anchor_session=bool(anchor),observation_window_ready=bool(anchor and preopen),first_anchor_reached=now.date()>=ANCHOR)
 
 def run(source_dsn,writer_dsn):
     import psycopg

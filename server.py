@@ -917,6 +917,17 @@ def sector_program_dashboard(request: Request):
     except Exception:raise HTTPException(503,'SECTOR_PROGRAM_DASHBOARD_UNAVAILABLE') from None
     return JSONResponse(result,headers={'Cache-Control':'private, no-store'})
 
+@app.get('/api/research/receipt-summary')
+def receipt_summary(request: Request):
+    _authorize(request)
+    _limit(request)
+    from nova_research_receipts import read
+    try:
+        result = _cached(('research-receipts-v1',), lambda: read(os.getenv('DATABASE_URL', '').strip()), ttl=60)
+    except Exception:
+        raise HTTPException(503, 'RESEARCH_SUMMARY_UNAVAILABLE') from None
+    return JSONResponse(result, headers={'Cache-Control': 'private, no-store'})
+
 @app.get('/api/research/aae-dashboard')
 def aae_dashboard(request: Request):
     _authorize(request)

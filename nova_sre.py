@@ -27,6 +27,8 @@ def research_diagnostic(result,mode,now):
     stamp=local(now)
     if mode in ("observe","observe_after_archive") and state in ("OUTSIDE_OBSERVATION_WINDOW","NOT_OBSERVATION_WINDOW","HANDOFF_CLOCK_BLOCKED"):
         action="PRESERVE_MISSED_WINDOW_NO_BACKFILL"
+    elif state=="NOT_DUE_THIS_SESSION":
+        action="WAIT_FOR_NEXT_ANCHOR" if result.get("source_metadata_ready") is True else "VERIFY_PUBLISHED_ARCHIVE_AND_ANCHOR"
     elif state=="SOURCE_NOT_READY":
         action="VERIFY_PUBLISHED_ARCHIVE_AND_ANCHOR"
     elif state=="NO_OBSERVATION_BATCHES":

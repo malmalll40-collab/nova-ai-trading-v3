@@ -23,6 +23,9 @@ def run(mode,*,env=None,now=None):
     if not source or not writer:raise ValueError("CONFIGURATION")
     q=preflight(source,writer)
     if mode=="preflight":return q
+    if mode=="observe" and q["source"].get("anchor_session") is False:
+        return dict(BASE,state="NOT_DUE_THIS_SESSION",db_write=False,
+                    source_metadata_ready=q["source"]["source_metadata_ready"])
     if mode=="observe" and not q["source"]["observation_window_ready"]:return dict(BASE,state="NOT_OBSERVATION_WINDOW")
     if not q["source"]["source_metadata_ready"]:return dict(BASE,state="SOURCE_NOT_READY",source=q["source"])
     if mode=="observe" and q.get("writer_entry_day_exists") is True:return dict(BASE,state="EXISTING_LANE_HOLD",db_write=False)
