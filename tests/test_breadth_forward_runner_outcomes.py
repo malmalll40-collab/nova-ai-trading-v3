@@ -141,3 +141,21 @@ def test_outcome_coverage_invalid_seed_and_policy_tradeoff(monkeypatch):
     assert t['withheld_decisions']==1 and t['withheld_clean_opportunities']==0
     assert t['retained_clean_pct'] is None
     assert not q['performance_established'] and not q['signal_authorized']
+
+
+def test_backup_seen_day_never_recalculates_or_inserts(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    from contextlib import nullcontext
+    now=datetime(2026,12,15,8,47,tzinfo=KST)
+    monkeypatch.setattr(runner.snap,'schedule',lambda n:('20261214',n.replace(hour=9,minute=0)))
+    monkeypatch.setattr(runner.store,'options',lambda d:None)
+    monkeypatch.setattr(runner.store,'scope',lambda c:None)
+    monkeypatch.setattr(runner.store,'collect',lambda *a,**kw:pytest.fail("recalculated"))
+    def execute(sql,params=None):
+        if sql=="SET TRANSACTION READ ONLY":return
+        assert sql.startswith("SELECT digest FROM ") and params==(now.date(),)
+        return SimpleNamespace(fetchone=lambda:("a"*64,))
+    monkeypatch.setitem(sys.modules,"psycopg",SimpleNamespace(connect=lambda *a,**kw:nullcontext(SimpleNamespace(execute=execute))))
+    q=runner.run("unused","unused",now=now,enabled=True)
+    assert q["state"]=="ALREADY_STORED_NO_RETRY" and q["db_write"] is False and q["orders_enabled"] is False
