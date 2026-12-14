@@ -396,12 +396,13 @@
         </div>
         <div id="view-research" class="panel-view" hidden><section class="nav-directory">
 <h2>연구센터</h2>
-<details class="research-shortcuts"><summary>자동 연구 · 미래 검증 저장 현황</summary>
+
+<label class="nav-search"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="#ui-search"></use></svg><input type="search" id="reportSearch" aria-label="연구 항목 찾기" placeholder="연구 항목 찾기" autocomplete="off"></label>
+<div id="researchDirectory">
+<details id="receiptDetails" class="workspace-diagnostics"><summary>자동 연구 · 미래 검증 저장 현황</summary>
 <p class="note">저장 건수는 관측 기록입니다. 수익률·적중률과 운영 적용 여부는 별도 검증이 필요합니다. 0건만으로 실행 실패를 판단할 수 없습니다.</p>
 <button id="receiptRefresh" type="button" class="secondary-button">실제 저장 내역 조회</button>
 <div id="receiptStatus" class="note" role="status" aria-live="polite"></div></details>
-<label class="nav-search"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="#ui-search"></use></svg><input type="search" id="reportSearch" aria-label="연구 항목 찾기" placeholder="연구 항목 찾기" autocomplete="off"></label>
-<div id="researchDirectory">
 <h3>신호 성과 확인</h3>
 <div class="nav-list">
 <button type="button" data-view="backtest"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="#ui-history"></use></svg><span>과거 검증<small>종목별 과거 성과와 추천 백테스트</small></span><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="#ui-chevron-right"></use></svg></button>

@@ -36,15 +36,19 @@ def compare(f,parent):
         cd.need(a['signals']+b['signals']+result['risk_unavailable']['signals']==p['signals'],'PARTITION')
         result[f'veto{n}']={'kept':a,'rejected':b,'clean_retention_pct':100*a['clean']/p['clean'] if p['clean'] else None}
     return result
+def opportunities(cal,raw):
+    f=pd.concat([risk_features(g) for g in cd.segments(raw,cal)],ignore_index=True)
+    peer=f.groupby('day').ret5;f['strength']=peer.rank(pct=True).ge(.8)&peer.transform('count').ge(30)
+    med=f.groupby('day').ret20.agg(['median','count']).reindex(cal).shift();reg=pd.Series(np.select([med['count'].lt(30)|med['median'].isna(),med['median'].gt(.03),med['median'].lt(-.03)],['U','A','D'],default='S'),index=cal)
+    f['regime']=f.day.map(reg);f=f[f.safe&f.regime.ne('U')].copy();f['period']=np.where(f.day<='20231124','older','recent')
+    end=f.seq.add(5).map(dict(enumerate(cal)));f['excluded']=end.isna()|end.str[:4].ne(f.day.str[:4])|((f.period=='older')&end.gt('20231124'))
+    f['known']=~f.excluded&f.stress.notna()&f.mae.notna()&f.net.notna();f['unknown']=~f.excluded&~f.known;f['clean']=f.known&f.net.ge(3)&f.mae.gt(-5)
+    return f
+
 def evaluate(cal,frames):
     out=[];coverage={}
     for m,raw in frames.items():
-        f=pd.concat([risk_features(g) for g in cd.segments(raw,cal)],ignore_index=True)
-        peer=f.groupby('day').ret5;f['strength']=peer.rank(pct=True).ge(.8)&peer.transform('count').ge(30)
-        med=f.groupby('day').ret20.agg(['median','count']).reindex(cal).shift();reg=pd.Series(np.select([med['count'].lt(30)|med['median'].isna(),med['median'].gt(.03),med['median'].lt(-.03)],['U','A','D'],default='S'),index=cal)
-        f['regime']=f.day.map(reg);f=f[f.safe&f.regime.ne('U')].copy();f['period']=np.where(f.day<='20231124','older','recent')
-        end=f.seq.add(5).map(dict(enumerate(cal)));f['excluded']=end.isna()|end.str[:4].ne(f.day.str[:4])|((f.period=='older')&end.gt('20231124'))
-        f['known']=~f.excluded&f.stress.notna()&f.mae.notna()&f.net.notna();f['unknown']=~f.excluded&~f.known;f['clean']=f.known&f.net.ge(3)&f.mae.gt(-5)
+        f=opportunities(cal,raw)
         coverage[m]=dict(eligible=len(f),known=int(f.known.sum()),unknown=int(f.unknown.sum()),excluded=int(f.excluded.sum()))
         for period in ('older','recent','ALL'):
             for regime in ('A','D','S','ALL'):

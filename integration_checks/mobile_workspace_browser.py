@@ -340,6 +340,13 @@ def navigation_groups(page):
     page.locator('#navReturn').click()
     page.locator('#reportSearch').click()
     expect(page.locator('#reportMatches button')).to_have_count(26)
+    page.locator('#reportSearch').fill('저장 현황')
+    page.locator('#reportMatches button').click()
+    expect(page.locator('#receiptRefresh')).to_be_visible()
+    assert page.locator('.research-shortcuts').count()==1
+    page.locator('#reportSearch').fill('자기진화')
+    page.locator('#reportMatches button').click()
+    expect(page.locator('#paperEvolutionTitle')).to_be_visible()
     for width,height in [(892,412), (320,700), (1440,960)]:
         page.set_viewport_size({'width':width,'height':height})
         open_view(page, 'more')
