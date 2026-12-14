@@ -25,6 +25,8 @@ jobs:
       - name: Install test dependencies
         # Temporary CI compatibility pin: FastAPI 0.165.1 logger call passes with 1.45.3, fails with 1.46.0.
         run: python -m pip install -r requirements.txt pytest httpx pytest-timeout pytest-socket "scikit-learn>=1.7,<2" openpyxl "opentelemetry-api==1.45.3"
+      - name: Verify stored receipt calendar against the source policies
+        run: python integration_checks/receipt_calendar.py
       - name: Compile sources
         run: python -m compileall -q -x '/\.git/' .
       - name: Focused research tests

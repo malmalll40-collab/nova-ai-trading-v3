@@ -2,7 +2,10 @@
 from contextlib import nullcontext
 import logging
 from time import monotonic
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from functools import lru_cache
+import json
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 # All identifiers are constants. Never accept a caller-supplied table or role.
@@ -18,7 +21,42 @@ LANES = (
 KST = ZoneInfo("Asia/Seoul")
 
 
+@lru_cache(maxsize=1)
+def _display_calendar():
+    # Only the exchange schedule is static. Counts, due status and missing days
+    # are evaluated against the current read-only database snapshot.
+    try:
+        data = json.loads(Path(__file__).with_name("nova_receipt_sessions.json").read_text())
+        opens = tuple(datetime.fromisoformat(s) for s in data["openings"])
+        dates = tuple(t.date() for t in opens)
+        anchors = tuple(date.fromisoformat(s) for s in data["anchors"])
+        if (len(dates) != 60 or tuple(sorted(set(dates))) != dates or
+                any(t.utcoffset() != timedelta(hours=9) for t in opens) or
+                not anchors or tuple(sorted(set(anchors))) != anchors or anchors[-1] < dates[-1]):
+            return None
+        entries = {k: date.fromisoformat(data[k]).isoformat()
+                   for k in ("rre_first_entry", "unified_first_entry")}
+        return dict(zip(dates, opens)), anchors, entries
+    except (ValueError, OSError, KeyError, TypeError):
+        return None
+
+
+def _for_date(day):
+    info = _display_calendar()
+    if info and min(info[0]) <= day <= max(info[0]):
+        return info
+    return None
+
+
 def calendar_context(today):
+    info = _for_date(today)
+    if info:
+        _, anchors, entries = info
+        return dict(entries, evolution_next=next(d.isoformat() for d in anchors if d >= today))
+    return _source_context(today)
+
+
+def _source_context(today):
     from nova_atr_reviewed_calendar import reviewed_sessions
     from nova_evolution_forward_contract import ANCHOR, POLICY
     from nova_rre_future_window import START
@@ -33,6 +71,20 @@ def calendar_context(today):
 
 def breadth_progress(at, days):
     """Same frozen horizon and exchange opening rules as the independent audit."""
+    info = _for_date(at.date())
+    if info:
+        opens = info[0]
+        stored = set(days)
+        if (len(stored) != len(days) or not stored.issubset(opens) or
+                any(d > at.date() for d in stored)):
+            raise ValueError("BREADTH_SCOPE")
+        due = {d for d, opening in opens.items() if opening <= at or d in stored}
+        return dict(due=len(due), missing=len(due-stored),
+                    next_day=next((d.isoformat() for d in opens if d not in due), None))
+    return _source_progress(at, days)
+
+
+def _source_progress(at, days):
     from nova_breadth_forward_snapshot import FIRST, MAX_SESSIONS
     from nova_breadth_forward_outcomes import observation_progress
     from krx_calendar_verified import get_krx_session_dates
