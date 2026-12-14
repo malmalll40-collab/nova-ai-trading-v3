@@ -17,7 +17,7 @@ def build(day,rows,h,markets):
     checked_projection(b,h,day)
     return b,h
 
-REVIEWED_REPAIR_DAYS=("20261201","20261202")
+REVIEWED_REPAIR_DAYS=("20261201","20261202","20261209")
 
 def choose_day(eligible,requested=None):
     if requested is not None:
@@ -63,6 +63,11 @@ def test():
     assert choose_day(["20261130"]) is None
     assert choose_day(["20261201","20261202","20261203"])=="20261203"
     assert choose_day(["20261201","20261202","20261203"],"20261201")=="20261201"
+    assert choose_day(["20261209","20261210","20261211"],"20261209")=="20261209"
+    assert choose_day(["20261209","20261210","20261211"])=="20261211"
+    try:choose_day(["20261208"],"20261209")
+    except ValueError:pass
+    else:raise AssertionError("unpublished historical day")
     for k in ("20261130","20261203","20261204"):
         try:choose_day(["20261130","20261201","20261202","20261203"],k)
         except ValueError:pass

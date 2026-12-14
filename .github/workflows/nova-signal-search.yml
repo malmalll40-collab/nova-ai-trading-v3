@@ -59,7 +59,7 @@ jobs:
       max-parallel: 1
       fail-fast: false
       matrix:
-        day: ['20261201','20261202']
+        day: ['20261209','20261201','20261202']
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
