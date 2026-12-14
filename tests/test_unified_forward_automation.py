@@ -103,7 +103,12 @@ def test_active_workflows_and_bounded_breadth_recovery():
     assert "github.event.workflow_run.head_repository.full_name" in archive
     assert "NOVA_UNIFIED_ARCHIVE_ENABLED" in archive
     b=(root/"nova-breadth-forward-observation.yml").read_text()
-    assert b.count("cron:")==3 and all(b.count(s)==2 for s in ("35 23 * * 0-4","47 23 * * 0-4","20 11 * * 1-5"))
+    assert b.count("cron:")==3
+    recovery_line=next(line for line in b.splitlines() if "NOVA_BREADTH_RECOVERY:" in line)
+    for spec in ("35 23 * * 0-4","47 23 * * 0-4","20 11 * * 1-5"):
+        assert b.count(f"cron: '{spec}'")==1
+        assert f"github.event.schedule == '{spec}'" in b.replace(recovery_line, "")
+    assert "github.event.schedule == '47 23 * * 0-4'" in recovery_line
     assert "github.event.workflow_run.head_repository.full_name == github.repository" in b
     assert "github.event.workflow_run.event == 'workflow_dispatch'" in b
     assert "github.event.workflow_run.path == '.github/workflows/nova-evolution-guarded-research.yml'" in b
