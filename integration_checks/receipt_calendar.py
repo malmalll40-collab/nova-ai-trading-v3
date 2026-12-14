@@ -1,5 +1,5 @@
 """Rebuild the UI-only calendar from the exact research policies without DB access."""
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from time import monotonic
 import json
@@ -12,7 +12,6 @@ from nova_breadth_forward_outcomes import session_open
 from nova_evolution_forward_contract import ANCHOR, POLICY
 from nova_rre_future_window import START
 from nova_unified_signal_forward import FIRST as UNIFIED
-from datetime import date
 
 FILE = Path(__file__).resolve().parents[1] / "nova_receipt_sessions.json"
 
@@ -37,5 +36,28 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["--write"]:
         FILE.write_text(json.dumps(expected, indent=2) + "\n")
     else:
-        print("RECEIPT_SESSIONS", json.dumps(expected, separators=(",", ":")), flush=True)
         assert json.loads(FILE.read_text()) == expected
+        import nova_research_receipts as view
+        from nova_breadth_forward_outcomes import observation_progress
+        from unittest.mock import patch
+
+        opens, anchors, _ = view._display_calendar()
+        dates = list(opens)
+        for d in (ANCHOR, dates[-1]):
+            assert view.calendar_context(d) == view._source_context(d)
+        checks = 0
+        with patch.object(view, "_source_progress", side_effect=AssertionError), \
+             patch.object(view, "_source_context", side_effect=AssertionError):
+            for d, start in opens.items():
+                assert view.calendar_context(d)["evolution_next"] == next(
+                    day.isoformat() for day in anchors if day >= d)
+                for t in (start - timedelta(seconds=1), start):
+                    for stored in (set(), {d}, {k for k in dates if k < d}):
+                        ref = observation_progress(dates, stored, t)
+                        result = view.breadth_progress(t, list(stored))
+                        assert result == dict(due=ref["due_sessions"], missing=ref["missing_sessions"],
+                                              next_day=ref["next_unopened_date"])
+                        checks += 1
+        assert view._for_date(dates[-1] + timedelta(days=1)) is None
+        assert view._for_date(dates[0] - timedelta(days=1)) is None
+        print("RECEIPT_CALENDAR_PARITY_OK", checks)
