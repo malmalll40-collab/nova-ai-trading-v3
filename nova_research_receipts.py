@@ -28,6 +28,21 @@ def calendar_context(today):
                 unified_first_entry=next(d.isoformat() for d in sessions if d > date.fromisoformat(FIRST)))
 
 
+def breadth_progress(at, days):
+    """Same frozen horizon and exchange opening rules as the independent audit."""
+    from nova_breadth_forward_snapshot import FIRST, MAX_SESSIONS
+    from nova_breadth_forward_outcomes import observation_progress
+    from krx_calendar_verified import get_krx_session_dates
+    window = get_krx_session_dates(FIRST, FIRST + timedelta(days=150))[:MAX_SESSIONS]
+    if (len(window) != MAX_SESSIONS or window[0] != FIRST or
+            list(window) != sorted(set(window)) or len(set(days)) != len(days) or
+            not set(days).issubset(window)):
+        raise ValueError("BREADTH_SCOPE")
+    result = observation_progress(window, set(days), at)
+    return dict(due=result["due_sessions"], missing=result["missing_sessions"],
+                next_day=result["next_unopened_date"])
+
+
 def inventory(conn):
     conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
     conn.execute("SET LOCAL statement_timeout='2500ms'")
@@ -53,6 +68,18 @@ def inventory(conn):
                     raise ValueError("RECEIPT_DATE")
                 row = dict(key=key, count=count, last=last.isoformat() if last else None,
                            state="RECORDED" if count else "EMPTY")
+                if key == "breadth":
+                    # Keep the verified count visible if calendar or date access fails.
+                    try:
+                        with conn.transaction():
+                            dates = [r[0] for r in conn.execute(
+                                f"SELECT entry_day FROM {table} ORDER BY entry_day LIMIT 61"
+                            ).fetchall()]
+                            if len(dates) != count or (dates and dates[-1] != last):
+                                raise ValueError("BREADTH_ROWS")
+                            row["coverage"] = breadth_progress(at, dates)
+                    except Exception:
+                        row["coverage"] = None
                 if count and key in ("atr", "atr_down"):
                     ok, eligible, total, candidates = conn.execute(f"""
                         WITH r AS (SELECT digest=encode(sha256(packed),'hex') AS ok,

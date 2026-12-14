@@ -487,9 +487,13 @@ def connected_chart(page, url, sample):
     strength_requests=[]
     strength_state={'value':'empty'}
     fail_history={'value':False}
+    delayed = []
     def analysis(route):
         decisions.append(route.request.url)
-        route.fulfill(json=sample)
+        if len(decisions)==1:
+            delayed.append(route)
+        else:
+            route.fulfill(json=sample)
     def history(route):
         p = parse_qs(urlparse(route.request.url).query)['timeframe'][0]
         period_requests.append(p)
@@ -569,10 +573,23 @@ def connected_chart(page, url, sample):
         'symbol':parse_qs(urlparse(route.request.url).query)['symbol'][0],
         'price':1114,'change':10,'change_pct':0.9,'trade_time_kst':'15:30:00',
         'retrieved_at':'2026-11-10T15:31:00+09:00','realtime_stream':False}))
+    page.add_init_script("localStorage.setItem('nova4-chart-timeframe','15분')")
     page.goto(url,wait_until='domcontentloaded')
+    expect(page.locator('#terminalSource')).to_contain_text('시세 조회 중')
+    expect(page.locator('#goldLatest')).to_be_hidden()
+    open_view(page,'analyze')
+    page.locator('[data-terminal-period="1w"]').click()
+    page.locator('[data-terminal-period="1d"]').click()
+    expect(page.locator('#candleTimeframe')).to_have_value('1d')
+    expect(page.locator('#terminalNotice')).to_contain_text('일봉 선택')
+    assert not period_requests and len(delayed)==1
+    delayed.pop().fulfill(json=sample)
+    expect(page.locator('#terminalTicker')).to_contain_text('005930 · KOSPI')
+    expect(page.locator('#terminalTicker')).to_contain_text('일봉')
+    assert '15분' not in period_requests and '1w' not in period_requests
+    open_view(page,'home')
     expect(page.locator('#goldLatest')).to_be_visible()
     open_view(page,'analyze')
-    expect(page.locator('#terminalTicker')).to_contain_text('005930 · KOSPI')
     expect(page.locator('#terminalName')).to_have_text('삼성전자')
     expect(page.locator('#terminalGuest')).to_be_hidden()
     expect(page.locator('#authBadge')).to_have_attribute('data-state','authenticated')

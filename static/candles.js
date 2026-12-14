@@ -90,6 +90,7 @@
  const timeframeLabel={'5분':'5분봉','15분':'15분봉','analysis':'분석 주기','1d':'일봉','1w':'주봉','1mo':'월봉','1y':'연봉'};
  const periods=new Set(Object.keys(timeframeLabel));
  let timeframe='1d';
+ let awaitingAnalysis=false;
  // One-time migration: an existing default of 'analysis' or '기존 공급원'
  // should not prevent KIS from appearing automatically on first launch.
  // After migration, honour any manual choices across subsequent visits.
@@ -1170,10 +1171,17 @@
    setStatus(`${timeframeLabel[timeframe]} ${data.chart.dates.length}개 표시 / 전체 ${data.count??data.chart.dates.length}개 · ${chartDates(timeframe,data,base)}${data.display_current_daily?.status==='UNVERIFIED_COMPLETED'?' · 최신일 '+data.display_current_daily.date+' KIS 원본 미검증 봉(차트 전용, 신호 제외)':data.partial_last?' · 차트 전용 미완성 봉 포함':''}${data.display_current_daily?.status==='PROVISIONAL'?' · KIS 원본 당일 봉(정규장 확정 전)'+(data.display_current_daily.calendar_verified===false?' · 거래일 달력 미확인':''):''} · 신호 계산과 분리${data.kis_chart_preview?.state==='PREVIEW_ONLY'?` · KIS Preview(정식 MAX 아님) ${data.kis_chart_preview.day} / 1일 ${data.kis_chart_preview.metrics.return_1d_pct}% / 5일 ${data.kis_chart_preview.metrics.return_5d_pct}% / 20일 ${data.kis_chart_preview.metrics.return_20d_pct}% / 20일 고점대비 ${data.kis_chart_preview.metrics.prior_20d_high_distance_pct}% / 거래량 ${data.kis_chart_preview.metrics.native_volume_ratio_20d}배(원본 범위 미검증)`:data.kis_chart_preview?` · KIS Preview 보류: ${{CLOCK_UNKNOWN:'조회 시각 미확인',LATEST_SESSION_UNAVAILABLE:'최신 거래일 자료 부족',SETTLEMENT_PENDING:'정규장 검증 대기',LATEST_KIS_INTEGRITY_HOLD:'최신 일봉 검증 보류',REGULAR_REFERENCE_UNAVAILABLE:'정규장 비교 자료 부족',INSUFFICIENT_HISTORY:'21거래일 자료 부족',HISTORY_GAP_OR_DUPLICATE:'일봉 누락 또는 중복',INVALID_BAR:'비정상 일봉',NATIVE_REGULAR_PRICE_MISMATCH:'원본과 정규장 가격 불일치',INVALID_METRICS:'비정상 계산값',PREVIEW_UNAVAILABLE:'검증 실패'}[data.kis_chart_preview.reason]||'확인 필요'}`:''}${data.daily_integrity?.session_reconstructed?' · 최신 정규장 일봉 재구성 / 이전 봉 세션 미검증':''}${data.daily_integrity?.signal_hold?' · '+(data.daily_integrity.rejected_date||'최신')+' 차트 원본 검증 보류 · '+(data.daily_integrity.reason||'검증 보류'):''}`,data.daily_integrity?.signal_hold?'error':undefined);
  }
  function changeTimeframe(period){
-   if(!base||!periods.has(period))return;
+   if(!periods.has(period)||(!base&&!awaitingAnalysis))return;
    timeframe=period;
    const tf=byId('candleTimeframe');if(tf)tf.value=period;
    if(!base?.publicExample){try{localStorage.setItem('nova4-chart-timeframe',period);}catch{}}
+   if(!base){
+     // No data yet. The next valid draw will issue the only chart request.
+     window.NOVATerminal?.periods(period);
+     const notice=byId('terminalNotice');
+     if(notice)notice.textContent='시세 조회 중 · '+timeframeLabel[period]+' 선택';
+     return;
+   }
    void selectPeriod();
  }
  // Minute shortcuts load a read-only chart. The decision engine retains its selected mode.
@@ -1222,7 +1230,9 @@
    }catch(e){if(id===serial)blank(e.name==='AbortError'?'분봉 조회 시간이 초과되었습니다.':e.message);}
    finally{clearTimeout(timer);if(request===ctrl)request=null;}
  }
- function clearTerminal(message,title){
+ function clearTerminal(message,title,{loading=false}={}){
+   awaitingAnalysis=loading;
+   if(loading)install();
    stopLive();if(request){request.abort();request=null;}serial++;
    if(historical||datePending)leaveDateMode();
    base=null;document.body.classList.remove('terminal-example');
@@ -1232,7 +1242,7 @@
    blank(message);window.NOVATerminal?.clear(message,title);
  }
  async function showExample(){
-   install();
+   awaitingAnalysis=false;install();
    const id=++serial;
    try{
      const data=await window.NOVATerminal.example('1d');
@@ -1243,7 +1253,7 @@
      draw(data);
    }catch(e){if(id===serial)blank('예시 차트를 불러오지 못했습니다. 종목 검색에서 다시 시작하세요.');}
  }
- function draw(data){install();if(historical||datePending)leaveDateMode();byId('chartViewport')?.classList.remove('chart-expanded');const exp=byId('chartExpand');if(exp){exp.textContent='차트 크게 보기';exp.setAttribute('aria-expanded','false');}base=valid(data)?data:null;
+ function draw(data){awaitingAnalysis=false;install();if(historical||datePending)leaveDateMode();byId('chartViewport')?.classList.remove('chart-expanded');const exp=byId('chartExpand');if(exp){exp.textContent='차트 크게 보기';exp.setAttribute('aria-expanded','false');}base=valid(data)?data:null;
    if(base&&!base.publicExample){
      document.body.classList.remove('terminal-example');
      const notice=byId('terminalNotice');if(notice)notice.textContent='';
