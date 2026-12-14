@@ -98,7 +98,7 @@ const $=id=>document.getElementById(id),file=$('paperEvolutionFile'),status=$('p
 if(!file||!status||!target)return;
 let generation=0,pendingRequest=null,serverSource=false;
 const syncStatus=$('paperEvolutionSyncStatus');
-function clear(){generation++;pendingRequest=null;serverSource=false;file.value='';target.replaceChildren();status.textContent='자료 미연결 · 실제 성과 확인 불가';if(syncStatus)syncStatus.textContent='연구 결과 초기화';}
+function clear(){if($('evolutionOwner')){$('evolutionOwner').value='';$('paperEvolutionSync').disabled=true;}generation++;pendingRequest=null;serverSource=false;file.value='';target.replaceChildren();status.textContent='자료 미연결 · 실제 성과 확인 불가';if(syncStatus)syncStatus.textContent='연구 결과 초기화';}
 function render(r,source='사용자 제공 자료 · 출처 미검증'){
  target.replaceChildren();
  const summary=document.createElement('article');summary.className='paper-league-card';
@@ -132,7 +132,7 @@ window.addEventListener('nova-paper-evolution-result',e=>{
   if(syncStatus)syncStatus.textContent='조회 완료 · 연구 실행 '+x.workflow_run_id+' · 수동 조회';
  }catch{target.replaceChildren();status.textContent='서버 연구 자료 검증 실패';if(syncStatus)syncStatus.textContent='자료 표시 차단';}
 });
-window.addEventListener('nova-paper-evolution-lock',()=>{if(serverSource||pendingRequest)clear();if(syncStatus)syncStatus.textContent='소유자 연결 후 조회 가능';});
+window.addEventListener('nova-paper-evolution-lock',()=>{if(serverSource||pendingRequest)clear();if(syncStatus)syncStatus.textContent='소유자 토큰으로 이 화면에서 바로 조회';});
 $('paperEvolutionKind')?.addEventListener('change',clear);
 window.addEventListener('pagehide',clear);
 })();

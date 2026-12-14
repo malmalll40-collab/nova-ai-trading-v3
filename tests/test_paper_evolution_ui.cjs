@@ -15,8 +15,10 @@ test('server research is owner-only, explicit and invalidated on local selection
  const fs=require('node:fs'),path=require('node:path');
  const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
  const cloud=read('static/paper_cloud.js'),ui=read('static/paper_evolution_ui.js');
- assert.match(cloud,/request\('evolution\/'\+kind\)/);
+ assert.match(cloud,/request\('evolution\/'\+kind,undefined,credential\)/);
  assert.match(cloud,/if\(!secret\|\|busy\|\|pending/);
+ assert.match(cloud,/credential=owner.value;owner.value=''/);
+ assert.match(cloud,/evolution\?\.hidden!==false\|\|secret\|\|busy\|\|pending/);
  assert.match(ui,/d\?\.requestId!==pendingRequest/);
  assert.match(ui,/pendingRequest=null;serverSource=false/);
  assert.match(ui,/nova-paper-evolution-lock/);

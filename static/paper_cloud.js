@@ -5,6 +5,7 @@
   const $=id=>document.getElementById(id);
   if(!$('paperCloudConnect'))return;
   let secret='',busy=false,rev=0,controller=null,state=null,pending=null;
+  const owner=$('evolutionOwner'),evolution=$('view-evolution');
   const money=x=>Math.round(x).toLocaleString('ko-KR')+'원';
   const msg=x=>{$('paperCloudStatus').textContent=x;};
   const text=(id,x)=>{$(id).textContent=x;};
@@ -15,7 +16,7 @@
     $('paperCloudLock').hidden=!secret;
     $('paperCloudRefresh').disabled=busy||!!pending;
     if($('paperLeagueSync'))$('paperLeagueSync').disabled=busy||!!pending||!secret||!!window.NOVA_PREVIEW_DATA;
-    if($('paperEvolutionSync'))$('paperEvolutionSync').disabled=busy||!!pending||!secret||!!window.NOVA_PREVIEW_DATA;
+    if($('paperEvolutionSync'))$('paperEvolutionSync').disabled=busy||!!pending||!owner||owner.value.length<32||!!window.NOVA_PREVIEW_DATA;
     $('paperCloudSubmit').disabled=busy||!!pending||!state;
     $('paperCloudRetry').hidden=!pending;
     $('paperCloudRetry').disabled=busy;
@@ -23,6 +24,7 @@
   }
   function clear(){
     rev++;controller?.abort();controller=null;secret='';pending=null;state=null;busy=false;
+    if(owner)owner.value='';
     $('paperCloudToken').value='';$('paperCloudConnect').hidden=false;
     $('paperCloudCreate').hidden=true;$('paperCloudAccount').hidden=true;
     $('paperCloudPositions').replaceChildren();$('paperCloudHistory').replaceChildren();
@@ -44,11 +46,11 @@
     if(Array.isArray(events))for(const e of [...events].reverse())row('paperCloudHistory',[new Date(e.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}),e.symbol,{buy:'가상 매수',sell:'가상 매도',mark:'수동 평가'}[e.kind]||'기록',e.qty,money(e.price)]);
     else row('paperCloudHistory',['기록 새로고침 필요','—','—','—','—']);
   }
-  async function request(path,body){
-    if(!secret||busy||window.NOVA_PREVIEW_DATA)return null;
+  async function request(path,body,credential=secret){
+    if(!credential||busy||window.NOVA_PREVIEW_DATA)return null;
     const generation=rev;controller=new AbortController();busy=true;controls();
     try{
-      const headers={'X-Nova-Paper-Token':secret};let shared='';
+      const headers={'X-Nova-Paper-Token':credential};let shared='';
       try{shared=sessionStorage.getItem('nova3-token')||'';}catch{}
       if(shared)headers.Authorization='Bearer '+shared;
       if(body)headers['Content-Type']='application/json';
@@ -122,14 +124,25 @@
     }
   };
 
+  // A separate one-shot read never unlocks the account or reuses its credentials.
+  owner?.addEventListener('input',controls);
+  if(evolution)new MutationObserver(()=>{
+    if(!evolution.hidden)return;
+    if(owner)owner.value='';
+    if(!secret){rev++;controller?.abort();controller=null;busy=false;}
+    window.dispatchEvent(new Event('nova-paper-evolution-lock'));
+    controls();
+  }).observe(evolution,{attributes:true,attributeFilter:['hidden']});
   if($('paperEvolutionSync'))$('paperEvolutionSync').onclick=async()=>{
-    if(!secret||busy||pending||window.NOVA_PREVIEW_DATA)return;
+    if(!owner||evolution?.hidden!==false||secret||busy||pending||window.NOVA_PREVIEW_DATA)return;
     const kind=$('paperEvolutionKind').value;if(!['feedback','registry','exit','risk'].includes(kind))return;
+    const credential=owner.value;owner.value='';controls();
+    if(credential.length<32||credential.length>256)return;
     const generation=rev,requestId=crypto.randomUUID();
     window.dispatchEvent(new CustomEvent('nova-paper-evolution-start',{detail:{requestId,kind}}));
-    const r=await request('evolution/'+kind);if(generation!==rev)return;
-    if(r&&!r.ok&&r.status===401){reject(r);return;}
+    const r=await request('evolution/'+kind,undefined,credential);if(generation!==rev||evolution.hidden)return;
     window.dispatchEvent(new CustomEvent('nova-paper-evolution-result',{detail:{requestId,kind,data:r?.ok?r.data:null}}));
+    if(r&&!r.ok)text('paperEvolutionSyncStatus',errors[r.code]||'연구 조회 실패 · 로그인 및 연결 상태 확인');
   };
   // Clear private information when leaving the page or logging out. No background requests.
   window.addEventListener('pagehide',clear);

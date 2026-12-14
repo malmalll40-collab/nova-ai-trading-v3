@@ -1,0 +1,87 @@
+"""Read-only, aggregate-only evidence inventory. No symbol, trade or outcome data."""
+from datetime import date, timedelta
+from zoneinfo import ZoneInfo
+
+# All identifiers are constants. Never accept a caller-supplied table or role.
+LANES = (
+    ("atr", "nova_atr_forward_v1.evidence", "entry_day"),
+    ("atr_down", "nova_atr_down_v1.evidence", "entry_day"),
+    ("evolution", "nova_evolution_forward_v1.evidence", "entry_day"),
+    ("breadth", "nova_breadth_forward_v1.evidence", "entry_day"),
+    ("paper", "nova_paper_depth_v1.entry_evidence", "entry_day"),
+    ("unified", "nova_unified_forward_v1.daily_review", "decision_day"),
+    ("rre", "nova_rre_commitment_v1.receipt", "entry_day"),
+)
+KST = ZoneInfo("Asia/Seoul")
+
+
+def calendar_context(today):
+    from nova_atr_reviewed_calendar import reviewed_sessions
+    from nova_evolution_forward_contract import ANCHOR, POLICY
+    from nova_rre_future_window import START
+    from nova_unified_signal_forward import FIRST
+    sessions = reviewed_sessions(ANCHOR, max(today, ANCHOR) + timedelta(days=21))
+    if not sessions or sessions[0] != ANCHOR:
+        raise ValueError("ANCHOR")
+    return dict(evolution_next=next(d.isoformat() for d in sessions[::POLICY["step_sessions"]] if d >= today),
+                rre_first_entry=next(d.isoformat() for d in sessions if d > date.fromisoformat(START)),
+                unified_first_entry=next(d.isoformat() for d in sessions if d > date.fromisoformat(FIRST)))
+
+
+def inventory(conn):
+    conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+    conn.execute("SET LOCAL statement_timeout='2500ms'")
+    name, at = conn.execute("SELECT current_database(),transaction_timestamp()").fetchone()
+    if name != "nova_research":
+        raise ValueError("DATABASE")
+    at = at.astimezone(KST)
+    try:
+        calendar = calendar_context(at.date())
+    except Exception:
+        calendar = {}
+    rows = []
+    for key, table, day in LANES:
+        try:
+            # A missing or inaccessible lane cannot erase other verified counts.
+            with conn.transaction():
+                count, last = conn.execute(
+                    f"SELECT count(*),max({day}) FROM {table}"
+                ).fetchone()
+                if last is not None and not isinstance(last, date):
+                    last = date.fromisoformat(str(last))
+                if (count == 0) != (last is None) or (last and last > at.date()):
+                    raise ValueError("RECEIPT_DATE")
+                row = dict(key=key, count=count, last=last.isoformat() if last else None,
+                           state="RECORDED" if count else "EMPTY")
+                if count and key in ("atr", "atr_down"):
+                    ok, eligible, total, candidates = conn.execute(f"""
+                        WITH r AS (SELECT digest=encode(sha256(packed),'hex') AS ok,
+                             convert_from(packed,'UTF8')::jsonb->'reports' AS reports
+                             FROM {table} ORDER BY entry_day DESC LIMIT 1)
+                        SELECT bool_and(ok) AND count(*)=2 AND count(DISTINCT market)=2,
+                               sum((v->>'eligible_history_count')::int),
+                               sum((v->>'panel_count')::int),sum(jsonb_array_length(v->'rows'))
+                        FROM r,jsonb_each(reports) AS t(market,v)
+                        WHERE market IN ('KOSPI','KOSDAQ')
+                          AND v ?& ARRAY['eligible_history_count','panel_count','rows']
+                          AND (v->>'eligible_history_count')::int BETWEEN 0 AND (v->>'panel_count')::int
+                          AND jsonb_array_length(v->'rows') <= (v->>'eligible_history_count')::int
+                    """).fetchone()
+                    if not ok or None in (eligible, total, candidates) or total != 800:
+                        row.update(state="INVALID")
+                    else:
+                        row.update(eligible=eligible, panel=total, candidates=candidates)
+        except Exception:
+            row = dict(key=key, state="UNAVAILABLE", count=None, last=None)
+        rows.append(row)
+    return dict(asof=at.isoformat(timespec="seconds"), lanes=rows, calendar=calendar,
+                orders_enabled=False, signal_authorized=False, performance_verified=False)
+
+
+def read(dsn):
+    import psycopg
+    if not dsn:
+        raise ValueError("CONFIGURATION")
+    # Same configured project and login, no role changes or writer credentials.
+    with psycopg.connect(dsn, dbname="nova_research", connect_timeout=4) as conn:
+        return inventory(conn)

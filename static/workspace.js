@@ -115,6 +115,21 @@
       }
       if (rows.childElementCount) list.append(heading, rows);
     }
+    if (query && !topic) {
+      const destinations = [
+        ['AI 자기진화', () => byId('researchDirectory').querySelector('[data-gold="evolution"]').click()],
+        ['자동 연구 · 미래 검증 저장 현황', () => {
+          search.value='';displayReports('index');
+          byId('receiptDetails').open=true;byId('receiptRefresh').focus();
+        }]
+      ];
+      for (const [label,open] of destinations) {
+        if (!label.toLowerCase().replace(/\s/g,'').includes(query)) continue;
+        const button = document.createElement('button');
+        button.type='button';button.className='secondary-button';button.textContent=label;
+        button.onclick=open;list.append(button);
+      }
+    }
     if (!list.childElementCount) list.textContent = '일치하는 연구 항목이 없습니다.';
     if (topic) window.scrollTo(0,0);
   }

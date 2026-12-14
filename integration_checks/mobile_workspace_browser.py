@@ -340,6 +340,13 @@ def navigation_groups(page):
     page.locator('#navReturn').click()
     page.locator('#reportSearch').click()
     expect(page.locator('#reportMatches button')).to_have_count(26)
+    page.locator('#reportSearch').fill('저장 현황')
+    page.locator('#reportMatches button').click()
+    expect(page.locator('#receiptRefresh')).to_be_visible()
+    assert page.locator('.research-shortcuts').count()==1
+    page.locator('#reportSearch').fill('자기진화')
+    page.locator('#reportMatches button').click()
+    expect(page.locator('#paperEvolutionTitle')).to_be_visible()
     for width,height in [(892,412), (320,700), (1440,960)]:
         page.set_viewport_size({'width':width,'height':height})
         open_view(page, 'more')
@@ -923,7 +930,10 @@ def paper_cloud_fixture(browser,mobile,url,errors):
         req=r.request
         assert req.headers.get('x-nova-paper-token')==owner
         calls.append((req.method,req.url,req.post_data_json if req.method=='POST' else None))
-        if req.method=='GET':r.fulfill(json=dict(virtual_only=True,orders_enabled=False,state=state(),recent_events=[]))
+        if req.url.endswith('/evolution/feedback'):
+            assert req.method=='GET'
+            r.fulfill(json={'state':'NO_RESEARCH_ARTIFACT'})
+        elif req.method=='GET':r.fulfill(json=dict(virtual_only=True,orders_enabled=False,state=state(),recent_events=[]))
         elif len(calls)==2:r.fulfill(status=503,json={'detail':'PAPER_STORAGE_UNAVAILABLE'})
         else:r.fulfill(json=state(1))
     page.route('**/api/paper-cloud/**',route)
@@ -947,6 +957,19 @@ def paper_cloud_fixture(browser,mobile,url,errors):
     page.locator('#paperCloudLock').click()
     expect(page.locator('#paperCloudAccount')).to_be_hidden()
     expect(page.locator('#paperCloudCash')).to_have_text('—')
+    open_view(page,'research')
+    page.locator('#researchDirectory [data-gold=evolution]').click()
+    expect(page.locator('#paperEvolutionSync')).to_be_disabled()
+    page.locator('#evolutionOwner').fill(owner)
+    page.locator('#paperEvolutionSync').click()
+    expect(page.locator('#paperEvolutionSyncStatus')).to_have_text('연구 보고서 없음')
+    assert len(calls)==4 and page.locator('#evolutionOwner').input_value()==''
+    expect(page.locator('#paperEvolutionSync')).to_be_disabled()
+    page.locator('#evolutionOwner').fill(owner)
+    open_view(page,'paper')
+    expect(page.locator('#evolutionOwner')).to_have_value('')
+    expect(page.locator('#paperCloudAccount')).to_be_hidden()
+    assert page.evaluate("(s)=>!JSON.stringify(localStorage).includes(s)&&!JSON.stringify(sessionStorage).includes(s)",owner)
     page.close()
 
 def main():
