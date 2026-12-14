@@ -60,3 +60,19 @@ def test_anchor_skips_holidays_and_is_not_a_missed_run(monkeypatch):
     result=a.run("observe",env=env,now=now)
     assert result["state"]=="NOT_DUE_THIS_SESSION" and not result["db_write"]
     assert research_diagnostic(result,"observe",now)["action"]=="WAIT_FOR_NEXT_ANCHOR"
+
+
+def test_breadth_uses_actual_open_and_counts_only_unobserved_sessions():
+    d = date(2026, 12, 14)
+    before = datetime(2026, 12, 14, 8, 45, tzinfo=receipts.KST)
+    after = before.replace(hour=10)
+    check = receipts.breadth_progress
+    assert check(before, []) == dict(due=3, missing=3, next_day="2026-12-14")
+    assert check(after, []) == dict(due=4, missing=4, next_day="2026-12-15")
+    assert check(before, [d]) == dict(due=4, missing=3, next_day="2026-12-15")
+    with pytest.raises(ValueError):
+        check(after, [d, d])
+    with pytest.raises(ValueError):
+        check(after, [date(2026,12,15)])
+    with pytest.raises(ValueError):
+        check(after, [date(2026,12,13)])

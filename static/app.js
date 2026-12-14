@@ -744,7 +744,7 @@ async function analyze({jumpToChart=false}={}){
   if(!latest || latest.symbol!==symbol || latest.mode!==config.mode || (latest.requested_source||latest.source)!==config.source){
     latest=null;
     window.NOVAWorkspace?.syncDataState(view,false);
-    window.NOVACandles?.clearTerminal?.('시세 조회 중',symbol==='DEMO'?'가상 종목':getStockName(symbol)||symbol);
+    window.NOVACandles?.clearTerminal?.('시세 조회 중',symbol==='DEMO'?'가상 종목':getStockName(symbol)||symbol,{loading:true});
   }
   showMessage('마지막 완료봉과 과거 데이터를 분석 중입니다.','loading');
   setConnection('조회 중');

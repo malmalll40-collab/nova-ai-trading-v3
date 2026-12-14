@@ -17,3 +17,14 @@ test('reject missing lanes and unauthorized claims',()=>{
  assert.throws(()=>lines({...example(),performance_verified:true}));
  const x=example();x.lanes[2]=x.lanes[1];assert.throws(()=>lines(x));
 });
+
+test('breadth coverage never guesses missing dates from an empty table',()=>{
+ const x=example(), r=x.lanes[3];
+ assert.match(lines(x)[4],/대조 불가/);
+ r.coverage={due:4,missing:4,next_day:'2026-12-15'};
+ assert.match(lines(x)[4],/누락 4회.*2026-12-15/);
+ Object.assign(r,{state:'RECORDED',last:'2026-12-14',count:1});
+ assert.doesNotMatch(lines(x)[4],/누락/);
+ r.coverage.missing=3;
+ assert.match(lines(x)[4],/저장 1건.*누락 3회/);
+});

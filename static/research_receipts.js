@@ -13,6 +13,16 @@
       const name=labels[r.key]+' · ';
       if(r.state==='UNAVAILABLE')return name+'조회 실패 · 건수 미확인';
       if(r.state==='INVALID')return name+'최근 기록 검증 실패';
+      if(r.key==='breadth'&&count(r.count)&&(
+          (r.state==='EMPTY'&&!r.count&&r.last===null)||
+          (r.state==='RECORDED'&&r.count>0&&day(r.last)))){
+        const c=r.coverage;
+        const label=name+'저장 '+r.count+'건'+(r.last?' · 최근 '+r.last:'');
+        if(!c||!count(c.due)||c.due>60||!count(c.missing)||c.due!==r.count+c.missing||
+           !(c.next_day===null||day(c.next_day)))return label+' · 관측 일정 대조 불가';
+        return label+' · 관측 기한 도래 '+c.due+'회 · 기록 누락 '+c.missing+'회'+
+          (c.next_day?' · 다음 관측일 '+c.next_day:'');
+      }
       if(r.state==='EMPTY'&&r.count===0&&r.last===null){
         let note='자료 부족';
         const cal=x.calendar||{};
