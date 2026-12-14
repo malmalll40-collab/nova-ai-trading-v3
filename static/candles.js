@@ -89,7 +89,8 @@
  const fmt=n=>Number(n).toLocaleString('ko-KR',{maximumFractionDigits:Math.abs(n)<100?2:0});
  const timeframeLabel={'5분':'5분봉','15분':'15분봉','analysis':'분석 주기','1d':'일봉','1w':'주봉','1mo':'월봉','1y':'연봉'};
  const periods=new Set(Object.keys(timeframeLabel));
- let timeframe='1d', awaitingAnalysis=false;
+ let timeframe='1d';
+ let awaitingAnalysis=false;
  // One-time migration: an existing default of 'analysis' or '기존 공급원'
  // should not prevent KIS from appearing automatically on first launch.
  // After migration, honour any manual choices across subsequent visits.
