@@ -51,7 +51,11 @@
   btn.onclick=async()=>{
     if(active)return;
     if(window.NOVA_PREVIEW_DATA){out.textContent='체험판에서는 실측 자료를 조회하지 않습니다.';return;}
-    const c=active=new AbortController(),timer=setTimeout(()=>c.abort(),16000);
+    const c=active=new AbortController();
+    const slow=setTimeout(()=>{
+      if(active===c)out.textContent='저장 내역을 확인하고 있습니다. 응답이 지연되고 있습니다.';
+    },6000);
+    const timer=setTimeout(()=>c.abort(),26000);
     btn.disabled=true;out.textContent='저장 내역 확인 중…';
     try{
       const headers={},token=sessionStorage.getItem('nova3-token');
@@ -61,8 +65,12 @@
       if(!r.ok){out.textContent=r.status===401?'로그인이 필요합니다.':r.status===429?'조회가 많습니다. 잠시 후 다시 확인하세요.':'연구 기록 조회 실패 · 건수 미확인';return;}
       const rows=lines(await r.json());if(active!==c)return;
       out.replaceChildren(...rows.map(s=>{const p=document.createElement('p');p.textContent=s;return p;}));
-    }catch{if(active===c)out.textContent='연구 기록 확인 실패 · 건수 미확인';}
-    finally{clearTimeout(timer);if(active===c){active=null;btn.disabled=false;}}
+    }catch{
+      if(active===c)out.textContent=c.signal.aborted?
+        '연구 기록 조회 시간 초과 · 건수 미확인. 잠시 후 다시 조회하세요.':
+        '연구 기록 확인 실패 · 건수 미확인';
+    }
+    finally{clearTimeout(slow);clearTimeout(timer);if(active===c){active=null;btn.disabled=false;}}
   };
   window.addEventListener('pagehide',clear);
   document.getElementById('logoutButton')?.addEventListener('click',clear);

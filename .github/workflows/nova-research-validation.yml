@@ -182,3 +182,5 @@ jobs:
         run: python integration_checks/paper_cloud_postgres.py
       - name: Verify independent SRE night claim storage
         run: python integration_checks/sre_night_claim_postgres.py
+      - name: Verify batched read-only receipt inventory and per-lane fallback
+        run: python integration_checks/receipt_pipeline_postgres.py

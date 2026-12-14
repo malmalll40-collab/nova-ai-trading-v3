@@ -28,3 +28,21 @@ test('breadth coverage never guesses missing dates from an empty table',()=>{
  r.coverage.missing=3;
  assert.match(lines(x)[4],/저장 1건.*누락 3회/);
 });
+
+test('slow inventory has one request, a bounded timeout and no fabricated counts', async()=>{
+ const vm=require('node:vm'),fs=require('node:fs');
+ const button={},out={},timers=new Map();
+ let calls=0;
+ vm.runInNewContext(fs.readFileSync(require.resolve('../static/research_receipts.js'),'utf8'),{
+   document:{getElementById:id=>({receiptRefresh:button,receiptStatus:out})[id]},
+   window:{addEventListener(){}},sessionStorage:{getItem:()=>null},AbortController,
+   setTimeout(fn,ms){timers.set(ms,fn);return ms;},clearTimeout(ms){timers.delete(ms);},
+   fetch:(_,opts)=>new Promise((_,reject)=>{calls++;opts.signal.addEventListener('abort',()=>reject(Error()));})
+ });
+ const running=button.onclick();
+ await button.onclick();
+ timers.get(6000)();assert.match(out.textContent,/지연/);
+ timers.get(26000)();await running;
+ assert.equal(calls,1);assert.equal(button.disabled,false);assert.equal(timers.size,0);
+ assert.match(out.textContent,/시간 초과.*미확인/);assert.doesNotMatch(out.textContent,/0건/);
+});

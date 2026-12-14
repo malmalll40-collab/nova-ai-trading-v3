@@ -1,4 +1,7 @@
 """Read-only, aggregate-only evidence inventory. No symbol, trade or outcome data."""
+from contextlib import nullcontext
+import logging
+from time import monotonic
 from datetime import date, timedelta
 from zoneinfo import ZoneInfo
 
@@ -43,6 +46,40 @@ def breadth_progress(at, days):
                 next_day=result["next_unopened_date"])
 
 
+def _panel_sql(table):
+    return f"""
+        WITH r AS (SELECT digest=encode(sha256(packed),'hex') AS ok,
+             convert_from(packed,'UTF8')::jsonb->'reports' AS reports
+             FROM {table} ORDER BY entry_day DESC LIMIT 1)
+        SELECT bool_and(ok) AND count(*)=2 AND count(DISTINCT market)=2,
+               sum((v->>'eligible_history_count')::int),
+               sum((v->>'panel_count')::int),sum(jsonb_array_length(v->'rows'))
+        FROM r,jsonb_each(reports) AS t(market,v)
+        WHERE market IN ('KOSPI','KOSDAQ')
+          AND v ?& ARRAY['eligible_history_count','panel_count','rows']
+          AND (v->>'eligible_history_count')::int BETWEEN 0 AND (v->>'panel_count')::int
+          AND jsonb_array_length(v->'rows') <= (v->>'eligible_history_count')::int
+    """
+
+
+def _batch(conn):
+    # Pipeline only the fixed reads. A single savepoint lets missing or protected
+    # relations fall back to per-lane isolation in the same read-only snapshot.
+    with conn.transaction():
+        with conn.pipeline():
+            counts = {k: conn.execute(f"SELECT count(*),max({d}) FROM {t}")
+                      for k, t, d in LANES}
+            panels = {k: conn.execute(_panel_sql(t)) for k, t, _ in LANES
+                      if k in ("atr", "atr_down")}
+            breadth = next(t for k, t, _ in LANES if k == "breadth")
+            dates = conn.execute(
+                f"SELECT entry_day FROM {breadth} ORDER BY entry_day LIMIT 61"
+            )
+        return {k: (cur.fetchone(), panels[k].fetchone() if k in panels else None,
+                    [r[0] for r in dates.fetchall()] if k == "breadth" else None)
+                for k, cur in counts.items()}
+
+
 def inventory(conn):
     conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
     conn.execute("SET LOCAL statement_timeout='2500ms'")
@@ -54,12 +91,17 @@ def inventory(conn):
         calendar = calendar_context(at.date())
     except Exception:
         calendar = {}
+    try:
+        batch = _batch(conn)
+    except Exception:
+        logging.getLogger("uvicorn.error").warning("Research inventory using isolated reads")
+        batch = None
     rows = []
     for key, table, day in LANES:
         try:
             # A missing or inaccessible lane cannot erase other verified counts.
-            with conn.transaction():
-                count, last = conn.execute(
+            with (nullcontext() if batch is not None else conn.transaction()):
+                count, last = batch[key][0] if batch is not None else conn.execute(
                     f"SELECT count(*),max({day}) FROM {table}"
                 ).fetchone()
                 if last is not None and not isinstance(last, date):
@@ -71,8 +113,8 @@ def inventory(conn):
                 if key == "breadth":
                     # Keep the verified count visible if calendar or date access fails.
                     try:
-                        with conn.transaction():
-                            dates = [r[0] for r in conn.execute(
+                        with (nullcontext() if batch is not None else conn.transaction()):
+                            dates = batch[key][2] if batch is not None else [r[0] for r in conn.execute(
                                 f"SELECT entry_day FROM {table} ORDER BY entry_day LIMIT 61"
                             ).fetchall()]
                             if len(dates) != count or (dates and dates[-1] != last):
@@ -81,19 +123,10 @@ def inventory(conn):
                     except Exception:
                         row["coverage"] = None
                 if count and key in ("atr", "atr_down"):
-                    ok, eligible, total, candidates = conn.execute(f"""
-                        WITH r AS (SELECT digest=encode(sha256(packed),'hex') AS ok,
-                             convert_from(packed,'UTF8')::jsonb->'reports' AS reports
-                             FROM {table} ORDER BY entry_day DESC LIMIT 1)
-                        SELECT bool_and(ok) AND count(*)=2 AND count(DISTINCT market)=2,
-                               sum((v->>'eligible_history_count')::int),
-                               sum((v->>'panel_count')::int),sum(jsonb_array_length(v->'rows'))
-                        FROM r,jsonb_each(reports) AS t(market,v)
-                        WHERE market IN ('KOSPI','KOSDAQ')
-                          AND v ?& ARRAY['eligible_history_count','panel_count','rows']
-                          AND (v->>'eligible_history_count')::int BETWEEN 0 AND (v->>'panel_count')::int
-                          AND jsonb_array_length(v->'rows') <= (v->>'eligible_history_count')::int
-                    """).fetchone()
+                    if batch is not None:
+                        ok, eligible, total, candidates = batch[key][1]
+                    else:
+                        ok, eligible, total, candidates = conn.execute(_panel_sql(table)).fetchone()
                     if not ok or None in (eligible, total, candidates) or total != 800:
                         row.update(state="INVALID")
                     else:
@@ -110,5 +143,12 @@ def read(dsn):
     if not dsn:
         raise ValueError("CONFIGURATION")
     # Same configured project and login, no role changes or writer credentials.
+    start = monotonic()
     with psycopg.connect(dsn, dbname="nova_research", connect_timeout=4) as conn:
-        return inventory(conn)
+        connected = monotonic()
+        result = inventory(conn)
+    logging.getLogger("uvicorn.error").info(
+        "Research inventory connect_ms=%d total_ms=%d",
+        (connected-start)*1000, (monotonic()-start)*1000,
+    )
+    return result
