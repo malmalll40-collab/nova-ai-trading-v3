@@ -79,7 +79,7 @@ def test_auto_archive_only_approved_daily_review(monkeypatch,tmp_path):
 def test_environment_flags_checked_after_job_admission():
     from pathlib import Path
     import re
-    root=Path(__file__).resolve().parents[1]/"research_workflows"
+    root=Path(__file__).resolve().parents[1]/".github"/"workflows"
     for name,expected in (("nova-unified-forward.yml",4),("nova-unified-forward-archive.yml",1)):
         body=(root/name).read_text()
         assert not any("vars.NOVA_UNIFIED_" in line for line in body.splitlines() if line.startswith("    if:"))
@@ -90,3 +90,35 @@ def test_environment_flags_checked_after_job_admission():
             steps=re.split(r"(?m)^      - ",block.split("    steps:\n",1)[1])[1:]
             assert "id: enabled" in steps[0] and "secrets." not in steps[0]
             assert all("if: steps.enabled.outputs.ready == '1'" in step for step in steps[1:])
+
+
+def test_active_workflows_and_bounded_breadth_recovery():
+    from pathlib import Path
+    from nova_breadth_forward_runner import recovery_due
+    root=Path(__file__).resolve().parents[1]/".github"/"workflows"
+    main=(root/"nova-unified-forward.yml").read_text()
+    archive=(root/"nova-unified-forward-archive.yml").read_text()
+    assert main.count("cron:")==2 and all(main.count(s)==2 for s in ("26 23 * * 0-4","15 3 * * 1-5"))
+    assert "workflows: ['NOVA unified forward research']" in archive
+    assert "github.event.workflow_run.head_repository.full_name" in archive
+    assert "NOVA_UNIFIED_ARCHIVE_ENABLED" in archive
+    b=(root/"nova-breadth-forward-observation.yml").read_text()
+    assert b.count("cron:")==3
+    recovery_line=next(line for line in b.splitlines() if "NOVA_BREADTH_RECOVERY:" in line)
+    for spec in ("35 23 * * 0-4","47 23 * * 0-4","20 11 * * 1-5"):
+        assert b.count(f"cron: '{spec}'")==1
+        assert f"github.event.schedule == '{spec}'" in b.replace(recovery_line, "")
+    assert "github.event.schedule == '47 23 * * 0-4'" in recovery_line
+    assert "github.event.workflow_run.head_repository.full_name == github.repository" in b
+    assert "github.event.workflow_run.event == 'workflow_dispatch'" in b
+    assert "github.event.workflow_run.path == '.github/workflows/nova-evolution-guarded-research.yml'" in b
+    assert "group: nova-breadth-forward-observation" in b and "cancel-in-progress: false" in b
+    assert "secrets." not in b.split("  research:")[0]
+    assert b.count("python -m nova_breadth_forward_runner")==1
+    assert b.count("needs.clock.outputs.due == 'true'")==2
+    assert "start.date() == now.date() and start <= now" in b
+    assert "time(8,41) <= start.time() < time(8,43)" in b
+    assert "NOVA_BREADTH_RECOVERY:" in b
+    for clock, expected in [("08:40:59",False),("08:41:00",True),("08:54:59",True),("08:55:00",False),("20:20:00",False)]:
+        assert recovery_due(datetime.fromisoformat("2026-12-15T"+clock+"+09:00")) is expected
+    assert recovery_due(datetime.fromisoformat("2026-12-14T23:47:00+00:00"))

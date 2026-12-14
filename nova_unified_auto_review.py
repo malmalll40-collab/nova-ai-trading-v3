@@ -53,7 +53,10 @@ def run(env,*,clock=lambda:datetime.now(f.KST),client=None,review=c.review):
     return q
 
 if __name__=="__main__":
-    try:print("UNIFIED_AUTO_REVIEW",json.dumps(run(os.environ),allow_nan=False),flush=True)
+    try:
+        q=run(os.environ)
+        print("UNIFIED_AUTO_REVIEW",json.dumps(q,allow_nan=False),flush=True)
+        if q["state"]=="MISSING_PREOPEN_CAPTURE":raise SystemExit(1)
     except Exception as exc:
         print("UNIFIED_AUTO_REVIEW_BLOCKED",json.dumps(dict(error_type=type(exc).__name__,**c.SAFETY)),flush=True)
         raise SystemExit(1) from None

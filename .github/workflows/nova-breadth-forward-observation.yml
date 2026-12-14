@@ -2,7 +2,13 @@ name: NOVA breadth forward observation
 on:
   schedule:
     - cron: '35 23 * * 0-4'
+    # 08:47 KST, one bounded retry. Same lock, calendar and immutable store.
+    - cron: '47 23 * * 0-4'
     - cron: '20 11 * * 1-5'
+  workflow_run:
+    workflows: ['NOVA guarded evolution research']
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       mode:
@@ -12,12 +18,51 @@ on:
         default: preflight
 permissions:
   contents: read
-concurrency:
-  group: nova-breadth-forward-observation
-  cancel-in-progress: false
 jobs:
+  clock:
+    if: >-
+      github.repository == 'malmalll40-collab/nova-ai-trading-v3' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == '1' &&
+      github.event_name == 'workflow_run' && vars.NOVA_BREADTH_FORWARD_ENABLED == '1' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'workflow_dispatch' &&
+      github.event.workflow_run.run_attempt == 1 &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.path == '.github/workflows/nova-evolution-guarded-research.yml'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    outputs:
+      due: ${{ steps.slot.outputs.due }}
+    steps:
+      - id: slot
+        name: Accept only the same morning's independent dispatch
+        env:
+          CREATED: ${{ github.event.workflow_run.created_at }}
+        run: |
+          python - <<'PYTHON'
+          from datetime import datetime, timezone, timedelta, time
+          import os
+          kst = timezone(timedelta(hours=9))
+          start = datetime.fromisoformat(os.environ['CREATED'].replace('Z','+00:00')).astimezone(kst)
+          now = datetime.now(kst)
+          due = (start.date() == now.date() and start <= now and
+                 time(8,41) <= start.time() < time(8,43) and now.time() < time(8,55))
+          with open(os.environ['GITHUB_OUTPUT'],'a') as out:
+              print('due=' + str(due).lower(),file=out)
+          PYTHON
   research:
-    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && (vars.NOVA_BREADTH_FORWARD_ENABLED == '1' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'preflight'))
+    needs: clock
+    if: >-
+      always() && !cancelled() && github.repository == 'malmalll40-collab/nova-ai-trading-v3' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || github.run_attempt == '1') &&
+      (vars.NOVA_BREADTH_FORWARD_ENABLED == '1' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'preflight')) &&
+      (github.event_name != 'workflow_run' || needs.clock.outputs.due == 'true')
+    concurrency:
+      group: nova-breadth-forward-observation
+      cancel-in-progress: false
     environment: nova-collection
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -38,9 +83,13 @@ jobs:
           NOVA_BREADTH_WRITER_DSN: ${{ secrets.NOVA_BREADTH_WRITER_DSN }}
         run: python -m nova_breadth_activation_preflight
       - name: Pre-open observation
-        if: (github.event_name == 'schedule' && github.event.schedule == '35 23 * * 0-4') || inputs.mode == 'observe'
+        if: >-
+          (github.event_name == 'schedule' && (github.event.schedule == '35 23 * * 0-4' || github.event.schedule == '47 23 * * 0-4')) ||
+          (github.event_name == 'workflow_dispatch' && inputs.mode == 'observe') ||
+          (github.event_name == 'workflow_run' && needs.clock.outputs.due == 'true')
         env:
           NOVA_BREADTH_FORWARD_ENABLED: '1'
+          NOVA_BREADTH_RECOVERY: ${{ (github.event_name == 'workflow_run' || github.event.schedule == '47 23 * * 0-4') && '1' || '0' }}
           NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
           NOVA_BREADTH_WRITER_DSN: ${{ secrets.NOVA_BREADTH_WRITER_DSN }}
         run: python -m nova_breadth_forward_runner

@@ -167,6 +167,7 @@ def main():
             if q["state"]=="AUTHENTICATED_SINGLE_RECEIPT_RESEARCH_ONLY":
                 Path(env["RUNNER_TEMP"],"unified-daily-review.json").write_bytes(f.canonical(q))
         print("UNIFIED_FORWARD_STATUS",json.dumps(q,allow_nan=False),flush=True)
+        if q["state"]=="CAPTURE_DEADLINE_PASSED":raise SystemExit(1)
     except Exception as exc:
         print("UNIFIED_FORWARD_BLOCKED",json.dumps(dict(error_type=type(exc).__name__,**SAFETY)),flush=True)
         raise SystemExit(1) from None
