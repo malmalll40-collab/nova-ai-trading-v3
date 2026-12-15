@@ -1,6 +1,7 @@
 import json
 from datetime import date, timedelta
 import pytest
+import numpy as np
 import nova_regime_reversal_v7 as v7
 
 
@@ -26,7 +27,7 @@ def test_stable_tie_and_singleton():
 def test_deduplicate_and_compare_without_outcome_selection():
     d = v7.START
     a = v7.Audit([d], {})
-    a.add("KOSPI", d, "D", "A", "down_failed_break", (3, .1, -4), "resolved", 9., -1.)
+    a.add("KOSPI", d, "D", "A", "down_failed_break", (3, .1, -4), "resolved", np.float64(9.), np.float64(-1.))
     a.add("KOSPI", d, "D", "B", "down_failed_break", (2, .9, -1), "unknown", None, None)
     a.add("KOSPI", d, "D", "B", "down_relative_turn", (2, .9, -1), "unknown", None, None)
     q = next(r for r in a.report() if r["market"]=="KOSPI" and r["regime"]=="D")

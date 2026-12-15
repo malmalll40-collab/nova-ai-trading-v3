@@ -116,7 +116,9 @@ class Audit:
                  and math.isfinite(stress) and math.isfinite(mae)) or
                 (status != "resolved" and stress is None and mae is None), "OUTCOME")
         group = self.groups[(market, day, regime)]
-        facts = dict(features=features, status=status, stress=stress, mae=mae)
+        facts = dict(features=features, status=status,
+                     stress=float(stress) if stress is not None else None,
+                     mae=float(mae) if mae is not None else None)
         if code in group:
             previous = group[code]
             require(all(previous[k] == v for k,v in facts.items()) and rule not in previous["rules"],
