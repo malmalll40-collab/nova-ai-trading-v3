@@ -2,7 +2,7 @@ name: NOVA sanitized DB connection audit
 on:
   push:
     branches: [main]
-    paths: ['nova_db_connection_audit.py', '.github/workflows/nova-db-connection-audit.yml']
+    paths: ['nova_db_connection_audit.py', 'nova_db_research_integrity.py', '.github/workflows/nova-db-connection-audit.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -55,3 +55,7 @@ jobs:
           NOVA_SRE_WRITER_DSN: ${{ secrets.NOVA_SRE_WRITER_DSN }}
           NOVA_SRE_BROKER_READ_DSN: ${{ secrets.NOVA_SRE_BROKER_READ_DSN }}
         run: python -m nova_db_connection_audit collection
+      - name: Bounded stored snapshot digest verification
+        env:
+          NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
+        run: python -m nova_db_research_integrity
