@@ -1,0 +1,72 @@
+name: NOVA RRE morning handoff
+on:
+  push:
+    branches: [main]
+    paths: ['nova_rre_morning_handoff.py', '.github/workflows/nova-rre-morning-handoff.yml']
+  workflow_run:
+    workflows: ["NOVA guarded evolution research"]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: nova-rre-morning-handoff
+  cancel-in-progress: false
+jobs:
+  preflight:
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    environment: nova-atr-research
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.16'
+      - run: python -m pip install -r requirements.txt
+      - name: Read-only credential preflight
+        env:
+          NOVA_ATR_SOURCE_READ_DSN: ${{ secrets.NOVA_ATR_SOURCE_READ_DSN }}
+          NOVA_RRE_COMMITMENT_KEY: ${{ secrets.NOVA_RRE_COMMITMENT_KEY }}
+          NOVA_RRE_COMMITMENT_WRITER_DSN: ${{ secrets.NOVA_RRE_COMMITMENT_WRITER_DSN }}
+        run: python -m nova_rre_morning_handoff
+  handoff:
+    if: >-
+      github.repository == 'malmalll40-collab/nova-ai-trading-v3' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == '1' &&
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'workflow_dispatch' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.run_attempt == 1 &&
+      github.event.workflow_run.path == '.github/workflows/nova-evolution-guarded-research.yml'
+    permissions:
+      contents: read
+      actions: write
+    runs-on: ubuntu-24.04
+    environment: nova-atr-research
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.16'
+      - run: python -m pip install -r requirements.txt
+      - name: Guarded handoff and authenticated readback
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM_RUN_ID: ${{ github.event.workflow_run.id }}
+          NOVA_RRE_MORNING_HANDOFF_ENABLED: ${{ vars.NOVA_RRE_MORNING_HANDOFF_ENABLED || '0' }}
+          NOVA_RRE_AUTOMATION_PAUSED: ${{ vars.NOVA_RRE_AUTOMATION_PAUSED }}
+          NOVA_ATR_SOURCE_READ_DSN: ${{ secrets.NOVA_ATR_SOURCE_READ_DSN }}
+          NOVA_RRE_COMMITMENT_KEY: ${{ secrets.NOVA_RRE_COMMITMENT_KEY }}
+          NOVA_RRE_COMMITMENT_WRITER_DSN: ${{ secrets.NOVA_RRE_COMMITMENT_WRITER_DSN }}
+        run: python -m nova_rre_morning_handoff
