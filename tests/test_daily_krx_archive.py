@@ -154,7 +154,7 @@ def test_same_slot_provider_retry_requires_explicit_network_evidence():
     assert a.resume_slot(stamp,('FAILED',q),identity,retry_used=True) is None
 
 
-def test_daily_archive_extends_only_kospi_stock_read_timeout():
+def test_daily_archive_extends_only_stock_read_timeout():
     import requests
 
     attempts = []
@@ -165,9 +165,9 @@ def test_daily_archive_extends_only_kospi_stock_read_timeout():
             raise requests.ReadTimeout()
 
     session = SlowSession()
-    for service in ('stk_bydd_trd', 'ksq_bydd_trd', 'kospi_dd_trd'):
+    for service in ('stk_bydd_trd', 'ksq_bydd_trd', 'kospi_dd_trd', 'kosdaq_dd_trd'):
         with pytest.raises(a.c.ProviderUnavailable) as exc:
             a.c.get_payload(session, service, '20261210', 'fixture')
         assert (exc.value.category, exc.value.transport) == ('NETWORK_ERROR', 'READ_TIMEOUT')
 
-    assert attempts == [((5, 25), False), ((5, 14), False), ((5, 14), False)]
+    assert attempts == [((5, 25), False), ((5, 25), False), ((5, 14), False), ((5, 14), False)]
