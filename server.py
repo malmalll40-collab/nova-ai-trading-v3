@@ -2692,6 +2692,11 @@ def _ops_preflight_loop(stop):
                 emit('early_kis_readiness',probe(os.getenv('DATABASE_URL','').strip()))
             except Exception:
                 emit('early_kis_readiness',{'state':'READINESS_UNAVAILABLE','execution_authorized':False,'provider_calls':0,'orders_enabled':False})
+            try:
+                from research_kis_quota_recovery_audit import safe_inspect
+                emit('kis_quota_recovery_audit',safe_inspect(os.getenv('DATABASE_URL','').strip()))
+            except Exception:
+                emit('kis_quota_recovery_audit',{'state':'AUDIT_UNAVAILABLE','recovery_authorized':False,'db_write':False,'provider_calls':0,'orders_enabled':False})
         try:
             now=datetime.now(KST)
             if first or now.hour>=20 or now.hour<=7:

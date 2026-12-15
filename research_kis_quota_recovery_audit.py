@@ -62,3 +62,47 @@ def inspect(dsn,*,connect=None):
             if len(rows)>100:
                 return dict(state='AUDIT_LIMIT_EXCEEDED',recovery_authorized=False,orders_enabled=False)
             return classify([dict(zip(selected,r)) for r in rows],now=now,columns=cols)
+
+
+def safe_inspect(dsn,*,reader=inspect):
+    """Run existing recovery classifier at startup, never release a lease.
+
+    Only fixed count fields and state are emitted, never DSN, lease IDs or
+    raw database errors. A clean audit is not authorization to activate.
+    """
+    base=dict(recovery_authorized=False,account_quota_verified=False,
+              db_write=False,provider_calls=0,orders_enabled=False)
+    try:
+        if not isinstance(dsn,str) or not dsn.strip():
+            return dict(base,state='NOT_CONFIGURED')
+        q=reader(dsn)
+        state=q.get('state')
+        if state in ('SCHEMA_UNVERIFIED','AUDIT_LIMIT_EXCEEDED'):
+            return dict(base,state=state)
+        if state not in ('INDEPENDENT_COMPLETION_EVIDENCE_REQUIRED',
+                         'TRACKED_REVIEW_REQUIRED','NO_UNFINISHED_OBSERVED'):
+            raise ValueError('STATE')
+        counts={}
+        for kind in ('foreground','research'):
+            counts[kind]={}
+            for key in ('legacy_unknown','dispatch_unconfirmed','tracked_undispatched','past_grace','inconsistent'):
+                n=q['counts'][kind][key]
+                if type(n) is not int or not 0<=n<=100:
+                    raise ValueError('COUNT')
+                counts[kind][key]=n
+            if counts[kind]['past_grace']>counts[kind]['tracked_undispatched']:
+                raise ValueError('COUNT')
+        if type(q.get('lifecycle_columns_complete')) is not bool:
+            raise ValueError('SCHEMA')
+        total=sum(sum(n for k,n in v.items() if k!='past_grace') for v in counts.values())
+        if total>100:
+            raise ValueError('COUNT')
+        blocked=sum(v['legacy_unknown']+v['dispatch_unconfirmed']+v['inconsistent'] for v in counts.values())
+        expected=('INDEPENDENT_COMPLETION_EVIDENCE_REQUIRED' if blocked else
+                  'TRACKED_REVIEW_REQUIRED' if total else 'NO_UNFINISHED_OBSERVED')
+        if expected!=state:
+            raise ValueError('STATE')
+        return dict(base,state=state,counts=counts,unfinished_total=total,
+                    lifecycle_columns_complete=q['lifecycle_columns_complete'])
+    except Exception:
+        return dict(base,state='AUDIT_UNAVAILABLE')
