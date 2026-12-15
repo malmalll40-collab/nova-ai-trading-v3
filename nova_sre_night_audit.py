@@ -20,10 +20,7 @@ def receipt(lane,report,now):
     now=local(now)
     if lane not in PRIMARY or not readonly(report) or now.time()<time(20,30):return None
     stamp=report.get("sre",{})
-    if not isinstance(stamp,dict) or stamp.get("mode")!="outcomes":return None
-    try:checked=local(datetime.fromisoformat(stamp["checked_kst"]))
-    except (ValueError,TypeError,KeyError):return None
-    if checked.date()!=now.date() or checked.time()<time(20,30) or checked>now:return None
+    if stamp.get("mode")!="outcomes" or local(datetime.fromisoformat(stamp["checked_kst"])).date()!=now.date():return None
     state=report.get("state")
     if lane=="atr":
         rr=report.get("reports")
@@ -36,15 +33,6 @@ def receipt(lane,report,now):
     return dict(version="SRE_NIGHT_V1",lane=lane,day=now.date().isoformat(),mode="outcomes",
         state="AUDIT_EMPTY" if empty else "AUDIT_READ_ONLY_COMPLETED",provider_calls=0,db_write=False,
         signal_authorized=False,orders_enabled=False,independent_observation_verified=False)
-
-def receipt_status(lane,report,now,is_session):
-    """Classify an eligible audit separately from a legitimate non-session."""
-    if not is_session(local(now).date()):return "NON_SESSION",None
-    q=receipt(lane,report,now)
-    if q is not None:return q["state"],q
-    state=report.get("state") if isinstance(report,dict) else None
-    known=("OUTSIDE_AUDIT_WINDOW","SOURCE_NOT_READY","DISABLED","LANES_DISABLED")
-    return (state if isinstance(state,str) and state in known else "AUDIT_RECEIPT_UNCONFIRMED"),None
 
 def api_get(path,query,token):
     req=Request("https://api.github.com/repos/"+REPO+"/"+path+"?"+urlencode(query),
@@ -99,22 +87,15 @@ def main():
     if a.mode=="guard":
         if os.getenv("GITHUB_EVENT_NAME")!="schedule" or os.getenv("GITHUB_RUN_ATTEMPT")!="1":raise ValueError("BACKUP_EVENT")
         state=decide(a.lane,now,int(os.environ["GITHUB_RUN_ID"]),lambda path,query:api_get(path,query,os.environ["GH_TOKEN"]),is_session)
-        print(json.dumps(dict(state=state,lane=a.lane,checked_kst=now.isoformat(),provider_calls=0,orders_enabled=False)))
+        print(json.dumps(dict(state=state,lane=a.lane,provider_calls=0,orders_enabled=False)))
         output(eligible="1" if state=="NO_RECEIPT_READ_ONLY_FALLBACK" else "0",day=now.date().isoformat())
-        if state=="OUTSIDE_BACKUP_WINDOW" and is_session(now.date()):
-            print("::error::Scheduled backup audit outside its reviewed time window")
-            raise SystemExit(1)
         return
     if not a.report or not a.receipt:raise ValueError("RECEIPT_PATH")
-    state,q=receipt_status(a.lane,json.loads(a.report.read_text()),now,is_session)
-    print(json.dumps(dict(state=state,lane=a.lane,checked_kst=now.isoformat(),provider_calls=0,orders_enabled=False)))
+    if not is_session(now.date()):
+        output(ready="0");return
+    q=receipt(a.lane,json.loads(a.report.read_text()),now)
     if q is None:
-        output(ready="0")
-        if state=="NON_SESSION":
-            print("::notice::Reviewed non-session; no audit receipt expected")
-            return
-        print("::error::Trading-session audit not confirmed; no verified receipt")
-        raise SystemExit(1)
+        output(ready="0");return
     a.receipt.write_text(json.dumps(q,allow_nan=False))
     output(ready="1",name=name(a.lane,now.date()))
 

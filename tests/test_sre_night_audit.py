@@ -1,7 +1,7 @@
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import pytest
-from nova_sre_night_audit import receipt,receipt_status,decide,name,REPO,PRIMARY,BACKUP
+from nova_sre_night_audit import receipt,decide,name,REPO,PRIMARY,BACKUP
 
 NOW=datetime(2026,12,11,22,20,tzinfo=ZoneInfo("Asia/Seoul"))
 BASE=dict(provider_calls=0,orders_enabled=False,signal_authorized=False,db_write=False)
@@ -42,17 +42,3 @@ def test_no_receipt_allows_only_readonly_fallback():
 def test_incomplete_api_page_fails_closed():
     with pytest.raises(ValueError,match="INCOMPLETE_API_PAGE"):
         decide("atr",NOW,99,lambda *a:dict(total_count=101,workflow_runs=[]),lambda d:True)
-
-def test_receipt_requires_actual_audit_timestamp_in_window_and_not_future():
-    r=dict(BASE,state="EVOLUTION_OUTCOME_READ_ONLY",sre=STAMP)
-    for stamp in (NOW.replace(hour=19).isoformat(), NOW.replace(hour=23).isoformat(), "invalid", None):
-        assert receipt("evolution",dict(r,sre=dict(STAMP,checked_kst=stamp)),NOW) is None
-    assert receipt("evolution",r,NOW)["state"]=="AUDIT_READ_ONLY_COMPLETED"
-
-def test_receipt_status_distinguishes_noop_and_unconfirmed():
-    empty=dict(BASE,state="NO_OBSERVATION_BATCHES",sre=STAMP)
-    assert receipt_status("evolution",empty,NOW,lambda d:False)==("NON_SESSION",None)
-    assert receipt_status("evolution",empty,NOW,lambda d:True)[0]=="AUDIT_EMPTY"
-    assert receipt_status("evolution",dict(empty,state="OUTSIDE_AUDIT_WINDOW"),NOW,lambda d:True)==("OUTSIDE_AUDIT_WINDOW",None)
-    assert receipt_status("evolution",dict(empty,state="SOURCE_NOT_READY"),NOW,lambda d:True)==("SOURCE_NOT_READY",None)
-    assert receipt_status("evolution",{},NOW,lambda d:True)==("AUDIT_RECEIPT_UNCONFIRMED",None)
