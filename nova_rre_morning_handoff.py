@@ -104,7 +104,9 @@ def run(env, *, clock=lambda: datetime.now(KST), client_factory=provenance.GitHu
     def report(state, **kw):
         return dict(state=state, **SAFE, **kw)
     if env.get("GITHUB_EVENT_NAME") == "push":
-        return report("HANDOFF_PREFLIGHT", readiness=readiness(env), db_write=False)
+        q = readiness(env)
+        require(q["state"] == "AUTH_CONFIGURATION_READY", "AUTH_NOT_READY")
+        return report("HANDOFF_PREFLIGHT", readiness=q, db_write=False)
     require(env.get("GITHUB_EVENT_NAME") == "workflow_run", "EVENT")
     if env.get(FLAG) != "1" or env.get("NOVA_RRE_AUTOMATION_PAUSED") == "1":
         return report("HANDOFF_DISABLED", db_write=False)
