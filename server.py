@@ -2709,6 +2709,11 @@ def _ops_startup():
     from nova_v578_kis_telemetry import KIS_LOAD
     emit('v578_kis_telemetry',KIS_LOAD.snapshot())
     def probe():
+        try:
+            from nova_db_connection_audit import audit
+            emit('db_connection_audit',audit('render'))
+        except Exception:
+            emit('db_connection_audit',{'scope':'render','status':'UNAVAILABLE','db_write':False,'orders_enabled':False})
         from prospective_collection import checkpoint_probe
         try:emit('checkpoint_probe',checkpoint_probe())
         except Exception:pass
