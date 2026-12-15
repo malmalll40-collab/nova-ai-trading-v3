@@ -26,9 +26,9 @@ class ProviderUnavailable(ValueError):
                         and isinstance(transport,str) and transport in TRANSPORT_FAILURES else None)
 
 def get_payload(session,service,day,key):
-    # The scheduled KOSPI daily response can take longer during publication.
+    # Both scheduled stock endpoints have measured publication-time READ_TIMEOUTs.
     # Keep the same connection timeout, request count and body transfer guard.
-    read_timeout=25 if service=='stk_bydd_trd' else 14
+    read_timeout=25 if service in ('stk_bydd_trd','ksq_bydd_trd') else 14
     status,p,transport=read_one_diagnostic(session,key,service,f.dayfmt(day),read_timeout=read_timeout)
     if status!='success':raise ProviderUnavailable(status,transport)
     return canonical(p)
