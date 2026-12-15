@@ -2,7 +2,7 @@ name: NOVA sanitized DB connection audit
 on:
   push:
     branches: [main]
-    paths: ['nova_db_connection_audit.py', 'nova_db_research_integrity.py', '.github/workflows/nova-db-connection-audit.yml']
+    paths: ['nova_db_connection_audit.py', 'nova_db_research_integrity.py', 'nova_sre_evidence_readback.py', '.github/workflows/nova-db-connection-audit.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -34,6 +34,13 @@ jobs:
           NOVA_PAPER_EXIT_WRITER_DSN: ${{ secrets.NOVA_PAPER_EXIT_WRITER_DSN }}
           NOVA_RRE_COMMITMENT_WRITER_DSN: ${{ secrets.NOVA_RRE_COMMITMENT_WRITER_DSN }}
         run: python -m nova_db_connection_audit research
+      - name: SRE research evidence metadata readback
+        env:
+          NOVA_ATR_WRITER_DSN: ${{ secrets.NOVA_ATR_WRITER_DSN }}
+          NOVA_EVOLUTION_WRITER_DSN: ${{ secrets.NOVA_EVOLUTION_WRITER_DSN }}
+          NOVA_PAPER_DEPTH_WRITER_DSN: ${{ secrets.NOVA_PAPER_DEPTH_WRITER_DSN }}
+          NOVA_RRE_COMMITMENT_WRITER_DSN: ${{ secrets.NOVA_RRE_COMMITMENT_WRITER_DSN }}
+        run: python -m nova_sre_evidence_readback research
   collection:
     if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
     runs-on: ubuntu-24.04
@@ -59,3 +66,8 @@ jobs:
         env:
           NOVA_VOLUME_RESEARCH_DSN: ${{ secrets.NOVA_VOLUME_RESEARCH_DSN }}
         run: python -m nova_db_research_integrity
+      - name: SRE collection evidence metadata readback
+        env:
+          NOVA_BREADTH_WRITER_DSN: ${{ secrets.NOVA_BREADTH_WRITER_DSN }}
+          NOVA_UNIFIED_ARCHIVE_WRITER_DSN: ${{ secrets.NOVA_UNIFIED_ARCHIVE_WRITER_DSN }}
+        run: python -m nova_sre_evidence_readback collection

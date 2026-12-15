@@ -1,0 +1,7 @@
+# SRE readback baseline — 2026-12-16 KST
+
+PR #505 live verification: 13 completed snapshots, 36,024 stock rows, 26 index rows, all stored canonical payload digests matched. Long archive separate read-only SQL: pinned manifest hash and coverage hash match, 74/74 compressed chunk bytes and metadata match expected manifest, 1,995,617 recorded rows. Full decompressed CSV reconstruction not performed; verified_member table has 0 rows (not evidence of corrupted chunks). No formal inventory certification.
+
+Actual forward metadata: ATR and ATR_DOWN have stored rows for Dec 14 and 15 (all four before entry open); breadth has one Dec 15 row before entry open; evolution, RRE, unified, and paper-depth had no stored rows. This is not independent outcome evidence and not a statement that every lane was due. Existing SRE evening audit receipts distinguish empty vs completed audit; do not treat a green Actions run, recovery claim, or receipt as stored new observation.
+
+Add a read-only metadata audit to the existing manual/relevant-main-push DB audit workflow. Six restricted role/table pairs cover seven lanes. Read date bounds, latest date, today's row presence, future dates and preopen timestamp violations only for ATR/down/evolution/breadth. No due calendar certification, payload verification or promotion. Empty today before the permitted observation window is not a failure. No additional roles, credentials, schedules, broker calls, or automatic recovery. Existing recovery receivers/pins remain unchanged; no SRE claim read permission added.
