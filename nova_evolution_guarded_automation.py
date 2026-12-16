@@ -45,12 +45,12 @@ if __name__=="__main__":
         from nova_sre import research_diagnostic
         result=run(a.mode)
         result['sre']=research_diagnostic(result,a.mode,datetime.now(KST))
-        print(json.dumps(result,allow_nan=False),flush=True)
         if a.mode=="outcomes" and os.getenv("GITHUB_ACTIONS")=="true":
-            from nova_audit_job_status import outcome_job_status
-            status,code=outcome_job_status("evolution",result,datetime.now(KST))
-            print("AUDIT_JOB_STATUS="+status,flush=True)
+            from nova_audit_job_status import emit_outcome_report
+            code=emit_outcome_report("evolution",result,datetime.now(KST))
             if code:raise SystemExit(code)
+        else:
+            print(json.dumps(result,allow_nan=False),flush=True)
     except Exception as exc:
         print(json.dumps(dict(BASE,state="EVOLUTION_AUTOMATION_BLOCKED",error_type=type(exc).__name__)),flush=True)
         raise SystemExit(1) from None

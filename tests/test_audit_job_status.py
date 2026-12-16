@@ -33,3 +33,22 @@ def test_untrusted_state_or_side_effects_never_pass():
     for change in (dict(provider_calls=1),dict(db_write=True),dict(orders_enabled=True),dict(signal_authorized=True),dict(state="UNKNOWN")):
         assert status("evolution",dict(r,**change))==("AUDIT_UNCONFIRMED",1)
     assert status("unknown",r)==("AUDIT_UNCONFIRMED",1)
+
+
+def test_audit_stdout_is_receipt_json_and_status_is_stderr(capsys):
+    import json
+    from nova_audit_job_status import emit_outcome_report
+    from nova_sre_night_audit import receipt
+    atr=dict(BASE,state="OUTCOME_AUDIT",sre=STAMP,reports=[dict(BASE,state="ATR_OUTCOME_READ_ONLY"),dict(BASE,state="DOWN_ATR_OUTCOME_READ_ONLY")])
+    for lane,report,expected in (("atr",atr,"AUDIT_READ_ONLY_COMPLETED"),("evolution",dict(BASE,state="NO_OBSERVATION_BATCHES",sre=STAMP),"AUDIT_EMPTY")):
+        assert emit_outcome_report(lane,report,NOW,is_session=lambda day:True)==0
+        streams=capsys.readouterr()
+        assert json.loads(streams.out)==report
+        assert streams.err=="AUDIT_JOB_STATUS="+expected+"\n"
+        assert receipt(lane,json.loads(streams.out),NOW)["state"]==expected
+    blocked=dict(BASE,state="OUTSIDE_AUDIT_WINDOW",sre=STAMP)
+    assert emit_outcome_report("evolution",blocked,NOW,is_session=lambda day:True)==1
+    streams=capsys.readouterr()
+    assert json.loads(streams.out)==blocked
+    assert streams.err=="AUDIT_JOB_STATUS=OUTSIDE_AUDIT_WINDOW\n"
+    assert receipt("evolution",json.loads(streams.out),NOW) is None
