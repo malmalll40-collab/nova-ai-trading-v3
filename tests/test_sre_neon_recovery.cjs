@@ -146,3 +146,44 @@ test("reviewed receiver hashes match the deployed files",async()=>{
  for(const wf of ["daily-krx-archive","aae-etf-daily","nova-atr-guarded-research","nova-evolution-guarded-research"])
   assert.ok(src.includes(blob(".github/workflows/"+wf+".yml")));
 });
+
+
+test("independent primary audit uses exact slots, opt-in, receipt and pinned receiver guards",async()=>{
+ const {backup}=await import("../neon_functions/sre_night/backup.mjs");
+ const baseEnv={...ENV,NOVA_SRE_BACKUP_ENABLED:"1",NOVA_SRE_AUDIT_TRIGGER_ID:"audit-clock",NOVA_SRE_PRIMARY_AUDIT_ENABLED:"1"};
+ const mk=(at)=>({version:1,invocation_id:"audit-id",trigger:{type:"schedule",id:"audit-clock"},data:{scheduled_at:at}});
+ const repo="malmalll40-collab/nova-ai-trading-v3";
+ const known={
+  "nova-atr-guarded-research.yml":"01adaba1a03d6627e4edf25627d96f8c21fb8691",
+  "nova-evolution-guarded-research.yml":"220ab9b803b015bc52afb2100c0cae25cb7597ed"
+ };
+ let receipt=false,active=false,changed=false,late=false,now=0;
+ const writes=[];
+ const request=async(url,opts)=>{
+  const u=new URL(url),name=u.pathname.split("/").filter(Boolean).at(-1);
+  if(opts.method==="POST"){writes.push({path:u.pathname,body:JSON.parse(opts.body)});return {status:204};}
+  if(u.pathname.includes("/contents/"))return Response.json({type:"file",path:".github/workflows/"+name,sha:changed?"wrong":known[name]});
+  if(u.pathname.endsWith("/artifacts"))return Response.json({total_count:1,artifacts:[{name:receipt?"nova-sre-atr-night-20261216":"other",expired:false}]});
+  if(u.pathname.endsWith("/runs")){
+   if(u.searchParams.has("status"))return Response.json({total_count:active?1:0,workflow_runs:[]});
+   const rows=receipt?[{id:1,event:"schedule",status:"completed",conclusion:"success",created_at:"2026-12-16T05:52:00Z",head_branch:"main",head_repository:{full_name:repo}}]:[];
+   return Response.json({total_count:rows.length,workflow_runs:rows});
+  }
+  return Response.json({state:"active",path:".github/workflows/"+name});
+ };
+ const invoke=(at,extra={})=>{const b=mk(at);now=Date.parse(at);return backup(b,"audit-id",{env:baseEnv,clock:()=>now+(late?120000:1),request,...extra});};
+ const atr="2026-12-16T12:11:00Z",evo="2026-12-16T12:26:00Z";
+ assert.equal(await invoke(atr,{env:{...baseEnv,NOVA_SRE_PRIMARY_AUDIT_ENABLED:"0"}}),"AUDIT_DISABLED");
+ assert.equal(await invoke(atr,{env:{...baseEnv,NOVA_SRE_AUDIT_TRIGGER_ID:"wrong"}}),"TRIGGER_HOLD");
+ assert.equal(await invoke("2026-12-16T12:10:00Z"),"SESSION_HOLD");
+ receipt=true;assert.equal(await invoke(atr),"AUDIT_RECEIPT_METADATA_EXISTS");receipt=false;
+ active=true;assert.equal(await invoke(atr),"ACTIVE_RUN_HOLD");active=false;
+ changed=true;assert.equal(await invoke(atr),"REVIEW_REQUIRED");changed=false;
+ late=true;assert.equal(await invoke(atr),"TIME_HOLD");late=false;
+ assert.equal(await invoke(atr),"DISPATCH_ACCEPTED_NOT_RESULT");
+ assert.equal(await invoke(evo),"DISPATCH_ACCEPTED_NOT_RESULT");
+ assert.equal(writes.length,2);
+ assert.ok(writes[0].path.endsWith("/nova-atr-guarded-research.yml/dispatches"));
+ assert.ok(writes[1].path.endsWith("/nova-evolution-guarded-research.yml/dispatches"));
+ for(const x of writes){assert.equal(x.body.inputs.mode,"outcomes");assert.equal(x.body.ref,"main");assert.ok(!x.body.inputs.sre_day);}
+});
