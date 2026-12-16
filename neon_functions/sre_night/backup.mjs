@@ -1,6 +1,6 @@
 // Independent UTC schedules, exact KST slots. Existing workflows own all writes.
 // An accepted request is never counted as an observation or a collection.
-import {DAYS} from "./index.mjs";
+import {DAYS,inspect} from "./index.mjs";
 const repo="malmalll40-collab/nova-ai-trading-v3";
 const root="https://api.github.com/repos/"+repo;
 const archive=["daily-krx-archive.yml","37d41b3701f78250a2eabbc77e4e6e5c87d35712"];
@@ -10,7 +10,10 @@ const slots=new Map([
  ["19:31",["EVENING",...archive]],
  ["08:41",["OBSERVE","nova-evolution-guarded-research.yml","220ab9b803b015bc52afb2100c0cae25cb7597ed"]],
  ["08:46",["OBSERVE","nova-atr-guarded-research.yml","01adaba1a03d6627e4edf25627d96f8c21fb8691"]],
- ["11:36",["ETF","aae-etf-daily.yml","24f1ca4db9fcca0aa08f604854cc32987088db07"]]
+ ["11:36",["ETF","aae-etf-daily.yml","24f1ca4db9fcca0aa08f604854cc32987088db07"]],
+ // Independent read-only primary audit delivery. Keep 22:40 durable recovery separate.
+ ["21:11",["AUDIT","nova-atr-guarded-research.yml","01adaba1a03d6627e4edf25627d96f8c21fb8691"]],
+ ["21:26",["AUDIT","nova-evolution-guarded-research.yml","220ab9b803b015bc52afb2100c0cae25cb7597ed"]]
 ]);
 export async function backup(body,header,{env=process.env,clock=Date.now,request=fetch}={}){
  if(!header||body?.invocation_id!==header||body.version!==1||body.trigger?.type!=="schedule"||
@@ -26,6 +29,7 @@ export async function backup(body,header,{env=process.env,clock=Date.now,request
  if(!id||body.trigger.id!==id)return "TRIGGER_HOLD";
  const token=env.NOVA_SRE_NIGHT_ACTIONS_TOKEN;
  if(env.NOVA_SRE_BACKUP_ENABLED!=="1"||!token)return "DISABLED";
+ if(kind==="AUDIT"&&env.NOVA_SRE_PRIMARY_AUDIT_ENABLED!=="1")return "AUDIT_DISABLED";
  const req=async(path,params={})=>request(root+path,{
    redirect:"error",signal:AbortSignal.timeout(6000),
    headers:{Authorization:"Bearer "+token,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json"},...params
@@ -44,8 +48,30 @@ export async function backup(body,header,{env=process.env,clock=Date.now,request
    if(Date.parse(r.created_at)>=ts-60000&&["workflow_dispatch","schedule"].includes(r.event))return "SLOT_ALREADY_DELIVERED";
  }
  if(!fresh())return "TIME_HOLD";
+ if(kind==="AUDIT"){
+   const lane=wf.includes("evolution")?"evolution":"atr";
+   // A successful job or dispatch alone is not a receipt. Scan the same
+   // narrowly scoped workflow inventory as existing nightly recovery.
+   let budget=100;
+   const get=(path,query={})=>{if(!fresh()||--budget<0)throw Error("AUDIT_BUDGET");return read(path+"?"+new URLSearchParams(query));};
+   const state=await inspect(lane,new Date(clock()),get,{conservative:true});
+   if(state!=="DRY_RUN_AUDIT_MISSING")return state;
+   // Re-read the current pinned receiver and slot inventory after the scan.
+   // Concurrent receiver jobs share the existing workflow concurrency group.
+   const current=await read("/contents/"+meta.path+"?ref=main");
+   if(current.type!=="file"||current.sha!==sha||current.path!==meta.path)return "REVIEW_REQUIRED";
+   const freshList=await read(base+"/runs?branch=main&per_page=100&created="+encodeURIComponent(">="+new Date(ts-86400000).toISOString()));
+   if(!Array.isArray(freshList.workflow_runs)||freshList.total_count!==freshList.workflow_runs.length)return "INVENTORY_HOLD";
+   for(const r of freshList.workflow_runs){
+     if(r.head_repository?.full_name!==repo||r.head_branch!=="main"||!Number.isFinite(Date.parse(r.created_at)))return "INVENTORY_HOLD";
+     if(r.status!=="completed")return "ACTIVE_HOLD";
+     if(Date.parse(r.created_at)>=ts-60000&&["workflow_dispatch","schedule"].includes(r.event))return "SLOT_ALREADY_DELIVERED";
+   }
+   if(!fresh())return "TIME_HOLD";
+ }
  const inputs={backup_epoch:String(ts/1000)};
  if(kind==="OBSERVE")inputs.mode="observe";
+ if(kind==="AUDIT")inputs.mode="outcomes";
  const result=await req(base+"/dispatches",{method:"POST",body:JSON.stringify({ref:"main",inputs})});
  return result.status===204||result.status===200?"DISPATCH_ACCEPTED_NOT_RESULT":"DELIVERY_UNCONFIRMED";
 }
