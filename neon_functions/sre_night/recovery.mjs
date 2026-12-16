@@ -7,10 +7,15 @@ const ROOT="https://api.github.com/repos/"+REPO;
 const ROLE="nova_sre_night_claim_writer";
 const PRIMARY={atr:"nova-atr-guarded-research.yml",evolution:"nova-evolution-guarded-research.yml"};
 const RECEIVER_BLOBS={
- ".github/workflows/nova-atr-guarded-research.yml":"01adaba1a03d6627e4edf25627d96f8c21fb8691",
- ".github/workflows/nova-evolution-guarded-research.yml":"220ab9b803b015bc52afb2100c0cae25cb7597ed",
+ ".github/workflows/nova-atr-guarded-research.yml":"6fad27ee0ba87d0f6efd386e7abd3f8a398662ef",
+ ".github/workflows/nova-evolution-guarded-research.yml":"d2b20e1e8e9ddd579120db1dcb8487c97e96b445",
  "nova_sre_independent_night.py":"eac691fc1c7a72f951fbc626f4cbfe5859d448e0",
  "nova_sre_night_audit.py":"a62f93992effd36224ef99aff3655f8e10ad1a25"
+};
+// Accept only the exact reviewed prior receiver bytes while main is switched.
+const LEGACY_RECEIVER_BLOBS={
+ ".github/workflows/nova-atr-guarded-research.yml":"01adaba1a03d6627e4edf25627d96f8c21fb8691",
+ ".github/workflows/nova-evolution-guarded-research.yml":"220ab9b803b015bc52afb2100c0cae25cb7597ed"
 };
 const SAFETY={provider_calls:0,orders_enabled:false,signal_authorized:false,observation_write:false,automatic_retry:false,claim_release:false,independent_observation_verified:false};
 const kstDay=d=>new Date(d.getTime()+9*3600000).toISOString().slice(0,10);
@@ -79,7 +84,7 @@ export async function verifyReceiver(get){
  // Query current main before every claim and again before sending. No cache.
  for(const [path,sha] of Object.entries(RECEIVER_BLOBS)){
   const q=await get("/contents/"+path,{ref:"main"});
-  if(q.type!=="file"||q.path!==path||q.sha!==sha)return false;
+  if(q.type!=="file"||q.path!==path||(q.sha!==sha&&(!Object.hasOwn(LEGACY_RECEIVER_BLOBS,path)||q.sha!==LEGACY_RECEIVER_BLOBS[path])))return false;
  }
  return true;
 }

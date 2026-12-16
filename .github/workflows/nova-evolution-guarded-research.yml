@@ -5,7 +5,8 @@ on:
     - cron: '40 23 * * 0-4'
     # SRE preopen fallback shares this workflow concurrency and original writer guards.
     - cron: '50 23 * * 0-4'
-    - cron: '25 12 * * 1-5'
+    - cron: '25 21 * * 1-5'
+      timezone: 'Asia/Seoul'
   workflow_run:
     workflows: ["NOVA daily KRX archive"]
     types: [completed]
@@ -104,7 +105,7 @@ jobs:
           retention-days: 14
           if-no-files-found: error
       - name: Save research scorecard artifact
-        if: success() && steps.evolution.outputs.report_ready == '1' && ((github.event_name == 'schedule' && github.event.schedule == '25 12 * * 1-5') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'outcomes'))
+        if: success() && steps.evolution.outputs.report_ready == '1' && ((github.event_name == 'schedule' && github.event.schedule == '25 21 * * 1-5') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'outcomes'))
         uses: actions/upload-artifact@v4
         with:
           name: nova-evolution-scorecard
@@ -113,7 +114,7 @@ jobs:
           if-no-files-found: error
 
   depth-audit:
-    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.mode == 'depth_audit') || (github.event_name == 'schedule' && github.event.schedule == '25 12 * * 1-5'))
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.mode == 'depth_audit') || (github.event_name == 'schedule' && github.event.schedule == '25 21 * * 1-5'))
     runs-on: ubuntu-24.04
     environment: nova-atr-research
     timeout-minutes: 12
@@ -165,7 +166,7 @@ jobs:
           if-no-files-found: error
 
   challenger-registry:
-    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.mode == 'depth_audit') || (github.event_name == 'schedule' && github.event.schedule == '25 12 * * 1-5'))
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.mode == 'depth_audit') || (github.event_name == 'schedule' && github.event.schedule == '25 21 * * 1-5'))
     runs-on: ubuntu-24.04
     environment: nova-atr-research
     timeout-minutes: 12
@@ -200,7 +201,7 @@ jobs:
           if-no-files-found: error
 
   additional-paper-reports:
-    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '25 12 * * 1-5'
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '25 21 * * 1-5'
     runs-on: ubuntu-24.04
     environment: nova-atr-research
     timeout-minutes: 12

@@ -3,6 +3,7 @@
 Reuse the approved receipt predicate unchanged. Never authorize observations,
 extend a window, alter an outcome report, or create a receipt here.
 """
+import json,sys
 from datetime import datetime,time,timedelta
 from krx_publication import local
 from nova_sre_night_audit import PRIMARY,readonly,receipt
@@ -32,3 +33,11 @@ def outcome_job_status(lane,report,now,*,is_session=None):
         return "AUDIT_UNCONFIRMED",1
     if q is None:return "AUDIT_UNCONFIRMED",1
     return q["state"],0
+
+
+def emit_outcome_report(lane,report,now,*,is_session=None):
+    """Keep the tee'd stdout a single JSON document; status is stderr only."""
+    print(json.dumps(report,allow_nan=False),flush=True)
+    status,code=outcome_job_status(lane,report,now,is_session=is_session)
+    print("AUDIT_JOB_STATUS="+status,file=sys.stderr,flush=True)
+    return code

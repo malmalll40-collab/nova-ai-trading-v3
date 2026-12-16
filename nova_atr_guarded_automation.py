@@ -97,12 +97,12 @@ if __name__=="__main__":
         from nova_sre import research_diagnostic
         result=archive_handoff() if args.mode=="observe_after_archive" else observe_once() if args.mode=="observe" else run(args.mode)
         result['sre']=research_diagnostic(result,args.mode,datetime.now(KST))
-        print(json.dumps(result,allow_nan=False),flush=True)
         if args.mode=="outcomes" and os.getenv("GITHUB_ACTIONS")=="true":
-            from nova_audit_job_status import outcome_job_status
-            status,code=outcome_job_status("atr",result,datetime.now(KST))
-            print("AUDIT_JOB_STATUS="+status,flush=True)
+            from nova_audit_job_status import emit_outcome_report
+            code=emit_outcome_report("atr",result,datetime.now(KST))
             if code:raise SystemExit(code)
+        else:
+            print(json.dumps(result,allow_nan=False),flush=True)
     except Exception as exc:
         print(json.dumps(dict(state="ATR_AUTOMATION_BLOCKED",error_type=type(exc).__name__,signal_authorized=False,orders_enabled=False)),flush=True)
         raise SystemExit(1) from None

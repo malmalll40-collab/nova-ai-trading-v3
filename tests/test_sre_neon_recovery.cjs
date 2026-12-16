@@ -187,3 +187,38 @@ test("independent primary audit uses exact slots, opt-in, receipt and pinned rec
  assert.ok(writes[1].path.endsWith("/nova-evolution-guarded-research.yml/dispatches"));
  for(const x of writes){assert.equal(x.body.inputs.mode,"outcomes");assert.equal(x.body.ref,"main");assert.ok(!x.body.inputs.sre_day);}
 });
+
+
+test("coordinated KST migration accepts exact old and new receiver bytes only",async()=>{
+ const fs=require("node:fs"),crypto=require("node:crypto");
+ const {verifyReceiver}=await import("../neon_functions/sre_night/recovery.mjs");
+ const {backup}=await import("../neon_functions/sre_night/backup.mjs");
+ const prior={".github/workflows/nova-atr-guarded-research.yml":"01adaba1a03d6627e4edf25627d96f8c21fb8691",".github/workflows/nova-evolution-guarded-research.yml":"220ab9b803b015bc52afb2100c0cae25cb7597ed"};
+ const next={".github/workflows/nova-atr-guarded-research.yml":"6fad27ee0ba87d0f6efd386e7abd3f8a398662ef",".github/workflows/nova-evolution-guarded-research.yml":"d2b20e1e8e9ddd579120db1dcb8487c97e96b445"};
+ function blob(path){const b=fs.readFileSync(path);return crypto.createHash("sha1").update("blob "+b.length+"\0").update(b).digest("hex");}
+ for(const p of Object.keys(next))assert.equal(blob(p),next[p]);
+ for(const set of [prior,next]){
+  assert.equal(await verifyReceiver(async url=>{const path=url.slice("/contents/".length);return {type:"file",path,sha:set[path]||blob(path)};}),true);
+ }
+ assert.equal(await verifyReceiver(async url=>{const path=url.slice("/contents/".length);return {type:"file",path,sha:Object.hasOwn(next,path)?"unreviewed":blob(path)};}),false);
+ for(const [at,wf,oldCron,newCron] of [["2026-12-17T12:11:00Z","nova-atr-guarded-research.yml","10 12 * * 1-5","10 21 * * 1-5"],["2026-12-17T12:26:00Z","nova-evolution-guarded-research.yml","25 12 * * 1-5","25 21 * * 1-5"]]){
+  const path=".github/workflows/"+wf,src=fs.readFileSync(path,"utf8");
+  assert.ok(src.includes("- cron: '"+newCron+"'\n      timezone: 'Asia/Seoul'"));
+  assert.ok(!src.includes(oldCron));
+  if(wf.includes("evolution"))assert.ok(src.includes("github.event.schedule == '"+newCron+"'"));
+  const body={version:1,invocation_id:"i",trigger:{type:"schedule",id:"audit"},data:{scheduled_at:at}};
+  const env={...ENV,NOVA_SRE_BACKUP_ENABLED:"1",NOVA_SRE_PRIMARY_AUDIT_ENABLED:"1",NOVA_SRE_AUDIT_TRIGGER_ID:"audit"};
+  let sent=0;
+  const invoke=sha=>backup(body,"i",{env,clock:()=>Date.parse(at)+1,request:async(url,opts)=>{
+   const u=new URL(url),name=u.pathname.split("/").filter(Boolean).at(-1);
+   if(opts.method==="POST"){sent++;return {status:204};}
+   if(u.pathname.includes("/contents/"))return Response.json({type:"file",path,sha});
+   if(u.pathname.endsWith("/runs"))return Response.json({total_count:0,workflow_runs:[]});
+   return Response.json({state:"active",path:".github/workflows/"+name});
+  }});
+  assert.equal(await invoke(prior[path]),"DISPATCH_ACCEPTED_NOT_RESULT");
+  assert.equal(await invoke(next[path]),"DISPATCH_ACCEPTED_NOT_RESULT");
+  assert.equal(await invoke("unreviewed"),"REVIEW_REQUIRED");
+  assert.equal(sent,2);
+ }
+});
