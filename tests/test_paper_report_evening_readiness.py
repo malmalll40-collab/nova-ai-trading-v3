@@ -27,7 +27,9 @@ def test_fixed_name_workflow_scope_before_network():
 def test_evening_reports_default_disabled_and_failure_isolated():
     raw=(Path(__file__).resolve().parents[1]/".github/workflows/nova-evolution-guarded-research.yml").read_text()
     job=raw.split("  additional-paper-reports:",1)[1]
-    assert "github.event.schedule == '25 12 * * 1-5'" in job
+    assert "- cron: '25 21 * * 1-5'\n      timezone: 'Asia/Seoul'" in raw
+    assert "github.event.schedule == '25 21 * * 1-5'" in job
+    assert "25 12 * * 1-5" not in raw
     assert "vars." not in job.split("    runs-on:",1)[0]
     assert "vars.NOVA_PAPER_VARIANT_RESEARCH_ENABLED || '0'" in job
     assert "vars.NOVA_PAPER_EXIT_AUDIT_ENABLED || '0'" in job
