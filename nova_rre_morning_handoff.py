@@ -19,7 +19,8 @@ PRIMARY = "nova-rre-scheduled-capture.yml"
 MANUAL = "nova-rre-preopen-commitment.yml"
 HANDOFF = "nova-rre-morning-handoff.yml"
 UPSTREAM = ".github/workflows/nova-evolution-guarded-research.yml"
-UPSTREAM_BLOB = "220ab9b803b015bc52afb2100c0cae25cb7597ed"
+UPSTREAM_BLOB = "d2b20e1e8e9ddd579120db1dcb8487c97e96b445"
+LEGACY_UPSTREAM_BLOB = "220ab9b803b015bc52afb2100c0cae25cb7597ed"
 FLAG = "NOVA_RRE_MORNING_HANDOFF_ENABLED"
 SAFE = dict(signal_authorized=False, ranking_authorized=False,
             orders_enabled=False, provider_calls=0, independent_holdout=False)
@@ -120,7 +121,7 @@ def run(env, *, clock=lambda: datetime.now(KST), client_factory=provenance.GitHu
         return report("OUTSIDE_HANDOFF_WINDOW", db_write=False)
     # Exact already-reviewed independent evolution receiver at upstream HEAD.
     f = client.get("/contents/" + UPSTREAM + "?ref=" + upstream["head_sha"])
-    require(f["type"] == "file" and f["path"] == UPSTREAM and f["sha"] == UPSTREAM_BLOB, "UPSTREAM_PIN")
+    require(f["type"] == "file" and f["path"] == UPSTREAM and f["sha"] in (UPSTREAM_BLOB, LEGACY_UPSTREAM_BLOB), "UPSTREAM_PIN")
     q = readiness(env)
     require(q["state"] == "AUTH_CONFIGURATION_READY", "AUTH_NOT_READY")
     day = expected[0]

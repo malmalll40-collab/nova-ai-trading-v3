@@ -8,13 +8,21 @@ const slots=new Map([
  ["08:03",["ARCHIVE",...archive]],
  ["08:23",["ARCHIVE",...archive]],
  ["19:31",["EVENING",...archive]],
- ["08:41",["OBSERVE","nova-evolution-guarded-research.yml","220ab9b803b015bc52afb2100c0cae25cb7597ed"]],
- ["08:46",["OBSERVE","nova-atr-guarded-research.yml","01adaba1a03d6627e4edf25627d96f8c21fb8691"]],
+ ["08:41",["OBSERVE","nova-evolution-guarded-research.yml","d2b20e1e8e9ddd579120db1dcb8487c97e96b445"]],
+ ["08:46",["OBSERVE","nova-atr-guarded-research.yml","6fad27ee0ba87d0f6efd386e7abd3f8a398662ef"]],
  ["11:36",["ETF","aae-etf-daily.yml","24f1ca4db9fcca0aa08f604854cc32987088db07"]],
  // Independent read-only primary audit delivery. Keep 22:40 durable recovery separate.
- ["21:11",["AUDIT","nova-atr-guarded-research.yml","01adaba1a03d6627e4edf25627d96f8c21fb8691"]],
- ["21:26",["AUDIT","nova-evolution-guarded-research.yml","220ab9b803b015bc52afb2100c0cae25cb7597ed"]]
+ ["21:11",["AUDIT","nova-atr-guarded-research.yml","6fad27ee0ba87d0f6efd386e7abd3f8a398662ef"]],
+ ["21:26",["AUDIT","nova-evolution-guarded-research.yml","d2b20e1e8e9ddd579120db1dcb8487c97e96b445"]]
 ]);
+// Exactly the reviewed old and new primary receiver bytes during migration.
+const LEGACY_PRIMARY_BLOBS={
+ "nova-atr-guarded-research.yml":"01adaba1a03d6627e4edf25627d96f8c21fb8691",
+ "nova-evolution-guarded-research.yml":"220ab9b803b015bc52afb2100c0cae25cb7597ed"
+};
+function approvedBlob(wf,actual,expected){
+ return actual===expected || (Object.hasOwn(LEGACY_PRIMARY_BLOBS,wf)&&actual===LEGACY_PRIMARY_BLOBS[wf]);
+}
 export async function backup(body,header,{env=process.env,clock=Date.now,request=fetch}={}){
  if(!header||body?.invocation_id!==header||body.version!==1||body.trigger?.type!=="schedule"||
     typeof body.data?.scheduled_at!=="string")return "IDENTITY_HOLD";
@@ -39,7 +47,7 @@ export async function backup(body,header,{env=process.env,clock=Date.now,request
  const meta=await read(base);
  if(meta.state!=="active"||meta.path!==".github/workflows/"+wf)return "WORKFLOW_HOLD";
  const file=await read("/contents/"+meta.path+"?ref=main");
- if(file.type!=="file"||file.sha!==sha||file.path!==meta.path)return "REVIEW_REQUIRED";
+ if(file.type!=="file"||!approvedBlob(wf,file.sha,sha)||file.path!==meta.path)return "REVIEW_REQUIRED";
  const list=await read(base+"/runs?branch=main&per_page=100&created="+encodeURIComponent(">="+new Date(ts-86400000).toISOString()));
  if(!Array.isArray(list.workflow_runs)||list.total_count!==list.workflow_runs.length)return "INVENTORY_HOLD";
  for(const r of list.workflow_runs){
@@ -59,7 +67,7 @@ export async function backup(body,header,{env=process.env,clock=Date.now,request
    // Re-read the current pinned receiver and slot inventory after the scan.
    // Concurrent receiver jobs share the existing workflow concurrency group.
    const current=await read("/contents/"+meta.path+"?ref=main");
-   if(current.type!=="file"||current.sha!==sha||current.path!==meta.path)return "REVIEW_REQUIRED";
+   if(current.type!=="file"||!approvedBlob(wf,current.sha,sha)||current.path!==meta.path)return "REVIEW_REQUIRED";
    const freshList=await read(base+"/runs?branch=main&per_page=100&created="+encodeURIComponent(">="+new Date(ts-86400000).toISOString()));
    if(!Array.isArray(freshList.workflow_runs)||freshList.total_count!==freshList.workflow_runs.length)return "INVENTORY_HOLD";
    for(const r of freshList.workflow_runs){

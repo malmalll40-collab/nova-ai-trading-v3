@@ -44,7 +44,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Public source package handoff for independent deployment review
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ops/reproducible-neon-recovery-package'
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'ops/reproducible-neon-recovery-package' || github.head_ref == 'fix/primary-kst-schedule-coordinated')
         run: |
           python3 - <<'PY'
           import base64, os
