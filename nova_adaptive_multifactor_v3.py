@@ -19,27 +19,51 @@ POLICY=dict(version="ADAPTIVE_MULTIFACTOR_V3_CAUSAL_GATE",
     source_policy_sha256=v1.digest(v2.POLICY),historical_reuse=True,
     **v1.SAFE)
 
-def decision(history,start):
-    """Each record is (signal seq, None for cash or (net, stress)).
-    Exclude outcomes not strictly matured before the decision block."""
-    scores={}
+def gate_diagnostics(history,start):
+    """Aggregate-only diagnostics of unchanged V3 rules, using matured labels."""
+    report={}
     for arm in CANDIDATES:
         prior=[(seq,x) for seq,x in history.get(arm,[])
             if start-v1.HORIZON-CALIBRATION<=seq and seq+v1.HORIZON<start]
         stats=v2.summarize([x for _,x in prior])
-        if stats["opportunities"]<25 or stats["known"]<12 or stats["unknown"]:
-            continue
         score=stats["penalized_stress_per_opportunity_pct"]
-        if score is None or score<=0:
-            continue
         blocks={}
         for seq,x in prior:
             blocks.setdefault(seq//20,[]).append(x)
         positive=sum(v2.summarize(x)["penalized_stress_per_opportunity_pct"]>0
                      for x in blocks.values())
-        if positive>=3:
-            scores[arm]=score
+        checks=dict(INSUFFICIENT_OPPORTUNITIES=stats["opportunities"]<25,
+                    INSUFFICIENT_KNOWN_TRADES=stats["known"]<12,
+                    UNKNOWN_OUTCOME=stats["unknown"]>0,
+                    NONPOSITIVE_STRESS=score is None or score<=0,
+                    INSUFFICIENT_POSITIVE_BLOCKS=positive<3)
+        failures=[key for key,failed in checks.items() if failed]
+        report[arm]=dict(opportunities=stats["opportunities"],known=stats["known"],
+            unknown=stats["unknown"],stress_per_opportunity_pct=score,
+            positive_blocks=positive,failures=failures,
+            first_failure=failures[0] if failures else "PASS")
+    return report
+
+def decision(history,start):
+    report=gate_diagnostics(history,start)
+    scores={arm:x["stress_per_opportunity_pct"] for arm,x in report.items() if not x["failures"]}
     return min(scores,key=lambda a:(-scores[a],a)) if scores else "cash"
+
+def accumulate_diagnostics(dest,report,opportunities):
+    """One check per active market/regime/block; weight separately by dates."""
+    for arm,x in report.items():
+        q=dest.setdefault(arm,dict(active_blocks=0,opportunities=0,first_failure_blocks={},
+                                  first_failure_opportunities={},all_failure_blocks={}))
+        q["active_blocks"]+=1
+        q["opportunities"]+=opportunities
+        reason=x["first_failure"]
+        for name,weight in (("first_failure_blocks",1),("first_failure_opportunities",opportunities)):
+            d=q[name]
+            d[reason]=d.get(reason,0)+weight
+        for reason in x["failures"]:
+            d=q["all_failure_blocks"]
+            d[reason]=d.get(reason,0)+1
+
 
 def outcome(pick):
     return None if pick is None else (float(pick.net),float(pick.stress))
@@ -55,6 +79,7 @@ def evaluate(rows,days):
     history={}
     results={}
     selections={}
+    diagnostics={}
     missing=0
     for start in range(first-CALIBRATION,stop,v1.BLOCK):
         end=min(start+v1.BLOCK,stop)
@@ -75,6 +100,11 @@ def evaluate(rows,days):
                 policies[regime]=decision(history.get(key,{}),start)
                 sub=test.regime.eq(regime)
                 if not sub.any(): continue
+                if start>=first:
+                    report=gate_diagnostics(history.get(key,{}),start)
+                    n=int(test.loc[sub,"day"].nunique())
+                    for scope in ("ALL/ALL",market+"/ALL","ALL/"+regime,market+"/"+regime):
+                        accumulate_diagnostics(diagnostics.setdefault(scope,{}),report,n)
                 rm=v1.fit(train.loc[train.regime.eq(regime)],200,20)
                 if rm is not None:
                     test.loc[sub,"symbol"],test.loc[sub,"symbol_prob"]=v1.predict(rm,test.loc[sub],symbol=True)
@@ -101,7 +131,7 @@ def evaluate(rows,days):
         policy=POLICY,policy_sha256=v1.digest(POLICY),source_sessions=len(days),
         evaluation_first=days[first],evaluation_last=days[stop-1],
         withheld_market_days=int(missing),native_nova_comparison_verified=False,
-        policy_selection_counts=selections,
+        policy_selection_counts=selections,gate_diagnostics=diagnostics,
         results={s:{a:v2.summarize(x) for a,x in d.items()} for s,d in results.items()})
 
 def run_archive(dsn):
@@ -132,7 +162,8 @@ if __name__=="__main__":
         result=run_archive(os.getenv("NOVA_ATR_SOURCE_READ_DSN",""))
         a.output.write_text(json.dumps(result,allow_nan=False,indent=2),encoding="utf-8")
         print(json.dumps(dict(state=result["state"],results=result["results"]["ALL/ALL"],
-            policy_selection_counts=result["policy_selection_counts"]["ALL/ALL"]),allow_nan=False))
+            policy_selection_counts=result["policy_selection_counts"]["ALL/ALL"],
+            gate_diagnostics=result["gate_diagnostics"]["ALL/ALL"]),allow_nan=False))
     except Exception as exc:
         print(json.dumps(dict(v1.SAFE,state="MULTIFACTOR_V3_BLOCKED",error_type=type(exc).__name__)))
         raise SystemExit(1) from None

@@ -1,4 +1,4 @@
-name: NOVA adaptive multifactor V3 historical research (read only)
+name: NOVA adaptive multifactor V3 historical research and gate diagnostics (read only)
 on:
   push:
     branches: [main]
@@ -30,10 +30,10 @@ jobs:
       - name: Verified archive historical replay, aggregate results only
         env:
           NOVA_ATR_SOURCE_READ_DSN: ${{ secrets.NOVA_ATR_SOURCE_READ_DSN }}
-        run: python -m nova_adaptive_multifactor_v3 --output "$RUNNER_TEMP/nova-adaptive-multifactor-v3-summary.json"
+        run: python -m nova_adaptive_multifactor_v3 --output "$RUNNER_TEMP/nova-adaptive-multifactor-v3-diagnostics-summary.json"
       - uses: actions/upload-artifact@v4
         with:
-          name: nova-adaptive-multifactor-v3-summary
-          path: ${{ runner.temp }}/nova-adaptive-multifactor-v3-summary.json
+          name: nova-adaptive-multifactor-v3-diagnostics-summary
+          path: ${{ runner.temp }}/nova-adaptive-multifactor-v3-diagnostics-summary.json
           if-no-files-found: error
           retention-days: 14
