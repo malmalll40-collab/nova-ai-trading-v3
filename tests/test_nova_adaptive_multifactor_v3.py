@@ -41,3 +41,27 @@ def test_walk_forward_coverage_and_no_authority():
     assert all(x["opportunities"]==360 for x in result["results"]["ALL/ALL"].values())
     assert sum(result["policy_selection_counts"]["ALL/ALL"].values())==360
     assert result["approval"]=="HOLD" and not result["signal_authorized"]
+
+
+def test_diagnostics_preserve_maturity_and_gate():
+    h=positive_history()
+    h["pooled_gate"].append((275,(np.nan,np.nan)))
+    report=v.gate_diagnostics(h,280)
+    assert report["pooled_gate"]["first_failure"]=="PASS"
+    assert report["pooled_gate"]["unknown"]==0
+    assert report["regime_symbol_gate"]["first_failure"]=="INSUFFICIENT_OPPORTUNITIES"
+    assert v.decision(h,280)=="pooled_gate"
+    h["pooled_gate"].append((274,(np.nan,np.nan)))
+    report=v.gate_diagnostics(h,280)
+    assert "UNKNOWN_OUTCOME" in report["pooled_gate"]["failures"]
+    assert v.decision(h,280)=="cash"
+
+def test_diagnostic_weights_separate_blocks_and_opportunities():
+    report=v.gate_diagnostics(positive_history(),280)
+    d={}
+    v.accumulate_diagnostics(d,report,4)
+    v.accumulate_diagnostics(d,report,9)
+    assert d["pooled_gate"]["active_blocks"]==2
+    assert d["pooled_gate"]["first_failure_blocks"]=={"PASS":2}
+    assert d["pooled_gate"]["first_failure_opportunities"]=={"PASS":13}
+    assert d["regime_symbol_gate"]["all_failure_blocks"]["INSUFFICIENT_KNOWN_TRADES"]==2
