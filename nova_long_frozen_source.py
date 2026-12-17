@@ -53,6 +53,17 @@ def read_prefix(root,recent,seed,dsn,decision,cutoff):
     new_idx=idx.seed(seed.read_bytes(),days[1721:])
     index={m:{**old_idx[m],**new_idx[m]} for m in v1.MARKETS}
     panel={m:sorted(frames[m].code.unique()) for m in v1.MARKETS}
+    provenance=dict(annual=digests,recent=cd.RECENT,index_seed=idx.SEED_SHA)
+    return append_verified_prefix(frames,index,days,panel,provenance,dsn,decision,cutoff)
+
+def append_verified_prefix(frames,index,days,panel,provenance,dsn,decision,cutoff):
+    """Shared read-only append of fully verified dated KRX archive rows."""
+    import psycopg
+    from nova_atr_history_restore import begin_read_only_snapshot
+    f.need(f.valid_day(decision) and decision>=f.FIRST and cutoff.tzinfo is not None,"DECISION_SCOPE")
+    f.need(days==sorted(set(days)) and len(days)==2450 and days[0]=="20161128" and days[-1]==BASE,"BASE_CALENDAR")
+    f.need(set(frames)==set(index)==set(v1.MARKETS) and all(set(index[m])==set(days) for m in v1.MARKETS),"BASE_SCOPE")
+    f.need(set(provenance) in ({"annual","recent","index_seed"},{"compact_seed_sha256","manifest_sha256"}),"BASE_PROVENANCE")
     manifest,_=f.manifest()
     f.need(f.panel_digest(panel)==manifest["fixed_panel_sha256"],"PANEL_HASH")
     sessions=reviewed_sessions(date.fromisoformat(BASE),date.fromisoformat(decision))
@@ -71,6 +82,6 @@ def read_prefix(root,recent,seed,dsn,decision,cutoff):
     for frame in frames.values():
         for k in ("open","high","low","close","vol","delta","shares","cap"):
             frame[k]=pd.to_numeric(frame[k].astype(str).str.replace(",","",regex=False),errors="coerce")
-    source_sha=v1.digest(dict(annual=digests,recent=cd.RECENT,index_seed=idx.SEED_SHA,
+    source_sha=v1.digest(dict(**provenance,
         fixed_panel=manifest["fixed_panel_sha256"],days=days,append=proofs))
     return frames,index,days,panel,source_sha
