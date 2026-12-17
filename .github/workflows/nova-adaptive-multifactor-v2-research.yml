@@ -1,0 +1,39 @@
+name: NOVA adaptive multifactor V2 historical research (read only)
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/nova-adaptive-multifactor-v2-research.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nova-adaptive-multifactor-v2-research
+  cancel-in-progress: false
+jobs:
+  historical:
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    environment: nova-atr-research
+    timeout-minutes: 15
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.16'
+      - run: python -m pip install -r requirements.txt
+      - name: Verified archive historical replay, aggregate results only
+        env:
+          NOVA_ATR_SOURCE_READ_DSN: ${{ secrets.NOVA_ATR_SOURCE_READ_DSN }}
+        run: python -m nova_adaptive_multifactor_v2 --output "$RUNNER_TEMP/nova-adaptive-multifactor-v2-summary.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nova-adaptive-multifactor-v2-summary
+          path: ${{ runner.temp }}/nova-adaptive-multifactor-v2-summary.json
+          if-no-files-found: error
+          retention-days: 14
