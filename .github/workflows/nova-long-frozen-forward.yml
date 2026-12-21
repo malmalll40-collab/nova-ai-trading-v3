@@ -1,0 +1,94 @@
+name: NOVA frozen long-model forward
+on:
+  schedule:
+    - cron: '26 23 * * 0-4' # 08:26 KST
+    - cron: '18 0 * * 1-5'  # 09:18 KST, independently review today's receipt
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [preflight, review]
+        default: preflight
+        required: true
+      capture_run_id:
+        type: string
+        description: Scheduled capture run ID; 0 audits today's entry only
+        default: '0'
+        required: true
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: nova-long-frozen-forward
+  cancel-in-progress: false
+jobs:
+  research:
+    if: github.repository == 'malmalll40-collab/nova-ai-trading-v3' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    environment: nova-atr-research
+    timeout-minutes: 20
+    steps:
+      - name: Check dedicated research flag
+        id: enabled
+        env:
+          ENABLED: ${{ vars.NOVA_LONG_FROZEN_ENABLED || '0' }}
+          MANUAL_PREFLIGHT: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'preflight' }}
+        run: |
+          if [ "$ENABLED" = 1 ] || [ "$MANUAL_PREFLIGHT" = true ]; then
+            echo "ready=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "LONG_FROZEN_DISABLED"
+          fi
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        if: steps.enabled.outputs.ready == '1'
+        with:
+          ref: ${{ vars.NOVA_LONG_FROZEN_REVIEWED_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        if: steps.enabled.outputs.ready == '1'
+        with:
+          python-version: '3.12.16'
+      - name: Install research dependencies
+        if: steps.enabled.outputs.ready == '1'
+        run: python -m pip install -r requirements.txt 'boto3>=1.40,<2'
+      - name: Guarded research
+        id: research
+        if: steps.enabled.outputs.ready == '1'
+        env:
+          NOVA_LONG_FROZEN_ENABLED: ${{ vars.NOVA_LONG_FROZEN_ENABLED }}
+          NOVA_LONG_FROZEN_REVIEWED_SHA: ${{ vars.NOVA_LONG_FROZEN_REVIEWED_SHA }}
+          NOVA_LONG_FROZEN_STORAGE_ID: ${{ secrets.NOVA_LONG_FROZEN_STORAGE_ID }}
+          NOVA_LONG_FROZEN_STORAGE_SECRET: ${{ secrets.NOVA_LONG_FROZEN_STORAGE_SECRET }}
+          NOVA_LONG_FROZEN_KEY: ${{ secrets.NOVA_LONG_FROZEN_KEY }}
+          NOVA_ATR_SOURCE_READ_DSN: ${{ secrets.NOVA_ATR_SOURCE_READ_DSN }}
+          GH_TOKEN: ${{ github.token }}
+          TRIGGER: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          MODE: ${{ inputs.mode }}
+          CAPTURE_RUN_ID: ${{ inputs.capture_run_id }}
+          OMP_NUM_THREADS: '2'
+          OPENBLAS_NUM_THREADS: '2'
+        run: |
+          if [ "$TRIGGER" = schedule ]; then
+            case "$SCHEDULE" in
+              '26 23 * * 0-4') python -m nova_long_frozen_cloud capture ;;
+              '18 0 * * 1-5') python -m nova_long_frozen_cloud review ;;
+              *) exit 1 ;;
+            esac
+          elif [ "$TRIGGER" = workflow_dispatch ]; then
+            case "$MODE" in
+              preflight) python -m nova_long_frozen_cloud preflight ;;
+              review) python -m nova_long_frozen_cloud review --run-id "$CAPTURE_RUN_ID" ;;
+              *) exit 1 ;;
+            esac
+          else
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.enabled.outputs.ready == '1' && steps.research.outputs.committed == 'true'
+        with:
+          name: long-frozen-preopen-${{ github.run_id }}
+          path: ${{ runner.temp }}/long-frozen-preopen.json
+          retention-days: 90
+          if-no-files-found: error
