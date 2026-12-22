@@ -69,13 +69,40 @@ def slot(now):
     sessions,_,_=publication_scope(now)
     return archive_request_slot(now,sessions)
 
-def archive_admitted():
+def admission_state():
     # Scope the intraday relaxation to this completed-day KRX archive only.
     # Keep the existing exact job set, verified calendar and zero active load/errors.
     from forward_shadow import scheduler
     from research_operational_activation import historical_eligible
-    try:return historical_eligible(scheduler.snapshot())
-    except Exception:return False
+    from ops_preflight import JOBS,TERMINAL
+    try:
+        s=scheduler.snapshot()
+        if historical_eligible(s):return 'READY'
+        if s.get('calendar_verified') is not True or s.get('krx_regular_status') not in ('OPEN','CLOSED'):
+            return 'CALENDAR_UNVERIFIED'
+        jobs=s['jobs']
+        if set(jobs)!=set(JOBS) or 'UNKNOWN' in jobs.values() or s.get('window_overflow') is not False:
+            return 'TELEMETRY_UNVERIFIED'
+        keys=('foreground_active','physical_active','research_active','recent_provider_errors')
+        load=s['kis_load']
+        if any(type(load.get(k)) is not int or load[k]<0 for k in keys):return 'TELEMETRY_UNVERIFIED'
+        if any(v not in TERMINAL for v in jobs.values()):return 'JOB_BUSY'
+        if load['recent_provider_errors']:return 'RECENT_PROVIDER_ERRORS'
+        if any(load[k] for k in keys):return 'KIS_ACTIVE'
+    except Exception:pass
+    return 'SNAPSHOT_UNAVAILABLE'
+
+def archive_admitted():
+    return admission_state()=='READY'
+
+def await_idle(stamp,sessions,*,clock=lambda:datetime.now(KST),sleep=time.sleep):
+    # Only local snapshots before claim. No DB transaction, provider or external retry.
+    for check in range(7):
+        reason=admission_state()
+        if archive_request_slot(clock(),sessions)!=stamp:return 'SLOT_CHANGED'
+        if reason not in ('JOB_BUSY','KIS_ACTIVE','RECENT_PROVIDER_ERRORS') or check==6:
+            return reason
+        sleep(5)
 
 def legacy_no_call(stamp,previous_slot,elapsed,summary):
     # The reviewed 2026-12-04 15:19:58 incident ended in 0.124 seconds.
@@ -190,13 +217,16 @@ def collection_clear(cur):
         if cur.fetchone() is not None:return False
     return True
 
-def run(dsn,key,identity,now,admit):
+def run(dsn,key,identity,now,admit,*,preclaim=None):
     sessions,days,deferred=publication_scope(now)
     stamp=archive_request_slot(now,sessions)
     if not stamp:return {'state':'OUTSIDE_WINDOW','not_yet_published_days':deferred,'orders_enabled':False}
     if not dsn or not key:raise ValueError('CONFIGURATION_MISSING')
     # Do not consume a durable slot when busy before any collection.
-    if not admit():return {'state':'ADMISSION_DEFERRED','orders_enabled':False}
+    reason=preclaim(stamp,sessions) if preclaim else 'READY'
+    if reason=='READY' and not admit():reason='LOCAL_BUSY'
+    if reason!='READY':
+        return {'state':'ADMISSION_DEFERRED','reason':reason,'provider_calls_attempted':0,'orders_enabled':False}
     with tx(dsn) as cur:
         setup(cur)
         cur.execute('SELECT pg_advisory_xact_lock(%s)',(RUN_LOCK,))
@@ -285,7 +315,11 @@ def scheduled(request:Request):
     if not LOCAL.acquire(blocking=False):raise HTTPException(409,'DAILY_ARCHIVE_BUSY')
     try:
         dsn=os.getenv('DATABASE_URL','').strip()
-        report=run(dsn,os.getenv('KRX_API_KEY','').strip(),identity,datetime.now(KST),archive_admitted)
+        report=run(dsn,os.getenv('KRX_API_KEY','').strip(),identity,datetime.now(KST),archive_admitted,preclaim=await_idle)
+        if report.get('state')=='ADMISSION_DEFERRED':
+            from ops_diagnostics import emit
+            emit('daily_archive_admission',report)
+            return JSONResponse(report,headers={'Cache-Control':'no-store'})
         # Optional bounded diagnostic only after the archive transaction commits.
         if report.get('added_days'):
             try:

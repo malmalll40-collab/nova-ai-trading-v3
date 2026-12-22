@@ -56,7 +56,7 @@ def test_incomplete_inventory_rejected():
     with pytest.raises(ValueError,match="RUN_INVENTORY"):h.inventory(C(),h.PRIMARY,NOW)
 
 
-def scenario(monkeypatch, *, manual_count=1, wrong_scope=False, existing=False, primary=False):
+def scenario(monkeypatch, *, manual_count=1, wrong_scope=False, existing=False, primary=False, earlier=()):
     events=[]
     q=upstream();q.update(id=10,head_sha="a"*40)
     manual=dict(id=12,event="workflow_dispatch",run_attempt=1,status="completed",
@@ -71,7 +71,7 @@ def scenario(monkeypatch, *, manual_count=1, wrong_scope=False, existing=False, 
         if workflow==h.MANUAL:
             return ([dict(manual,id=12+i) for i in range(manual_count)] if "send" in events else []),False
         if workflow==h.HANDOFF:
-            return [{"id":11,"event":"workflow_run","created_at":NOW.isoformat()}],True
+            return [*earlier,{"id":11,"event":"workflow_run","created_at":NOW.isoformat()}],True
         raise AssertionError(workflow)
     monkeypatch.setattr(h,"inventory",inventory)
     monkeypatch.setattr(h,"primary_hold",lambda *a:primary)
@@ -92,6 +92,23 @@ def scenario(monkeypatch, *, manual_count=1, wrong_scope=False, existing=False, 
             readiness=lambda _:{"state":"AUTH_CONFIGURATION_READY"},
             stored=lambda *_:existing,send=send,archive=archive,sleep=forbidden,scope_for=scope)
     return run,events
+
+def test_only_confirmed_pre_window_skips_can_be_ignored(monkeypatch):
+    rows=[]
+    for i, (hour,minute) in enumerate(((4,56),(6,13),(8,8),(8,25))):
+        t=NOW.replace(hour=hour,minute=minute)
+        rows.append(dict(id=i+1,event="workflow_run",created_at=t.isoformat(),
+                         updated_at=(t+timedelta(seconds=2)).isoformat(),
+                         status="completed",conclusion="skipped",run_attempt=1))
+    run,events=scenario(monkeypatch,earlier=rows)
+    assert run()["state"]=="HANDOFF_VERIFIED_READBACK"
+    assert events==["send","verify","archive"]
+    for change in (dict(status="in_progress"),dict(run_attempt=2),dict(updated_at=None),
+                   dict(conclusion="failure"),dict(conclusion="cancelled"),dict(conclusion="success"),
+                   dict(updated_at=NOW.replace(minute=41).isoformat())):
+        run,events=scenario(monkeypatch,earlier=[*rows[:-1],dict(rows[-1],**change)])
+        assert run()["state"]=="EARLIER_HANDOFF_HOLD" and events==[]
+
 
 def test_verified_handoff_sequence(monkeypatch):
     run,events=scenario(monkeypatch)
