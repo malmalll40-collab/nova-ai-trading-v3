@@ -171,3 +171,39 @@ def test_daily_archive_extends_only_stock_read_timeout():
         assert (exc.value.category, exc.value.transport) == ('NETWORK_ERROR', 'READ_TIMEOUT')
 
     assert attempts == [((5, 25), False), ((5, 25), False), ((5, 14), False), ((5, 14), False)]
+
+def test_idle_wait_recovers_before_claim_and_never_crosses_slot(monkeypatch):
+    now=datetime(2026,12,4,8,19,50,tzinfo=a.KST)
+    sessions=[now.date()]
+    stamp=a.archive_request_slot(now,sessions)
+    states=iter(['JOB_BUSY','KIS_ACTIVE','READY'])
+    monkeypatch.setattr(a,'admission_state',lambda:next(states))
+    pauses=[]
+    assert a.await_idle(stamp,sessions,clock=lambda:now,sleep=pauses.append)=='READY'
+    assert pauses==[5,5]
+    times=iter([now,now+a.timedelta(seconds=10)])
+    states=iter(['JOB_BUSY','READY'])
+    assert a.await_idle(stamp,sessions,clock=lambda:next(times),sleep=pauses.append)=='SLOT_CHANGED'
+
+
+def test_busy_or_invalid_preclaim_is_bounded_and_never_touches_db(monkeypatch):
+    now=datetime(2026,12,4,8,23,tzinfo=a.KST)
+    def forbidden(*args):raise AssertionError('no claim or provider')
+    monkeypatch.setattr(a,'tx',forbidden)
+    for reason,n in [('RECENT_PROVIDER_ERRORS',6),('CALENDAR_UNVERIFIED',0),('SNAPSHOT_UNAVAILABLE',0)]:
+        pauses=[]
+        monkeypatch.setattr(a,'admission_state',lambda:reason)
+        pre=lambda stamp,days:a.await_idle(stamp,days,clock=lambda:now,sleep=pauses.append)
+        result=a.run('dsn','key','id',now,forbidden,preclaim=pre)
+        assert result==dict(state='ADMISSION_DEFERRED',reason=reason,provider_calls_attempted=0,orders_enabled=False)
+        assert pauses==[5]*n
+
+
+def test_preclaim_rechecks_gate_and_keeps_diagnostics_private(monkeypatch):
+    from forward_shadow import scheduler
+    def broken():raise RuntimeError('private message')
+    monkeypatch.setattr(scheduler,'snapshot',broken)
+    assert a.admission_state()=='SNAPSHOT_UNAVAILABLE'
+    now=datetime(2026,12,4,8,23,tzinfo=a.KST)
+    q=a.run('dsn','key','id',now,lambda:False,preclaim=lambda *_:'READY')
+    assert q['reason']=='LOCAL_BUSY' and q['provider_calls_attempted']==0

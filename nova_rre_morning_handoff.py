@@ -68,6 +68,17 @@ def inventory(client, workflow, now):
     return rows, any(r["status"] != "completed" for r in rows)
 
 
+def skipped_before_window(row, today):
+    # GitHub also creates workflow_run records when the job's if: is false.
+    # Ignore only a first-attempt skip conclusively finished before the window.
+    if (row.get("status") != "completed" or row.get("conclusion") != "skipped"
+            or row.get("run_attempt") != 1 or not row.get("updated_at")):
+        return False
+    created = local(provenance.utc(row["created_at"]))
+    ended = local(provenance.utc(row["updated_at"]))
+    return created.date() == ended.date() == today and created <= ended and ended.time() < time(8, 41)
+
+
 def has_artifact(client, run_id):
     q = client.get("/actions/runs/" + str(run_id) + "/artifacts?per_page=100")
     require(q["total_count"] == len(q["artifacts"]) < 100, "ARTIFACT_INVENTORY")
@@ -135,9 +146,12 @@ def run(env, *, clock=lambda: datetime.now(KST), client_factory=provenance.GitHu
     # Prevent any repeated handoff even after an ambiguous POST.
     handoff, _ = inventory(client, HANDOFF, clock())
     run_id = int(env["GITHUB_RUN_ID"])
-    require(any(r["id"] == run_id for r in handoff), "SELF_INVENTORY")
+    current = [r for r in handoff if r["id"] == run_id]
+    require(len(current) == 1, "SELF_INVENTORY")
+    created = provenance.utc(current[0]["created_at"])
     if any(r["id"] != run_id and r["event"] == "workflow_run" and
-           provenance.utc(r["created_at"]) <= provenance.utc(next(x for x in handoff if x["id"] == run_id)["created_at"])
+           provenance.utc(r["created_at"]) <= created and
+           not skipped_before_window(r, local(created).date())
            for r in handoff):
         return report("EARLIER_HANDOFF_HOLD", db_write=False)
     now = clock()
