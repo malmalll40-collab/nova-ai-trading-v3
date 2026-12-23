@@ -1,6 +1,9 @@
 name: NOVA prospective daily research (no orders)
 on:
   workflow_dispatch:
+  schedule:
+    # 18:15, 20:15 KST Mon-Fri (after regular close)
+    - cron: '15 9,11 * * 1-5'
 permissions:
   contents: read
 concurrency:
