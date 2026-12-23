@@ -7,6 +7,8 @@ from __future__ import annotations
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
+from market_sessions import krx_session
+
 KST=ZoneInfo("Asia/Seoul")
 
 
@@ -39,6 +41,14 @@ def assess_scan_sessions(raw_index, asof: str, *, now: datetime | None = None) -
                 'reason':'시세 제공일 목록을 검증할 수 없습니다.'}
     latest=max(dates) if dates else None
     new_dates=sorted(day for day in dates if cutoff < day <= today)
+    # The provider can already list today's row before the regular session has
+    # closed. That row is not a completed session, so it is not a lag.
+    # An unverified calendar keeps counting it (fail closed).
+    if today in new_dates:
+        session=krx_session(moment)
+        close=session.get('close_kst')
+        if session.get('calendar_verified') and close and moment.strftime('%H:%M')<close:
+            new_dates.remove(today)
     info={'session_gap':len(new_dates),'latest_raw_bar':latest.isoformat() if latest else None,
           'asof':cutoff.isoformat(),'scan_is_historical':True}
     if cutoff>today:

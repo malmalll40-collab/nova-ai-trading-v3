@@ -32,6 +32,20 @@ def test_two_real_sessions_lag_is_blocked():
     assert v['stale'] and v['session_gap']==2 and v['state']=='PROVIDER_BEHIND_SESSIONS'
 
 
+@pytest.mark.parametrize('hour,minute',[(7,10),(11,0),(15,29)])
+def test_todays_unfinished_row_is_not_a_lag(hour,minute):
+    days=pd.to_datetime(['2026-11-09','2026-11-10','2026-11-11','2026-11-12'])
+    v=fresh.assess_scan_sessions(days,'20261110',now=datetime(2026,11,12,hour,minute,tzinfo=TZ))
+    assert not v['stale'] and v['session_gap']==1 and v['state']=='T_PLUS_ONE_ALIGNED'
+    assert v['latest_raw_bar']=='2026-11-12'
+
+
+def test_two_completed_sessions_still_block_before_open():
+    days=pd.to_datetime(['2026-11-09','2026-11-10','2026-11-11','2026-11-12','2026-11-13'])
+    v=fresh.assess_scan_sessions(days,'20261110',now=datetime(2026,11,13,7,tzinfo=TZ))
+    assert v['stale'] and v['session_gap']==2
+
+
 def test_missing_old_future_bad_sessions_are_blocked():
     now=datetime(2026,11,12,17,tzinfo=TZ)
     b=pd.to_datetime(['2026-11-09','2026-11-10','2026-11-12'])
