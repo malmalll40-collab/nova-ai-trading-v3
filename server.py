@@ -2140,6 +2140,13 @@ def _scan_worker(market: str, job_id: str, provider: str, api_key: str, depth: i
             except Exception:
                 logging.getLogger('nova.autotrack').warning('Market scan evidence persistence failed')
         result['elapsed_seconds']=round(time.monotonic()-started,2)
+        stale_states={}
+        for row in result.get('rejected') or []:
+            if row.get('reason_code')=='PRICE_STALE':
+                state=(row.get('scan_freshness') or {}).get('state') or 'UNKNOWN'
+                stale_states[state]=stale_states.get(state,0)+1
+        if stale_states:
+            logging.getLogger('uvicorn.error').info('NOVA_SCAN_STALE asof=%s states=%s',result.get('data_date'),stale_states)
         logging.getLogger('uvicorn.error').info('NOVA_SCAN profile=%s depth=%s asof=%s elapsed_seconds=%.2f deep_target=%s deep_succeeded=%s deep_failed=%s strict=%s interest=%s assessment=%s exclusion_codes=%s cache=%s failures=%s retry_attempts=%s retry_recovered=%s',
             profile,depth,result.get('data_date'),result['elapsed_seconds'],result.get('deep_target'),result.get('deep_succeeded'),
             result.get('deep_failed'),result.get('recommended_count'),result.get('interest_count'),
