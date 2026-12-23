@@ -2,6 +2,9 @@ name: NOVA daily read-only evidence tracking
 
 on:
   workflow_dispatch:
+  schedule:
+    # 17:37 KST Mon-Fri
+    - cron: '37 8 * * 1-5'
 
 permissions:
   contents: read
