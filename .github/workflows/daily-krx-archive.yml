@@ -79,9 +79,10 @@ jobs:
           for attempt in $(seq 1 30); do
             code="$(curl --silent --max-time 20 -o /dev/null -w '%{http_code}' "$endpoint" || true)"
             if [ "$code" = 405 ]; then ready=true; break; fi
+            echo "Readiness attempt $attempt: HTTP ${code:-none}"
             sleep 10
           done
-          if [ "$ready" != true ]; then echo 'Versioned collector endpoint unavailable'; exit 1; fi
+          if [ "$ready" != true ]; then echo "Versioned collector endpoint unavailable (last HTTP status: ${code:-none})"; exit 1; fi
           # Admission deferral occurs before a durable claim or provider call.
           # Retry only that explicit state; ambiguous HTTP/transport failures stop.
           provider_retry_used=false
