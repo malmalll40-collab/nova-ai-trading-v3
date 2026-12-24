@@ -158,6 +158,11 @@ async def _app_lifespan(application):
         from ops_diagnostics import emit
         emit('krx_collection_stop',{'reason':'STARTUP_FAILED','orders_enabled':False})
     try:
+        from nova_dispatch import start as start_dispatch
+        start_dispatch(stop_preflight)
+    except Exception:
+        logging.getLogger('uvicorn.error').warning('NOVA_DISPATCH unavailable')
+    try:
         threading.Thread(target=_ops_preflight_loop,args=(stop_preflight,),daemon=True,name='nova-ops-preflight').start()
     except Exception:
         logging.getLogger('uvicorn.error').warning('NOVA_OPS preflight monitor unavailable')
