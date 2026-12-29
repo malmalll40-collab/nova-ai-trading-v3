@@ -1,7 +1,7 @@
 """Publish current completed-session research selections outside Render, without provider calls."""
 import os,json,hashlib
 from datetime import datetime,date
-from research_energy_pro.cloud_runner import KST,analysis_publication,source,check_files,conn,identity,verify_snapshot
+from research_energy_pro.cloud_runner import KST,analysis_publication,live_sessions,source,check_files,conn,identity,verify_snapshot
 from research_energy_pro.selector import select,canonical
 from nova_signal_search import VERSION,TABLE,checked_projection,self_test
 
@@ -27,7 +27,8 @@ def choose_day(eligible,requested=None):
 
 def publish(dsn,requested=None):
     check_files()
-    eligible,_=analysis_publication(datetime.now(KST))
+    now=datetime.now(KST);sessions=live_sessions(now)
+    eligible,_=analysis_publication(now,sessions)
     day=choose_day(eligible,requested)
     if day is None:return dict(status="NO_PUBLISHED_SESSION")
     iso=date.fromisoformat(day)
@@ -37,7 +38,7 @@ def publish(dsn,requested=None):
         if old:
             p=checked_projection(*old,day)
             return dict(status="EXISTING_SIGNAL_PROJECTION",day=day,rows=len(p["rows"]),sha256=old[1],orders_enabled=False)
-    rows,h=source(dsn,day)
+    rows,h=source(dsn,day,sessions)
     with conn(dsn,"nova_research") as c:
         identity(c,"nova_research")
         m=c.execute("SELECT digest FROM nova_volume_stage.snapshot WHERE day=%s",(iso,)).fetchone()

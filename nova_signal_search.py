@@ -3,7 +3,7 @@ import csv,io,re,json,hashlib
 from datetime import date,datetime
 from nova_chart_replay import INDEX_SHA,ATR_SHA
 from nova_energy_research import report_in_transaction,CUTOFF
-from research_energy_pro.cloud_runner import EXPECTED,KST,analysis_publication
+from research_energy_pro.cloud_runner import KST,analysis_publication,live_sessions
 from research_krx_archive import tx
 
 LEGACY_LANES=("atr","energy","pro","ai")
@@ -32,7 +32,7 @@ def calendar(cur,now):
     r=list(csv.DictReader(io.StringIO(raw.decode("ascii"))))
     days=sorted({x["day"] for x in r})
     if len(days)!=729 or len(r)!=1458 or {(x["day"],x["market"]) for x in r}!={(d,m) for d in days for m in ("KOSPI","KOSDAQ")}:raise ValueError("calendar coverage")
-    eligible,_=analysis_publication(now)
+    eligible,_=analysis_publication(now,live_sessions(now))
     return [d for d in days+["20261126","20261127"]+eligible if d>=START]
 
 def checked_projection(body,h,day):
