@@ -18,9 +18,13 @@ ENDPOINTS={x for stock,index,_ in MARKETS.values() for x in (stock,index)}
 
 def target(now):
     stamp=local(now)
-    if not date(2026,11,30)<=stamp.date()<=date(2026,12,31):
+    if stamp.date()<date(2026,11,30):
         return None
-    day=latest_published(stamp,[date.fromisoformat(d) for d in DAYS])
+    sessions=[date.fromisoformat(d) for d in DAYS]
+    if stamp.date()>=date(2027,1,1):
+        from nova_atr_reviewed_calendar import reviewed_sessions
+        sessions+=[d for d in reviewed_sessions(date(2026,12,28),stamp.date()) if d.year>=2027]
+    day=latest_published(stamp,sessions)
     return day.isoformat() if day else None
 
 def enabled(env=None):

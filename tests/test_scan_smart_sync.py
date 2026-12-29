@@ -14,7 +14,7 @@ def test_target_and_cache():
     assert s.target(datetime(2026,12,3,8,0,tzinfo=s.KST))=="2026-12-02"
     assert s.target(datetime(2026,12,6,15,tzinfo=s.KST))=="2026-12-03"
     assert s.target(datetime(2026,12,7,8,0,tzinfo=s.KST))=="2026-12-04"
-    assert s.target(datetime(2027,1,1,21,tzinfo=s.KST)) is None
+    assert s.target(datetime(2027,1,1,21,tzinfo=s.KST))=="2026-12-29"
     assert not s.cache_allowed({},NOW,ENV)
     assert s.cache_allowed({"research_sync":{"day":"2026-12-02","status":s.READY[0]}},NOW,ENV)
     assert not s.cache_allowed({"research_sync":{"day":"2026-12-01","status":s.READY[0]}},NOW,ENV)

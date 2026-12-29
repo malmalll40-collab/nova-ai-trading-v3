@@ -19,15 +19,26 @@ def target(now):
     now=now.astimezone(KST)
     d=(now.date()-timedelta(days=1)).strftime('%Y%m%d')
     return d if 6<=now.hour<8 and d in EXPECTED and d>'20261130' else None
-def checked_calendar(seed,day):
+def live_sessions(now):
+    """Sessions for operational signal search only.
+
+    Frozen research keeps EXPECTED. This appends reviewed exchange sessions from
+    2027 up to today, so earlier prefixes and their source hashes do not change.
+    """
+    today=now.astimezone(KST).date()
+    if today<date(2027,1,1):return list(EXPECTED)
+    from nova_atr_reviewed_calendar import reviewed_sessions
+    return EXPECTED+[d.strftime('%Y%m%d') for d in reviewed_sessions(date(2026,12,28),today) if d.year>=2027]
+def checked_calendar(seed,day,sessions=None):
+    sessions=EXPECTED if sessions is None else sessions
     if sha(seed)!=SEED:raise ValueError('seed hash')
     ix=pd.read_csv(io.BytesIO(seed),dtype={'day':str})
     if set(ix.columns)!={'day','market','close'} or len(ix)!=1458 or ix.duplicated(['day','market']).any() or not ix.groupby('day').market.nunique().eq(2).all():raise ValueError('seed schema')
     days=sorted(ix.day.unique())+list(HIST)
     if sha(json.dumps(days,indent=2).encode())!=CAL:raise ValueError('observed calendar hash')
     if day=='20261127':return ix,days
-    if day not in EXPECTED or day<='20261130':raise ValueError('excluded day')
-    return ix,days+EXPECTED[:EXPECTED.index(day)+1]
+    if day not in sessions or day<='20261130':raise ValueError('excluded day')
+    return ix,days+sessions[:sessions.index(day)+1]
 def conn(dsn,db):
     import psycopg
     from psycopg.conninfo import conninfo_to_dict
@@ -92,13 +103,13 @@ def coverage_in_transaction(c,days):
     found=c.execute('SELECT day FROM nova_volume_stage.snapshot WHERE day=ANY(%s::date[]) ORDER BY day',(required,)).fetchall()
     return coverage(days,[r[0].strftime('%Y%m%d') for r in found])
 
-def analysis_publication(now):
-    eligible,deferred=split_sessions(now,[date.fromisoformat(d) for d in EXPECTED])
+def analysis_publication(now,sessions=None):
+    eligible,deferred=split_sessions(now,[date.fromisoformat(d) for d in (EXPECTED if sessions is None else sessions)])
     return [d.strftime('%Y%m%d') for d in eligible],[d.strftime('%Y%m%d') for d in deferred]
 
-def publication_guard(day,now):
+def publication_guard(day,now,sessions=None):
     if day=='20261127':return
-    eligible,deferred=analysis_publication(now)
+    eligible,deferred=analysis_publication(now,sessions)
     if day not in eligible:
         raise StageCoverageError(dict(status='NOT_YET_PUBLISHED' if day in deferred else 'NOT_PUBLICATION_ELIGIBLE',
             day=day, latest_published_day=eligible[-1] if eligible else '20261127',
@@ -116,12 +127,12 @@ def coverage_report(dsn,day):
         _,days=checked_calendar(seed,day)
         return dict(day=day,**coverage_in_transaction(c,days))
 
-def source(dsn,day):
-    publication_guard(day,datetime.now(KST))
+def source(dsn,day,sessions=None):
+    publication_guard(day,datetime.now(KST),sessions)
     with conn(dsn,'nova_research') as c:
         identity(c,'nova_research')
         seed=bytes(c.execute("SELECT body FROM nova_energy_pro_draft.private_seed WHERE id='index_20261125'").fetchone()[0])
-        idx,days=checked_calendar(seed,day)
+        idx,days=checked_calendar(seed,day,sessions)
         preflight=coverage_in_transaction(c,days)
         if preflight['missing_stage_sessions']:raise StageCoverageError(dict(day=day,**preflight))
         stocks=[];indices=[];proof=[]
