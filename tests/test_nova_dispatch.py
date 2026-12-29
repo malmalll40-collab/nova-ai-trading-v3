@@ -52,3 +52,8 @@ def test_outside_slot_and_weekend_do_nothing():
 def test_disabled_without_token(monkeypatch):
     monkeypatch.delenv('NOVA_DISPATCH_TOKEN', raising=False)
     assert d.start(threading.Event()) is False
+
+
+def test_krx_archive_slots_continue_in_2027():
+    for clock in ('08:03', '08:23', '19:31'):
+        assert d.due(at('2027-01-04T%s:10' % clock))[1] == 'daily-krx-archive.yml'

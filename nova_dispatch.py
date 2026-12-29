@@ -13,6 +13,10 @@ from datetime import datetime, timedelta, timezone
 KST = timezone(timedelta(hours=9))
 ROOT = 'https://api.github.com/repos/malmalll40-collab/nova-ai-trading-v3/actions/workflows/'
 SLOTS = {
+    # KRX archive: same slots as the Neon backup, whose date list ends 2026-12-30.
+    '08:03': ('daily-krx-archive.yml', None),
+    '08:23': ('daily-krx-archive.yml', None),
+    '19:31': ('daily-krx-archive.yml', None),
     '11:45': ('nova-signal-search.yml', None),
     '12:15': ('nova-post-release-forward.yml', {'mode': 'record'}),
     '17:37': ('nova-auto-evidence.yml', None),
