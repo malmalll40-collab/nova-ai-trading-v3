@@ -28,7 +28,7 @@ def live_sessions(now):
     today=now.astimezone(KST).date()
     if today<date(2027,1,1):return list(EXPECTED)
     from nova_atr_reviewed_calendar import reviewed_sessions
-    return EXPECTED+[d.strftime('%Y%m%d') for d in reviewed_sessions(date(2027,1,1),today)]
+    return EXPECTED+[d.strftime('%Y%m%d') for d in reviewed_sessions(date(2026,12,28),today) if d.year>=2027]
 def checked_calendar(seed,day,sessions=None):
     sessions=EXPECTED if sessions is None else sessions
     if sha(seed)!=SEED:raise ValueError('seed hash')

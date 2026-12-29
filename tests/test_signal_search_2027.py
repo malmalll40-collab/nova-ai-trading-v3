@@ -12,6 +12,7 @@ def test_2026_sessions_are_unchanged():
 
 
 def test_2027_sessions_extend_without_changing_prefix():
+    assert cr.live_sessions(at('2027-01-02T09:00:00')) == cr.EXPECTED
     now = at('2027-01-06T09:00:00')
     sessions = cr.live_sessions(now)
     assert sessions[:len(cr.EXPECTED)] == cr.EXPECTED
@@ -21,3 +22,8 @@ def test_2027_sessions_extend_without_changing_prefix():
 
 def test_frozen_research_default_stops_at_2026():
     assert cr.analysis_publication(at('2027-01-06T09:00:00'))[0][-1] == '20261229'
+
+
+def test_scan_sync_day_advances_in_2027():
+    from scan_smart_sync import target
+    assert target(at('2027-01-06T09:00:00')) == '2027-01-05'
